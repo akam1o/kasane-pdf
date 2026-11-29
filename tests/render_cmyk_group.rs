@@ -1459,7 +1459,11 @@ fn a_tile_limit_in_the_passes_is_not_a_reason_for_rgb() {
 /// A form group's text, with `group` as its /Group and a 2,000-byte
 /// stream as object 7 (a /CS's ICC profile when `group` names it).
 fn text_in_group(group: &str) -> Vec<u8> {
-    build_pdf(&[
+    build_pdf(&text_in_group_objects(group))
+}
+
+fn text_in_group_objects(group: &str) -> Vec<(u32, Vec<u8>)> {
+    vec![
         (1, b"<< /Type /Catalog /Pages 2 0 R >>".to_vec()),
         (2, b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_vec()),
         (
@@ -1485,7 +1489,7 @@ fn text_in_group(group: &str) -> Vec<u8> {
         ),
         (7, stream_obj("/N 3", &[0u8; 2000])),
         (8, b"true".to_vec()),
-    ])
+    ]
 }
 
 #[test]
@@ -1514,4 +1518,31 @@ fn text_extraction_reads_no_blending_space() {
             .collect();
         assert_eq!(s, "Hello", "{group}");
     }
+}
+
+#[test]
+fn text_extraction_reads_no_indirect_group_flag() {
+    use kasane_pdf::{extract_text, TextOptions};
+    // /I as an indirect object in a padded object stream: resolving it
+    // would decode the stream, beyond the budget. Extraction reads it
+    // only as a direct value, as before the group space was honoured.
+    let limits = Limits::default().with_max_total_decoded_bytes(500);
+    let objs: Vec<_> = text_in_group_objects("<< /S /Transparency /I 8 0 R >>")
+        .into_iter()
+        .filter(|(n, _)| *n != 8)
+        .collect();
+    let pdf = with_object_stream(&objs, (8, b"true"), 2000);
+    let doc = Document::from_bytes_with_limits(&pdf, limits.clone()).unwrap();
+    let text = extract_text(
+        &doc,
+        &doc.pages()[0],
+        &TextOptions::new().with_limits(limits),
+    )
+    .unwrap();
+    let s: String = text
+        .chars
+        .iter()
+        .filter_map(|c| c.unicode.as_deref())
+        .collect();
+    assert_eq!(s, "Hello");
 }
