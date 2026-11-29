@@ -89,6 +89,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import cmyk_group_scope  # noqa: E402
 import compat_env  # noqa: E402
 import compat_verdict  # noqa: E402
 
@@ -219,6 +220,160 @@ class Reviewed:
         if whys:
             self.refused.append(f"{line}: reviewed difference not applied ({'; '.join(whys)})")
         return False
+
+
+# The DeviceCMYK group policy (docs/compat-evaluation.md § 3, "DeviceCMYK
+# group colour space"; scripts/compat-cmyk-policy.py measures it). On a
+# page in its scope the page SSIM and content SSIM rules against Poppler
+# are replaced by the policy's measures against its reference; the old
+# rule's result is still printed. Everywhere else nothing changes.
+CMYK_POLICY_SCHEMA = 1
+CMYK_POLICY_COMPARED = ("os", "arch", "mupdf", "qpdf", "features")
+CMYK_CHANNELS = tuple(cmyk_group_scope.SETTINGS["channels"])
+CMYK_MEASURES = tuple(f"{m}_{c}" for c in CMYK_CHANNELS for m in ("dpx", "mad"))
+
+
+def validate_cmyk_policy(doc, what, baseline=False):
+    """Raise Invalid unless `doc` is a policy measurement of this policy
+    and these settings; a baseline must also have passed its reference
+    check and measured every page in scope."""
+    if not isinstance(doc, dict) or doc.get("schema") != CMYK_POLICY_SCHEMA:
+        raise Invalid(f"{what}: not a policy measurement of schema {CMYK_POLICY_SCHEMA}")
+    if doc.get("policy") != cmyk_group_scope.POLICY or doc.get("settings") != cmyk_group_scope.SETTINGS:
+        raise Invalid(f"{what}: another policy or other settings than {cmyk_group_scope.POLICY}")
+    _finite_tree(doc, what)
+    env = doc.get("env")
+    if not isinstance(env, dict) or any(not Reviewed.filled(env.get(k)) for k in CMYK_POLICY_COMPARED if k != "features") \
+            or not isinstance(env.get("features"), str):
+        raise Invalid(f"{what}: environment incomplete ({', '.join(CMYK_POLICY_COMPARED)})")
+    ref = doc.get("reference_check")
+    if not isinstance(ref, dict) or not isinstance(ref.get("passed"), bool):
+        raise Invalid(f"{what}: no reference check")
+    if baseline and not ref["passed"]:
+        raise Invalid(f"{what}: its reference check failed")
+    pages = doc.get("pages")
+    if not isinstance(pages, list):
+        raise Invalid(f"{what}: no pages")
+    seen = set()
+    for r in pages:
+        if not isinstance(r, dict) or not isinstance(r.get("id"), str) or not isinstance(r.get("page"), int) \
+                or isinstance(r.get("page"), bool) or r["page"] < 1 or r.get("scope") not in ("in", "out", "undetermined"):
+            raise Invalid(f"{what}: a page record is not the expected shape")
+        key = (r["id"], r["page"])
+        if key in seen:
+            raise Invalid(f"{what}: {r['id']} page {r['page']} recorded twice")
+        seen.add(key)
+        if r["scope"] != "in":
+            continue
+        m = r.get("measures")
+        if m is None:
+            if not (isinstance(r.get("reason"), str) and r["reason"]):
+                raise Invalid(f"{what}: {r['id']} page {r['page']} in scope with neither measures nor a reason")
+            if baseline:
+                raise Invalid(f"{what}: {r['id']} page {r['page']} in scope, not measured ({r['reason']})")
+            continue
+        if not isinstance(m, dict) or set(m) != set(CMYK_MEASURES) or not all(
+                isinstance(m[k], (int, float)) and not isinstance(m[k], bool)
+                and _in_range(m[k], 0, 1 if k.startswith("dpx") else 255) for k in CMYK_MEASURES):
+            raise Invalid(f"{what}: {r['id']} page {r['page']} measures missing or out of range")
+
+
+class CmykPolicy:
+    """The policy for one check: which pages it applies to (`applies`)
+    and its judgement of them (`judge`). `superseded` keeps the old
+    rule's results on those pages, printed but not enforced."""
+
+    def __init__(self, run_doc, base_doc, shas, require_same_env):
+        self.run_doc, self.base_doc, self.shas = run_doc, base_doc, shas
+        self.require = require_same_env
+        self.superseded, self.problems, self.notes = [], [], []
+        self.run_rows = {(r["id"], r["page"]): r for r in (run_doc or {}).get("pages", [])}
+        self.base_rows = {(r["id"], r["page"]): r for r in (base_doc or {}).get("pages", [])}
+        self.usable = False
+        pol = cmyk_group_scope.POLICY
+        if base_doc is None:
+            if run_doc is not None:
+                self.notes.append(f"{pol}: no policy baseline given — the old rule applies on every page")
+            return
+        if run_doc is None:
+            (self.problems if require_same_env else self.notes).append(
+                f"{pol}: the baseline has policy measures, the run none (--cmyk-policy) — the old rule applies")
+            return
+        diff = [k for k in CMYK_POLICY_COMPARED if base_doc["env"].get(k) != run_doc["env"].get(k)]
+        if diff:
+            (self.problems if require_same_env else self.notes).append(
+                f"{pol}: not applied, the environment differs from the policy baseline's in "
+                + ", ".join(f"{k} ({base_doc['env'].get(k)} -> {run_doc['env'].get(k)})" for k in diff))
+            return
+        if not run_doc["reference_check"]["passed"]:
+            self.problems.append(f"{pol}: the reference failed its check on the probes "
+                                 f"({run_doc['reference_check'].get('failed')} of "
+                                 f"{run_doc['reference_check'].get('probes')}) — nothing in scope is judged")
+            return
+        self.usable = True
+
+    def _pair(self, fid, pg):
+        b, r = self.base_rows.get((fid, pg)), self.run_rows.get((fid, pg))
+        if not self.usable or b is None or r is None or b["scope"] != "in" or r["scope"] != "in":
+            return None
+        sha = self.shas.get(fid)
+        if sha is None or b.get("sha256") != sha or r.get("sha256") != sha:
+            return None
+        return b, r
+
+    def applies(self, fid, pg):
+        """The policy judges this page (in scope on both sides, the same
+        input, measured on both): the old SSIM rules are superseded."""
+        p = self._pair(fid, int(pg))
+        return p is not None and p[1].get("measures") is not None
+
+    def judge(self, cur, improvements):
+        """The regressions under the policy; improvements and notes are
+        appended."""
+        regs = list(self.problems)
+        pol = cmyk_group_scope.POLICY
+        if self.run_doc is not None:
+            und = sum(1 for r in self.run_rows.values() if r["scope"] == "undetermined")
+            if und:
+                self.notes.append(f"{pol}: scope undetermined on {und} page(s) — the old rule applies there")
+        if not self.usable:
+            return regs
+        for (fid, pg), b in sorted(self.base_rows.items()):
+            if b["scope"] != "in" or fid not in cur:
+                continue
+            r = self.run_rows.get((fid, pg))
+            sha = self.shas.get(fid)
+            if b.get("sha256") != sha:
+                self.notes.append(f"{fid}: page {pg} another input than the policy baseline's — the old rule applies")
+                continue
+            if r is None:
+                regs.append(f"{fid}: page {pg} in scope of {pol} in the baseline, not classified in the run")
+                continue
+            if r["scope"] != "in":
+                regs.append(f"{fid}: page {pg} in scope of {pol} in the baseline, {r['scope']} in the run "
+                            f"({r.get('why')}) for the same input")
+                continue
+            if r.get("measures") is None:
+                regs.append(f"{fid}: page {pg} in scope of {pol}, not measured ({r.get('reason')})")
+                continue
+            was, now = b["measures"], r["measures"]
+            grew, fell = [], []
+            for c in CMYK_CHANNELS:
+                for m, lim in (("dpx", OPEN_DPX_GROWTH), ("mad", OPEN_MAD_GROWTH)):
+                    k = f"{m}_{c}"
+                    if now[k] > was[k] + lim:
+                        grew.append(f"{k} {was[k]} -> {now[k]}")
+                    elif now[k] < was[k] - lim:
+                        fell.append(f"{k} {was[k]} -> {now[k]}")
+            if grew:
+                regs.append(f"{fid}: page {pg} under {pol}: " + ", ".join(grew))
+            elif fell:
+                improvements.append(f"{fid}: page {pg} under {pol}: " + ", ".join(fell))
+        for (fid, pg), r in sorted(self.run_rows.items()):
+            if r["scope"] == "in" and (fid, pg) not in self.base_rows and fid in cur:
+                self.notes.append(f"{fid}: page {pg} in scope of {pol}, not in the policy baseline — "
+                                  "the old rule applies")
+        return regs
 
 
 def page_findings(q, gate):
@@ -1020,7 +1175,7 @@ def attribution_ledger(run, cur, old, meta, attribution, reviewed=None):
 
 
 def numeric_regressions(run, cur, old, base, env, attribution, require_same_env, improvements, notes,
-                        unverified=None, reviewed=None):
+                        unverified=None, reviewed=None, policy=None):
     """M1-c: the numeric comparisons, each page judged on its own — an
     improvement elsewhere never offsets a regression."""
     regs = []
@@ -1060,17 +1215,24 @@ def numeric_regressions(run, cur, old, base, env, attribution, require_same_env,
                 if nv is None:
                     regs.append(f"{fid}: page {pg} no longer compared with the reference")
                     continue
+                # In the policy's scope the old rule's results are kept
+                # (`superseded`), and the policy judges the page.
+                ruled = policy is not None and policy.applies(fid, pg)
+                page_regs = policy.superseded if ruled else regs
+                page_imps = policy.superseded if ruled else improvements
                 if nv["ssim"] < ov["ssim"] - SSIM_DROP:
-                    regs.append(f"{fid}: page {pg} SSIM {ov['ssim']} -> {nv['ssim']}")
+                    page_regs.append(f"{fid}: page {pg} SSIM {ov['ssim']} -> {nv['ssim']}")
                 elif nv["ssim"] > ov["ssim"] + SSIM_DROP:
-                    improvements.append(f"{fid}: page {pg} SSIM {ov['ssim']} -> {nv['ssim']}")
+                    page_imps.append(f"{fid}: page {pg} SSIM {ov['ssim']} -> {nv['ssim']}")
                 if ov.get("cssim") is not None:
                     if nv.get("cssim") is None:
-                        regs.append(f"{fid}: page {pg} content SSIM no longer measured")
+                        page_regs.append(f"{fid}: page {pg} content SSIM no longer measured")
                     elif nv["cssim"] < ov["cssim"] - CONTENT_SSIM_DROP:
                         line = f"{fid}: page {pg} content SSIM {ov['cssim']} -> {nv['cssim']}"
-                        if reviewed is None or not reviewed.accepts(fid, int(pg), "cssim", ov["cssim"],
-                                                                     nv["cssim"], line):
+                        if ruled:
+                            page_regs.append(line)
+                        elif reviewed is None or not reviewed.accepts(fid, int(pg), "cssim", ov["cssim"],
+                                                                       nv["cssim"], line):
                             regs.append(line)
             for key in ("text_f1", "text_f1_annots"):
                 was, now = o.get(key), n.get(key)
@@ -1080,15 +1242,21 @@ def numeric_regressions(run, cur, old, base, env, attribution, require_same_env,
                     regs.append(f"{fid}: {key} no longer measured (was {was})")
                 elif now < was - TEXT_F1_DROP_ENFORCED:
                     regs.append(f"{fid}: {key} {was} -> {now}")
+    if policy is not None:
+        regs.extend(policy.judge(cur, improvements))
     return regs
 
 
 def check(run, base, summary_md=None, env=None, attribution=None, require_same_env=False, ledger_path=None,
-          collect=None, collect_unverified=None, reviewed_differences=None):
+          collect=None, collect_unverified=None, reviewed_differences=None, cmyk_policy=None, cmyk_policy_base=None):
     validate_run(run)
     validate_base(base)
     if attribution is not None:
         validate_attribution(attribution)
+    if cmyk_policy is not None:
+        validate_cmyk_policy(cmyk_policy, "policy measurement")
+    if cmyk_policy_base is not None:
+        validate_cmyk_policy(cmyk_policy_base, "policy baseline", baseline=True)
     gate = load_gate()
     cur = summarize(run, attribution, env if env is not None else None)["files"]
     old = base["files"]
@@ -1261,8 +1429,10 @@ def check(run, base, summary_md=None, env=None, attribution=None, require_same_e
                       fh, indent=1, sort_keys=True)
             fh.write("\n")
     rev = Reviewed(entries, env, shas)
+    pol = CmykPolicy(cmyk_policy, cmyk_policy_base, shas, require_same_env)
     regressions.extend(numeric_regressions(run, cur, old, base, env, attribution, require_same_env, improvements,
-                                           notes, collect_unverified, rev))
+                                           notes, collect_unverified, rev, pol))
+    notes.extend(pol.notes)
     print(f"files: {len(cur)} now, {len(old)} in baseline, {len(missing)} missing, {len(added)} new")
     for line in notes:
         print("note:", line)
@@ -1288,6 +1458,8 @@ def check(run, base, summary_md=None, env=None, attribution=None, require_same_e
         # A baseline update decides on the original rule: a reviewed
         # difference is still a regression it must accept explicitly.
         collect.extend(regressions + rev.original)
+    for line in pol.superseded:
+        print(f"old rule, superseded by {cmyk_group_scope.POLICY} (reported, not enforced):", line)
     for line in rev.accepted:
         print("regression under the original rule, ACCEPTED (reviewed, limited):", line)
     for line in rev.refused:
@@ -1493,6 +1665,36 @@ def update_baseline(a):
     return 0
 
 
+def cmyk_policy_baseline_path(directory, measurement, env):
+    """DIR/cmyk-policy-<os>-<arch>.json for the platform of the
+    measurement (or of the run's environment without one), if it exists."""
+    e = (measurement or {}).get("env") or env or {}
+    if not (isinstance(e.get("os"), str) and isinstance(e.get("arch"), str)):
+        return None
+    p = os.path.join(directory, f"cmyk-policy-{e['os']}-{e['arch']}.json")
+    return p if os.path.isfile(p) else None
+
+
+def cmyk_policy_baseline(doc, out):
+    """A policy baseline from a run's policy measurement: refused unless
+    it is valid as a baseline (its reference check passed, every page in
+    scope measured). Keeps the pages in scope and the scope counts."""
+    validate_cmyk_policy(doc, "policy measurement", baseline=True)
+    import collections
+    rows = doc["pages"]
+    counts = collections.Counter(r["scope"] for r in rows)
+    base = {k: doc[k] for k in ("schema", "policy", "settings", "env", "reference_check")}
+    base["scope_counts"] = {k: counts.get(k, 0) for k in ("in", "out", "undetermined")}
+    base["pages"] = [{k: r.get(k) for k in ("id", "sha256", "page", "scope", "why", "measures", "reason")}
+                     for r in rows if r["scope"] == "in"]
+    with open(out, "w") as fh:
+        json.dump(base, fh, indent=1, sort_keys=True)
+        fh.write("\n")
+    print(f"{cmyk_group_scope.POLICY} baseline: {len(base['pages'])} page(s) in scope; "
+          + ", ".join(f"{k} {v}" for k, v in base["scope_counts"].items()))
+    return 0
+
+
 def main(argv):
     ap = argparse.ArgumentParser(prog="ci-regression.py", description="Regression gate over a kasane-compat report.")
     sub = ap.add_subparsers(dest="cmd")
@@ -1508,6 +1710,14 @@ def main(argv):
     p.add_argument("--attribution")
     p.add_argument("--require-same-env", action="store_true")
     p.add_argument("--ledger", help="write the per-page attribution ledger (ids and decisions) here")
+    p.add_argument("--cmyk-policy", help="the run's DeviceCMYK group policy measurement (compat-cmyk-policy.py)")
+    p.add_argument("--cmyk-policy-baseline", help="the policy baseline to compare with")
+    p.add_argument("--cmyk-policy-baselines", metavar="DIR",
+                   help="the policy baselines: DIR/cmyk-policy-<os>-<arch>.json of the measurement's platform, "
+                        "when there is one")
+    p = sub.add_parser("cmyk-policy-baseline")
+    p.add_argument("measurement")
+    p.add_argument("out")
     p = sub.add_parser("quality")
     p.add_argument("run")
     p = sub.add_parser("env")
@@ -1544,8 +1754,18 @@ def main(argv):
             run, base = load(a.run, "run report"), load(a.baseline, "baseline")
             env = load(a.env, "environment") if a.env else None
             att = load(a.attribution, "attribution") if a.attribution else None
+            cp = load(a.cmyk_policy, "policy measurement") if a.cmyk_policy else None
+            cpb_path = a.cmyk_policy_baseline
+            if cpb_path is None and a.cmyk_policy_baselines:
+                cpb_path = cmyk_policy_baseline_path(a.cmyk_policy_baselines, cp, env)
+                if cpb_path is None:
+                    print(f"note: {cmyk_group_scope.POLICY}: no policy baseline for this platform in "
+                          f"{a.cmyk_policy_baselines} — the old rule applies on every page")
+            cpb = load(cpb_path, "policy baseline") if cpb_path else None
             return check(run, base, a.summary_md, env=env, attribution=att, require_same_env=a.require_same_env,
-                         ledger_path=a.ledger)
+                         ledger_path=a.ledger, cmyk_policy=cp, cmyk_policy_base=cpb)
+        if a.cmd == "cmyk-policy-baseline":
+            return cmyk_policy_baseline(load(a.measurement, "policy measurement"), a.out)
         if a.cmd == "env":
             json.dump(compat_env.environment(commit=a.commit, features=a.features), sys.stdout, indent=1,
                       sort_keys=True)

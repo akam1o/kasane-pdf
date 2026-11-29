@@ -14,6 +14,7 @@ are the *why*, not the *what*.
 | [`multi-page.md`](multi-page.md) | `remove_regions` | multi-page walk, inherited-`/Resources` materialisation, post-order strip decision |
 | [`metadata.md`](metadata.md) | `remove_document_metadata` | `/Info`/`/Metadata`/`/PieceInfo`/`/MarkInfo`/`/Perms` removal |
 | [`combined.md`](combined.md) | `remove_regions_and_document_metadata` | region removal + metadata strip in one atomic pass |
+| [`cmyk-group-reference.md`](cmyk-group-reference.md) | corpus gate policy `cmyk-group-v1` | the reference for pages blending in a DeviceCMYK group — why Poppler cannot judge them, why MuPDF without ICC only where the probes checked it |
 | [`history.md`](history.md) | development history | the step-by-step record of how the engine was built, kept for traceability; not a statement of current support |
 
 New subsystem-scale design choices should be added as a new file here

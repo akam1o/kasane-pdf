@@ -1,0 +1,83 @@
+{
+ "env": {
+  "arch": "arm64",
+  "commit": "199d5dc147426895850572f40fd84a6348dde1fb",
+  "features": "cjk-fallback",
+  "mupdf": "1.28.6",
+  "os": "macos-27",
+  "poppler": "26.10.0",
+  "qpdf": "12.4.2",
+  "reference": {
+   "config_sha256": "c00580ebd922f2082dc7aa8a5b30efd966b632b69ff41c889df2f27b62dc8fe3",
+   "font_files": 428,
+   "fontconfig": "2.18.3",
+   "fontconfig_lib": "libfontconfig.1.dylib",
+   "fontconfig_lib_sha256": "e1f5e06e8339b42f0e1af11cc77979ef6a8f48ffa7588e4dc243e4bd69ea656d",
+   "fonts_sha256": "eab1cc658ab22de1cf9b09c1e3701c6a11f8b9f5ceaf3455f8fc20f423d7a1ec",
+   "freetype": "libfreetype.6.dylib",
+   "freetype_sha256": "9c99ad47dbf9f90b5cc1732a58fbcf62bc7b7175f75a431ddd7207e7457e00d7",
+   "inputs_sha256": null,
+   "isolation": "system",
+   "poppler_build_sha256": "3dc48025853f73eb71e9e8d9a78f05a58c0285699918e0acd6313d293d3fb9fb",
+   "profile": "system",
+   "schema": 2,
+   "version": 1
+  }
+ },
+ "pages": [
+  {
+   "id": "issue13520",
+   "measures": {
+    "dpx_b": 0.00229,
+    "dpx_g": 5e-05,
+    "dpx_grey": 5e-05,
+    "dpx_r": 5e-05,
+    "mad_b": 3.53881,
+    "mad_g": 1.64365,
+    "mad_grey": 1.74524,
+    "mad_r": 1.72047
+   },
+   "page": 1,
+   "reason": null,
+   "scope": "in",
+   "sha256": "2716c9b9e7f828b03f7bd79ad5d5b77b57e29869c16cf98813ee1397aacfe399",
+   "why": "page_group_transparency"
+  }
+ ],
+ "policy": "cmyk-group-v1",
+ "reference_check": {
+  "failed": 0,
+  "max_error": 6,
+  "passed": true,
+  "probes": 1840,
+  "reason": null
+ },
+ "schema": 1,
+ "scope_counts": {
+  "in": 1,
+  "out": 1017,
+  "undetermined": 3
+ },
+ "settings": {
+  "channels": [
+   "grey",
+   "r",
+   "g",
+   "b"
+  ],
+  "delta": 48,
+  "dpi": 300,
+  "grid_dpi": 72,
+  "icc": false,
+  "output": "rgb",
+  "probe_tolerance": 6,
+  "reference": "mupdf",
+  "reference_args": [
+   "draw",
+   "-N",
+   "-c",
+   "rgb"
+  ],
+  "size_slack_px": 1
+ }
+}

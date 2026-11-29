@@ -10,6 +10,7 @@ smoke run; nightly: the full corpus).
 | `fixtures-smoke.json` | `kasane-compat run --corpus tests/fixtures --mode smoke --with-poppler` | the 66 deterministic fixtures under `tests/fixtures/` |
 | `corpus-full.json` | the nightly job: runner built with `--features cjk-fallback` on ubuntu-latest, `kasane-compat run --corpus compat/corpus --mode full --with-poppler --dpi 96 --timeout-secs 20`, Poppler's reference E2 | the 511-file real-world corpus (`compat/manifest.yaml`) |
 | `corpus-full-darwin-arm64.json` | the same run on macOS arm64 (Homebrew Poppler and MuPDF) with E2, and the second witness: release-verify's strict comparison on that platform | the same corpus |
+| `cmyk-policy-macos-27-arm64.json` | `scripts/compat-cmyk-policy.py` on release-verify's macOS 27 arm64 run of `199d5dc` (its runner report `rv-J1`, the CLI built from `199d5dc` with `cjk-fallback`, MuPDF 1.28.6, qpdf 12.4.2), then `ci-regression.py cmyk-policy-baseline`: the DeviceCMYK group policy `cmyk-group-v1` (docs/decisions/cmyk-group-reference.md) — the pages in its scope and their measures against MuPDF without ICC | the corpus pages in the policy's scope (1) |
 | `corpus-full-darwin-arm64-macos27.json` | the same as `corpus-full-darwin-arm64.json`, measured on macOS 27: release-verify's strict comparison on a macOS 27 machine uses it; `corpus-full-darwin-arm64.json` is the fallback when no file exists for the running release (and then fails the strict comparison on `os` there) | the same corpus |
 
 ## Updating a baseline

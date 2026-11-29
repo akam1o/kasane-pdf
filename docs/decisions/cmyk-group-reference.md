@@ -1,0 +1,148 @@
+# Decision — the reference for DeviceCMYK group blending (`cmyk-group-v1`)
+
+Status: accepted (frozen 2026-11-29, before any candidate's corpus
+results were measured under it). The procedure is in
+[`../compat-evaluation.md`](../compat-evaluation.md) § 3, "DeviceCMYK
+group colour space".
+
+## Why
+
+The corpus gate compares every page with Poppler (`pdftoppm`, Splash).
+On pages that blend inside a DeviceCMYK transparency group it cannot
+tell right from wrong:
+
+- Poppler 26.10 composites every group in RGB, whatever its `/CS`;
+- its DeviceCMYK → RGB conversion is not the one of ISO 32000-2
+  §10.4.2.5 (`R = 1 − min(1, C + K)`).
+
+Measured on the synthetic probes below, Poppler matches neither the
+DeviceCMYK-blended nor the RGB-blended expectation on any of them. A
+renderer that starts honouring `/CS` (ISO 32000-2 §11.3.4, §11.4.7,
+§11.6.6) therefore *loses* similarity to Poppler there, and one that
+ignores `/CS` keeps it.
+
+## The reference
+
+MuPDF (`mutool draw`) with ICC colour management off (`-N`), RGB
+output. It blends in the group's colour space and converts by
+§10.4.2.5. That is not taken on trust: before each use the policy
+stage renders the synthetic probes and requires every sample within
+6 levels of the colour computed from the specification
+(`scripts/cmyk_group_spec.py`, independent of kasane):
+
+- containers: the page group and an isolated form group with `/CS
+  /DeviceCMYK` (DeviceCMYK blending expected), and the near misses — a
+  page group and a form group with `/CS /DeviceRGB`, a non-isolated
+  group with `/CS /DeviceCMYK` (RGB blending expected);
+- sources: DeviceCMYK fills in the 12 separable blend modes; axial,
+  radial and mesh (types 4 and 7) shadings, process-colourant DeviceN
+  and Separation fills, DeviceGray fills, images, coloured tiling
+  patterns and a luminosity soft mask in Normal, Multiply, Screen and
+  Difference; opacity 1 and 0.6; colours with C + K ≤ 1 and > 1.
+
+MuPDF 1.28.6 meets it (largest error 6, ColorDodge on 8-bit inputs).
+With ICC on, it matches neither expectation on any probe, so the
+policy pins `-N`. MuPDF without ICC is *not* a general truth: it is the
+reference only where it was checked, and only inside the scope.
+
+Where the probes showed MuPDF departing from the specification, the
+condition is out of scope (not "close enough"):
+
+| condition | MuPDF 1.28 | scope |
+|---|---|---|
+| spot colourants (Separation / DeviceN naming another colourant) | kept apart | out: §11.7.3 allows either behaviour |
+| a process colourant named in Separation / DeviceN with a tint transform that does not send it to its own component | painted directly | out |
+| an image with `/SMask` under a constant alpha below 1 | alpha 0.4 for 0.6 × 0.5 | out (any image soft mask) |
+| a mesh shading painted by `sh` under a blend mode other than Normal | blends outside the mesh too | out |
+
+## Scope
+
+By the file's structure and its content operators only — never its
+name, its hash, a page list, or any render (`scripts/cmyk_group_scope.py`).
+A page is in scope when:
+
+1. it paints into a DeviceCMYK blending space: the page group, or an
+   isolated, non-knockout form group, `/S /Transparency`, `/CS
+   /DeviceCMYK` (Table 145 of ISO 32000-2, Table 147 of ISO 32000-1);
+2. transparency is painted inside it (a blend mode other than Normal or
+   Compatible, an alpha constant below 1, a soft mask, an image soft
+   mask);
+3. every colour painted inside it is one the reference was checked on:
+   DeviceCMYK, DeviceGray, process Separation / DeviceN with a
+   DeviceCMYK alternate and a tint transform sending each colourant to
+   its own component (Type 2 and 4 functions evaluated; others are not
+   checked, so out).
+
+Out: DeviceRGB inside the group (it reaches CMYK through
+installation-dependent black generation and undercolour removal,
+§10.4.2.4 — no single expected colour), CIE-based, Indexed and Default
+spaces, transfer functions, nested groups of another space, knockout
+groups, CMYK groups blending inside a soft mask, and the conditions of
+the table above. Undetermined: qpdf cannot read the file, a stream it
+cannot decode, a page count other than the run's, a budget exceeded.
+
+On the corpus (511 files) one page is in scope: `issue13520` page 1.
+
+## What the policy changes, and what it does not
+
+On a page in scope, and only when the policy measurement of the run
+and the policy baseline are both valid (same policy id and settings,
+same OS, architecture, MuPDF, qpdf and features, reference check
+passed, same input SHA-256), the page SSIM and content SSIM rules
+against Poppler are replaced by:
+
+- kasane and the reference at 300 dpi, RGB, box-downsampled to the
+  72 dpi grid, compared in grey and in R, G and B separately (`dpx`:
+  share of pixels differing by more than 48; `mad`: mean absolute
+  difference);
+- a regression when any channel's `dpx` grows by more than 0.002 or its
+  `mad` by more than 0.5 — the thresholds the gate already uses for an
+  open page's difference from a witness. No threshold is new or
+  changed; four channels instead of one only adds checks.
+
+The old rule's result is still computed and printed (`old rule,
+superseded by cmyk-group-v1`). Everything else is unchanged on every
+page: stage, round-trip and crash rules, the quality gate, text F1, the
+witnesses and the 0.95 attribution threshold (an in-scope page below it
+is judged by the witness rules as before), reviewed differences,
+`update-baseline` (it still decides on the original rule), the
+redaction corpus, security and budgets.
+
+## Failure handling
+
+Never a pass:
+
+- an in-scope page the run did not measure (kasane or the reference
+  failed, timed out, drew nothing, sizes differ): a regression;
+- a reference that fails its probe check: a regression, and nothing in
+  scope is judged;
+- a page in the policy baseline's scope that the run classifies
+  otherwise for the same input: a regression;
+- with `--require-same-env` (the nightly, `release-verify`'s strict
+  check): a policy baseline without a run measurement, or an
+  environment other than the baseline's: a regression.
+
+An undetermined page, a page in scope without a policy baseline entry,
+another input, or a check without a policy baseline: the old rule
+applies, with a note.
+
+## Baselines
+
+Per platform (`compat/baselines/cmyk-policy-<os>-<arch>.json`),
+measured on product code before the first change it judges (that of
+`199d5dc`), by `compat-cmyk-policy.py` and `ci-regression.py
+cmyk-policy-baseline` — never from a candidate's output. The Poppler
+baselines are not changed by the policy.
+
+## Limits
+
+- One reference: a defect MuPDF shares with kasane inside the scope is
+  invisible here, as with every witness.
+- The probes check colour handling at sample points; shading geometry,
+  anti-aliasing and soft-mask content are not compared with an
+  expectation. Their differences show in the page measures of both the
+  baseline and the run alike.
+- Pages that blend in DeviceCMYK with any excluded condition keep the
+  Poppler rule, which cannot judge them.
+- `mad` and `dpx` are page averages: a small wrong region can stay
+  within the thresholds (as for the witnesses).

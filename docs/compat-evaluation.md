@@ -257,6 +257,49 @@ difference as a regression (`--accept-regressions` after review), and a
 baseline measured again makes an entry's baseline value stale, so the
 entry no longer applies.
 
+### DeviceCMYK group colour space (`cmyk-group-v1`)
+
+Poppler blends every transparency group in RGB and converts DeviceCMYK
+its own way, so on a page that blends inside a DeviceCMYK group it
+rewards ignoring the group's `/CS`. On such pages a second policy
+replaces the page SSIM and content SSIM rules; the decision and its
+evidence are in [`decisions/cmyk-group-reference.md`](decisions/cmyk-group-reference.md).
+
+- **Scope** (`scripts/cmyk_group_scope.py`): from the file's structure
+  and content operators only — a page group or an isolated,
+  non-knockout form group with `/CS /DeviceCMYK`, transparency painted
+  inside it, and only colours the reference was checked on (DeviceCMYK,
+  DeviceGray, process Separation / DeviceN with a DeviceCMYK alternate
+  and a direct tint transform). DeviceRGB, spot colourants, CIE-based
+  and Indexed spaces, transfer functions, other nested groups, image
+  soft masks and mesh shadings under a blend mode take a page out.
+  `undetermined` when the file or a stream cannot be read, or a budget
+  is reached.
+- **Reference**: MuPDF without ICC (`mutool draw -N`, RGB). Before each
+  run it must draw every synthetic probe of `scripts/cmyk_group_spec.py`
+  within 6 levels of the colour computed there from the specification.
+- **Measures** (`scripts/compat-cmyk-policy.py`): kasane and the
+  reference at 300 dpi, box-downsampled to the 72 dpi grid, `dpx` and
+  `mad` in grey and in R, G and B.
+- **Rule** (`check --cmyk-policy POLICY.json --cmyk-policy-baselines
+  compat/baselines`): on a page in scope on both sides, of the same
+  input, measured in the policy baseline's environment (OS,
+  architecture, MuPDF, qpdf, features), any channel's `dpx` growing by
+  more than 0.002 or `mad` by more than 0.5 is a regression; the page's
+  SSIM and content SSIM results against Poppler are printed as `old
+  rule, superseded by cmyk-group-v1` and not enforced. Every other rule
+  and every other page are unchanged.
+- **Never a pass**: an in-scope page not measured, a reference that
+  fails its probes, a page that leaves the scope for the same input; with
+  `--require-same-env`, a missing measurement or another environment.
+  Undetermined pages, pages without a policy baseline entry and other
+  inputs keep the old rule.
+
+The policy baselines (`compat/baselines/cmyk-policy-<os>-<arch>.json`)
+come from `ci-regression.py cmyk-policy-baseline POLICY.json OUT`, which
+refuses a measurement whose reference check failed or that left a page
+in scope unmeasured. `update-baseline` still decides on the old rule.
+
 ## 4. Baselines
 
 Baselines change only by a person, with a commit:
