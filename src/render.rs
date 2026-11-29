@@ -4140,8 +4140,12 @@ impl<'a> Renderer<'a> {
                     ),
                 });
             }
+            // Extraction reads no group attribute it did not read before:
+            // only rendering resolves an indirect /K or /I.
+            let extraction_only = self.extraction_only;
             let flag = |key: &[u8]| -> Result<bool, Error> {
                 Ok(match gd.get(key) {
+                    Some(o) if extraction_only => o.as_bool() == Some(true),
                     Some(o) => self.doc.deref(o)?.as_bool() == Some(true),
                     None => false,
                 })
@@ -4262,8 +4266,12 @@ impl<'a> Renderer<'a> {
                 }
                 ops
             };
+            // The blending space is rendering's alone: extraction does
+            // not parse it (nor pay for it).
             let space = match &group_cs {
-                Some(o) if group != GroupMode::None => self.blend_space(o)?,
+                Some(o) if group != GroupMode::None && !self.extraction_only => {
+                    self.blend_space(o)?
+                }
                 _ => BlendSpace::Inherited,
             };
             let cmyk = self.enter_group_space(group, space)?;
