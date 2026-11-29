@@ -569,6 +569,53 @@ jobs:
           retention-days: 14
           if-no-files-found: ignore
 
+  # The DeviceCMYK group policy cmyk-group-v1 with its pinned reference
+  # (docs/decisions/cmyk-group-reference.md): on every pull request and
+  # push, in a container of the pinned image, with the pinned MuPDF
+  # (compat/cmyk-policy-reference.json — the version that passes the
+  # policy's probe check). The probe check, the scope of the public
+  # synthetic pages (planned against found) and their measures against
+  # compat/baselines/cmyk-policy-synthetic.json decide; a reference that
+  # is not the pinned one, or fails the probes, fails the job (never
+  # another reference instead). The gate requires it.
+  cmyk-policy:
+    name: cmyk-group-v1 reference (pinned MuPDF, synthetic)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    container:
+      image: ubuntu:26.04@sha256:d66b366dac61b575bee2aef07e9c26e8070096fbe84a3d4d3eb0da069b5d76db
+    steps:
+      - name: base tools
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates curl git build-essential pkg-config python3
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: the pinned reference (versions and .deb SHA-256 checked before install)
+        run: python3 scripts/ci-reference-pins.py install compat/cmyk-policy-reference.json
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable branch, 2026-10-24
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: the CLI
+        run: cargo build --locked --release --bin kasane-pdf
+      - name: probe check, scope and measures of the synthetic pages
+        run: |
+          python3 scripts/ci-reference-pins.py check compat/cmyk-policy-reference.json
+          python3 scripts/ci-cmyk-policy.py target/release/kasane-pdf --out /tmp/cmyk-policy \
+            --expect-mupdf "$(python3 -c 'import json; print(json.load(open("compat/cmyk-policy-reference.json"))["mutool_version"])')" \
+            --baseline compat/baselines/cmyk-policy-synthetic.json --write-baseline /tmp/cmyk-policy/baseline-proposed.json
+      - name: results (synthetic pages, counts and measures)
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cmyk-policy
+          path: |
+            /tmp/cmyk-policy/summary.json
+            /tmp/cmyk-policy/cmyk-policy.json
+            /tmp/cmyk-policy/baseline-proposed.json
+          retention-days: 14
+          if-no-files-found: ignore
+
   # ---- The result ------------------------------------------------------
 
   gate:
@@ -589,6 +636,7 @@ jobs:
       - redaction-model
       - crate-package-full
       - renderers-linux
+      - cmyk-policy
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

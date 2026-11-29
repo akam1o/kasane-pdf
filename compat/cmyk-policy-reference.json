@@ -1,0 +1,12 @@
+{
+ "comment": "The pinned reference of pr.yml's cmyk-policy job (docs/decisions/cmyk-group-reference.md): the image by digest, the packages by version and .deb SHA-256 (scripts/ci-reference-pins.py). MuPDF 1.27.0 is the version that passed the probe check in the nightly (Ubuntu 26.04).",
+ "image": "ubuntu:26.04@sha256:d66b366dac61b575bee2aef07e9c26e8070096fbe84a3d4d3eb0da069b5d76db",
+ "mutool_version": "1.27.0",
+ "reference_settings": "mutool draw -N -c rgb (ICC off, RGB output), as cmyk_group_scope.SETTINGS",
+ "packages": [
+  {"name": "mupdf-tools", "version": "1.27.0+ds1-3ubuntu2", "sha256": ""},
+  {"name": "libmupdf27.0", "version": "1.27.0+ds1-3ubuntu2", "sha256": ""},
+  {"name": "qpdf", "version": "", "sha256": ""},
+  {"name": "python3-pil", "version": "", "sha256": ""}
+ ]
+}

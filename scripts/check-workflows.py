@@ -288,6 +288,12 @@ PR_MUST_RUN = {
                      "python3 scripts/test_semver_check.py"],
     "render-fuzz-smoke": ["ci-run-sharded.sh redact_model", "fuzz/ci-run.sh \"$T\" \"fuzz/seeds/$T\"",
                           "-seed=1 -runs=3000"],
+    # The DeviceCMYK group policy with its pinned reference: installed by
+    # pin, checked, and the synthetic pages judged against their baseline.
+    "cmyk-policy": ["scripts/ci-reference-pins.py install compat/cmyk-policy-reference.json",
+                    "scripts/ci-reference-pins.py check compat/cmyk-policy-reference.json",
+                    "scripts/ci-cmyk-policy.py target/release/kasane-pdf",
+                    "--baseline compat/baselines/cmyk-policy-synthetic.json"],
 }
 FULL_ONLY_IF = "github.event_name != 'pull_request'"
 # Full-gate jobs whose decisive command must run (unconditionally within
