@@ -207,16 +207,16 @@ jobs:
         # The pages that blend in a DeviceCMYK group, classified from
         # their structure, measured against MuPDF without ICC after the
         # reference has drawn the synthetic probes as the specification
-        # says (docs/decisions/cmyk-group-reference.md). Exit 1 when the
+        # says (docs/decisions/cmyk-group-reference.md). Exit 3 when the
         # reference fails its check: the gate then judges nothing in
-        # scope, so the step does not stop the job here.
+        # scope and fails, so the step does not stop the job here.
         run: |
           export PATH="${REFERENCE_BIN:+$REFERENCE_BIN:}$PATH"
           rc=0
           python3 scripts/compat-cmyk-policy.py /tmp/full/latest.json target/cjk/release/kasane-pdf \
             --out /tmp/full/cmyk-policy.json --summary /tmp/full/cmyk-policy-summary.json \
             --features cjk-fallback --jobs 4 || rc=$?
-          if [ "$rc" -gt 1 ] || [ ! -s /tmp/full/cmyk-policy.json ]; then
+          if { [ "$rc" -ne 0 ] && [ "$rc" -ne 3 ]; } || [ ! -s /tmp/full/cmyk-policy.json ]; then
             echo "::error::compat-cmyk-policy failed (status $rc)"
             exit 1
           fi

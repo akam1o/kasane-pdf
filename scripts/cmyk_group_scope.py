@@ -55,12 +55,16 @@ POLICY = "cmyk-group-v1"
 # compared with this one.
 SETTINGS = {"reference": "mupdf", "reference_args": ["draw", "-N", "-c", "rgb"], "icc": False,
             "output": "rgb", "dpi": 300, "grid_dpi": 72, "channels": ["grey", "r", "g", "b"],
-            "delta": 48, "size_slack_px": 1, "probe_tolerance": 6}
+            "delta": 48, "size_slack_px": 1, "probe_tolerance": 6,
+            # The scope's rules: raised with any change to what this
+            # module classifies, so that measurements of other rules are
+            # never compared.
+            "scope_rules": 2}
 MAX_OBJECTS = 200_000
 MAX_OPERATORS = 5_000_000
 MAX_DEPTH = 32
 OPAQUE_MODES = ("/Normal", "/Compatible")
-PROCESS = ("/Cyan", "/Magenta", "/Yellow", "/Black", "/None")
+PROCESS = ("/Cyan", "/Magenta", "/Yellow", "/Black")
 DEVICE_OK = ("/DeviceCMYK", "/DeviceGray")
 
 
@@ -219,13 +223,29 @@ def reaches_cmyk_group(w, pd, res):
 WS = b"\x00\t\n\x0c\r "
 DELIM = b"()<>[]{}/%"
 _NUM = re.compile(rb"[+-]?(\d+\.?\d*|\.\d+)$")
-_EI = re.compile(rb"[\x00\t\n\x0c\r ]EI(?=[\x00\t\n\x0c\r /]|$)")
+_HEX = re.compile(rb"#([0-9A-Fa-f]{2})")
 
 
-def tokens(data):
-    """(kind, value): ("op", b"cs"), ("name", b"/CS0"), ("num", 1.0),
-    ("other", None) for strings, arrays and dictionaries' brackets, and
-    ("inline", {key: value}) for an inline image (BI … ID … EI)."""
+def name_of(raw):
+    """A name token as qpdf writes the key (§7.3.5: #xx decoded)."""
+    return _HEX.sub(lambda m: bytes([int(m.group(1), 16)]), raw).decode("latin-1")
+
+
+def _word(data, i):
+    n = len(data)
+    j = i
+    while j < n and data[j] not in WS and data[j] not in DELIM:
+        j += 1
+    return data[i:j], j
+
+
+def tokens(data, inline_length):
+    """(kind, value): ("op", b"cs"), ("name", "/CS0") (decoded),
+    ("num", 1.0), ("other", None) for strings, arrays' and dictionaries'
+    brackets and booleans, and ("inline", {key: value}) for an inline
+    image. The image's data is skipped by its length,
+    `inline_length(dict)`, which raises Undetermined when it cannot be
+    known; EI must follow it."""
     i, n = 0, len(data)
     while i < n:
         c = data[i]
@@ -257,84 +277,90 @@ def tokens(data):
             i += 1
             yield "other", None
         elif c == 0x2F:  # /
-            j = i + 1
-            while j < n and data[j] not in WS and data[j] not in DELIM:
-                j += 1
-            yield "name", data[i:j]
+            word, j = _word(data, i + 1)
+            yield "name", name_of(b"/" + word)
             i = j
         else:
-            j = i
-            while j < n and data[j] not in WS and data[j] not in DELIM:
-                j += 1
-            word = data[i:j]
-            i = j
+            word, j = _word(data, i)
+            i = max(j, i + 1)
             if _NUM.match(word):
                 yield "num", float(word)
             elif word in (b"true", b"false", b"null"):
                 yield "other", None
             elif word == b"BI":
-                d, key, j = {}, None, i
-                sub = tokens_until_id(data, i)
-                for kind, val, end in sub:
-                    if kind == "id":
-                        j = end
-                        break
-                    if key is None and kind == "name":
-                        key = val
-                    elif key is not None:
-                        d[key] = val
-                        key = None
-                m = _EI.search(data, j)
-                i = n if m is None else m.end()
+                d, i = inline_dict(data, i)
+                start = i
+                i = start + inline_length(d)
+                k = i
+                while k < n and data[k] in WS:
+                    k += 1
+                if data[k:k + 2] != b"EI" or (k + 2 < n and data[k + 2] not in WS and data[k + 2] not in DELIM):
+                    raise Undetermined("inline_image_end")
+                i = k + 2
                 yield "inline", d
             else:
                 yield "op", word
 
 
-def tokens_until_id(data, i):
-    """The inline image dictionary's tokens up to ID (with the offset past
-    it); values are names, numbers or ("array", [names])."""
+def inline_dict(data, i):
+    """The inline image dictionary up to ID, and the offset of its data
+    (after ID and one white-space byte). Values: names (decoded),
+    numbers, booleans as "true"/"false", arrays as ("array", [names])."""
     n = len(data)
-    arr = None
+    d, key, arr = {}, None, None
     while i < n:
         c = data[i]
         if c in WS:
             i += 1
-        elif c == 0x5B:
+            continue
+        if c == 0x5B:
             arr, i = [], i + 1
-        elif c == 0x5D:
-            yield "value", ("array", arr or []), i
-            arr, i = None, i + 1
+            continue
+        if c == 0x5D:
+            val, arr, i = ("array", arr or []), None, i + 1
         elif c == 0x2F:
-            j = i + 1
-            while j < n and data[j] not in WS and data[j] not in DELIM:
-                j += 1
+            word, i = _word(data, i + 1)
+            val = name_of(b"/" + word)
             if arr is not None:
-                arr.append(data[i:j])
-            else:
-                yield "name", data[i:j], j
-            i = j
+                arr.append(val)
+                continue
         elif c in b"(<":
+            if c == 0x3C and data[i + 1:i + 2] == b"<":
+                raise Undetermined("inline_image_dict")
             j = data.find(b")" if c == 0x28 else b">", i)
             i = n if j < 0 else j + 1
-            if arr is None:
-                yield "value", None, i
+            if arr is not None:
+                continue
+            val = None
         else:
-            j = i
-            while j < n and data[j] not in WS and data[j] not in DELIM:
-                j += 1
-            word = data[i:j]
+            word, j = _word(data, i)
             i = max(j, i + 1)
             if word == b"ID":
-                yield "id", None, i + 1
-                return
-            if arr is None:
-                yield "value", word, i
+                if key is not None:
+                    raise Undetermined("inline_image_dict")
+                return d, i + 1
+            if arr is not None:
+                continue
+            val = word.decode("latin-1")
+        if key is None:
+            if not (isinstance(val, str) and val.startswith("/")):
+                raise Undetermined("inline_image_dict")
+            key = val
+        else:
+            d[key] = val
+            key = None
+    raise Undetermined("inline_image_dict")
 
 
-INLINE_CS = {b"/G": "/DeviceGray", b"/DeviceGray": "/DeviceGray", b"/CMYK": "/DeviceCMYK",
-             b"/DeviceCMYK": "/DeviceCMYK", b"/RGB": "/DeviceRGB", b"/DeviceRGB": "/DeviceRGB",
-             b"/I": "/Indexed", b"/Indexed": "/Indexed"}
+INLINE_CS = {"/G": "/DeviceGray", "/DeviceGray": "/DeviceGray", "/CMYK": "/DeviceCMYK",
+             "/DeviceCMYK": "/DeviceCMYK", "/RGB": "/DeviceRGB", "/DeviceRGB": "/DeviceRGB",
+             "/I": "/Indexed", "/Indexed": "/Indexed"}
+INLINE_KEYS = {"/W": "/Width", "/H": "/Height", "/BPC": "/BitsPerComponent", "/IM": "/ImageMask",
+               "/CS": "/ColorSpace", "/F": "/Filter", "/D": "/Decode", "/DP": "/DecodeParms"}
+
+
+def inline_full(d):
+    return {INLINE_KEYS.get(k, k): v for k, v in d.items()}
 
 
 # ---- functions (the tint transforms of process colourants) ----------------
@@ -448,12 +474,16 @@ def function(w, fn, xs):
 
 def direct_tint(w, names, fn):
     """The tint transform sends each named process colourant to its own
-    CMYK component and nothing else (checked at 0, ½ and 1 of each
-    input, within 1/255)."""
-    if fn is None or len(names) > 4:
+    CMYK component and nothing else (checked on a grid of each input —
+    steps of 1/16 for one or two inputs, 1/8 for three, 1/4 for four —
+    within 1/255; a Type 2 function is determined by fewer points, a
+    Type 4 program is not, so the grid is what is checked)."""
+    if fn is None or not 1 <= len(names) <= 4:
         return False
     comp = {"/Cyan": 0, "/Magenta": 1, "/Yellow": 2, "/Black": 3}
-    for xs in itertools.product((0.0, 0.5, 1.0), repeat=len(names)):
+    steps = {1: 16, 2: 16, 3: 8, 4: 4}[len(names)]
+    grid = [k / steps for k in range(steps + 1)]
+    for xs in itertools.product(grid, repeat=len(names)):
         out = function(w, fn, list(xs))
         if out is None or len(out) != 4:
             return False
@@ -466,24 +496,73 @@ def direct_tint(w, names, fn):
     return True
 
 
+COMPONENTS = {"/DeviceGray": 1, "/DeviceRGB": 3, "/DeviceCMYK": 4, "/CalGray": 1, "/CalRGB": 3, "/Lab": 3,
+              "/Indexed": 1, "/Separation": 1}
+
+
 class Scan:
-    """One page's content, interpreted far enough to know what is
-    painted inside DeviceCMYK groups: `groups` (where, transparent) and
+    """One page's content, interpreted far enough to know what it paints:
+    `groups` ([where, transparent] per DeviceCMYK group) and
     `unvalidated` (what was painted that the reference was not checked
-    on)."""
+    on — anywhere on the page, inside a group or not: the policy judges
+    the whole page against the reference)."""
 
     def __init__(self, w):
         self.w = w
         self.groups = []
         self.unvalidated = set()
-        self.scanned = set()  # (stream, context) already read
+        self.scanned = set()  # (content, resources, context, blend) already read
         self.fonts = set()
 
     def bad(self, what):
         self.unvalidated.add(what)
 
+    def components(self, cs, res):
+        w = self.w
+        cs = w.get(cs)
+        if isinstance(cs, str):
+            cs = INLINE_CS.get(cs, cs)
+            if cs in COMPONENTS:
+                return COMPONENTS[cs]
+            named = w.dict_(w.dict_(res).get("/ColorSpace")).get(cs)
+            return None if named is None else self.components(named, {})
+        if isinstance(cs, tuple) and cs[0] == "array":
+            cs = cs[1]
+        if isinstance(cs, list) and cs:
+            fam = w.get(cs[0])
+            fam = INLINE_CS.get(fam, fam)
+            if fam == "/ICCBased" and len(cs) > 1:
+                return w.num(w.dict_(cs[1]).get("/N"))
+            if fam == "/DeviceN" and len(cs) > 1 and isinstance(w.get(cs[1]), list):
+                return len(w.get(cs[1]))
+            return COMPONENTS.get(fam)
+        return None
+
+    def inline_length(self, res):
+        def length(d):
+            d = inline_full(d)
+            # Filtered data has no length of its own to skip by.
+            if d.get("/Filter") is not None:
+                raise Undetermined("inline_image_filtered")
+            try:
+                wdt, hgt = int(float(d["/Width"])), int(float(d["/Height"]))
+            except (KeyError, ValueError, TypeError):
+                raise Undetermined("inline_image_dict")
+            if d.get("/ImageMask") == "true":
+                bpc, nc = 1, 1
+            else:
+                try:
+                    bpc = int(float(d.get("/BitsPerComponent")))
+                except (TypeError, ValueError):
+                    raise Undetermined("inline_image_dict")
+                nc = self.components(d.get("/ColorSpace"), res)
+            if not nc or bpc not in (1, 2, 4, 8, 16) or wdt < 0 or hgt < 0:
+                raise Undetermined("inline_image_dict")
+            return hgt * ((wdt * nc * bpc + 7) // 8)
+        return length
+
     def space(self, cs, res):
-        """Check one colour space painted inside a CMYK group."""
+        """Check one colour space a painting operator uses."""
         w = self.w
         cs = w.get(cs)
         if isinstance(cs, str):
@@ -493,7 +572,7 @@ class Scan:
                 return self.bad("device_rgb")
             named = w.dict_(w.dict_(res).get("/ColorSpace")).get(cs)
             if named is None:
-                return self.bad("unknown_space")
+                return self.bad("unresolved_name")
             return self.space(named, {})
         if not isinstance(cs, list) or not cs:
             return self.bad("unknown_space")
@@ -506,6 +585,9 @@ class Scan:
             names = w.get(cs[1])
             names = names if isinstance(names, list) else [names]
             names = [w.get(x) for x in names]
+            if "/None" in names:
+                # §8.6.6.4: paints nothing; not among the probes.
+                return self.bad("none_colourant")
             if any(x not in PROCESS for x in names):
                 return self.bad("spot_colourant")
             if w.get(cs[2]) != "/DeviceCMYK":
@@ -528,15 +610,30 @@ class Scan:
         w = self.w
         if inside and transparent_gs(w, gsd):
             inside[1] = True
-        if inside and any(w.get(gsd.get(k)) not in (None, "/Identity", "/Default") for k in ("/TR", "/TR2")):
+        if any(w.get(gsd.get(k)) not in (None, "/Identity", "/Default") for k in ("/TR", "/TR2")):
             self.bad("transfer")
+        # Overprint is device-dependent (§11.7.4); not among the probes.
+        if any(w.get(gsd.get(k)) is True for k in ("/OP", "/op")):
+            self.bad("overprint")
 
     def soft_mask(self, gsd, res, depth):
-        """A soft mask's group (§11.6.5.2) is read for the DeviceCMYK
-        groups it may hold; its own colours are the mask's, not a
-        group's to check."""
-        g = self.w.dict_(self.w.dict_(gsd.get("/SMask")).get("/G"))
-        ref = self.w.dict_(gsd.get("/SMask")).get("/G")
+        """A soft mask (§11.6.5.2): the probes checked a luminosity mask
+        whose group is DeviceGray, without /TR, with /BC absent or its
+        default [0] (Table 144); its content's colours are checked like
+        the page's, and the DeviceCMYK groups it holds are recorded
+        apart."""
+        w = self.w
+        sm = w.dict_(gsd.get("/SMask"))
+        if not sm:
+            return
+        ref = sm.get("/G")
+        g = w.dict_(ref)
+        bc = w.get(sm.get("/BC"))
+        default_bc = bc is None or (isinstance(bc, list) and len(bc) == 1 and w.num(bc[0]) == 0)
+        if w.get(sm.get("/S")) != "/Luminosity" or not default_bc or \
+                w.get(sm.get("/TR")) not in (None, "/Identity") or \
+                w.get(w.dict_(g.get("/Group")).get("/CS")) != "/DeviceGray":
+            self.bad("soft_mask_params")
         if g and is_ref(ref):
             before = len(self.groups)
             self.form(ref, res, None, depth)
@@ -545,10 +642,9 @@ class Scan:
 
     def image(self, d, res, inside):
         w = self.w
-        if not inside:
-            return
         if w.get(d.get("/SMask")) not in (None, "/None") or (w.num(d.get("/SMaskInData")) or 0) > 0:
-            inside[1] = True
+            if inside:
+                inside[1] = True
             # Not among the probes: the reference combines an image's
             # soft mask with a constant alpha below 1 otherwise.
             self.bad("image_smask")
@@ -558,14 +654,13 @@ class Scan:
             return self.bad("image_without_space")
         self.space(d.get("/ColorSpace"), res)
 
-    def shading(self, sh, res, inside, blend):
-        if inside:
-            d = self.w.dict_(sh)
-            self.space(d.get("/ColorSpace"), res)
-            # Not among the probes: the reference paints a mesh under a
-            # blend mode other than Normal outside the mesh as well.
-            if blend and (self.w.num(d.get("/ShadingType")) or 0) >= 4:
-                self.bad("mesh_shading_blend")
+    def shading(self, sh, res, blend):
+        d = self.w.dict_(sh)
+        self.space(d.get("/ColorSpace"), res)
+        # Not among the probes: the reference paints a mesh under a
+        # blend mode other than Normal outside the mesh as well.
+        if blend and (self.w.num(d.get("/ShadingType")) or 0) >= 4:
+            self.bad("mesh_shading_blend")
 
     def form(self, ref, res, inside, depth, blend=False):
         """A form XObject: a group of its own (its content starts in
@@ -578,34 +673,40 @@ class Scan:
             if cmyk_group(w, d, False):
                 ctx = ["form", False]
                 self.groups.append(ctx)
-                self.stream(ref, fres, ctx, depth + 1)
+                self.content(ref, w.data(ref), fres, ctx, depth + 1)
                 return
             if inside and w.get(g.get("/K")) is True:
                 self.bad("knockout_group")
             elif inside and w.get(g.get("/I")) is True and "/CS" in g:
                 self.bad("nested_group_space")
-            self.stream(ref, fres, inside, depth + 1)
+            self.content(ref, w.data(ref), fres, inside, depth + 1)
             return
-        self.stream(ref, fres, inside, depth + 1, blend)
+        self.content(ref, w.data(ref), fres, inside, depth + 1, blend)
 
-    def stream(self, ref, res, inside, depth, blend=False):
-        """Read one content stream. `blend`: a blend mode other than
-        Normal is in effect when it starts (the graphics state it
-        inherits)."""
+    def content(self, key, data, res, inside, depth, blend=False):
+        """Read one content stream (or the page's streams joined, §7.8.2).
+        `blend`: a blend mode other than Normal is in effect when it
+        starts (the graphics state it inherits)."""
         w = self.w
         if depth > MAX_DEPTH:
             raise Undetermined("nesting_budget")
-        key = (ref, id(inside) if inside else None, blend)
-        if key in self.scanned:
-            return
-        self.scanned.add(key)
-        stack, ever = [], blend
-        if inside:
-            self.check_res(res)
-        data = w.data(ref)
         r = w.dict_(res)
+        seen = (key, id(r), id(inside) if inside else None, blend)
+        if seen in self.scanned:
+            return
+        self.scanned.add(seen)
+        stack, ever = [], blend
+        self.check_res(r)
+
+        def lookup(cat, name):
+            v = w.dict_(r.get(cat)).get(name)
+            if v is None or w.get(v) is None:
+                self.bad("unresolved_name")
+                return None
+            return v
+
         operands = []
-        for kind, val in tokens(data):
+        for kind, val in tokens(data, self.inline_length(r)):
             if kind != "op" and kind != "inline":
                 operands.append(val if kind != "other" else None)
                 continue
@@ -615,29 +716,31 @@ class Scan:
             last = operands[-1] if operands else None
             operands = []
             if kind == "inline":
-                if inside:
-                    self.inline(val, r)
+                self.inline(val, r)
                 continue
+            name = last if isinstance(last, str) else None
             if val == b"q":
                 stack.append(blend)
             elif val == b"Q":
                 blend = stack.pop() if stack else blend
             elif val in (b"rg", b"RG"):
-                if inside:
-                    self.bad("device_rgb")
+                self.bad("device_rgb")
             elif val in (b"cs", b"CS"):
-                if inside and isinstance(last, bytes):
-                    self.space(last.decode("latin-1"), r)
+                if name:
+                    self.space(name, r)
             elif val in (b"scn", b"SCN"):
-                if isinstance(last, bytes):
-                    ref_ = w.dict_(r.get("/Pattern")).get(last.decode("latin-1"))
-                    self.pattern(ref_, w.dict_(ref_), r, inside, depth, blend)
+                if name:
+                    ref_ = lookup("/Pattern", name)
+                    if ref_ is not None:
+                        self.pattern(ref_, w.dict_(ref_), r, inside, depth, blend)
             elif val == b"sh":
-                if isinstance(last, bytes):
-                    self.shading(w.dict_(r.get("/Shading")).get(last.decode("latin-1")), r, inside, blend)
+                if name:
+                    sh = lookup("/Shading", name)
+                    if sh is not None:
+                        self.shading(sh, r, blend)
             elif val == b"gs":
-                if isinstance(last, bytes):
-                    gsd = w.dict_(w.dict_(r.get("/ExtGState")).get(last.decode("latin-1")))
+                if name:
+                    gsd = w.dict_(lookup("/ExtGState", name))
                     self.gs(gsd, inside)
                     self.soft_mask(gsd, r, depth)
                     bm = blend_mode(w, gsd)
@@ -645,52 +748,58 @@ class Scan:
                         blend = bm not in OPAQUE_MODES
                         ever = ever or blend
             elif val == b"Do":
-                if isinstance(last, bytes):
-                    x = w.dict_(r.get("/XObject")).get(last.decode("latin-1"))
+                if name:
+                    x = lookup("/XObject", name)
                     xd = w.dict_(x)
                     st = w.get(xd.get("/Subtype"))
                     if st == "/Image":
                         self.image(xd, r, inside)
                     elif st == "/Form" and is_ref(x):
                         self.form(x, r, inside, depth, blend)
+                    elif x is not None and st != "/PS":
+                        self.bad("unresolved_name")
         # Type 3 fonts: every glyph procedure, with the font's resources.
+        # Glyphs paint in the state of the text that shows them: any
+        # blend mode this stream set.
         for f in w.dict_(r.get("/Font")).values():
             fd = w.dict_(f)
-            if w.get(fd.get("/Subtype")) != "/Type3" or (f, id(inside) if inside else None) in self.fonts:
+            mark = (f if is_ref(f) else id(fd), id(inside) if inside else None, ever)
+            if w.get(fd.get("/Subtype")) != "/Type3" or mark in self.fonts:
                 continue
-            self.fonts.add((f, id(inside) if inside else None))
+            self.fonts.add(mark)
             fres = fd.get("/Resources") if "/Resources" in fd else res
-            # Glyphs paint in the state of the text that shows them: any
-            # blend mode this stream set.
             for proc in w.dict_(fd.get("/CharProcs")).values():
                 if is_ref(proc):
-                    self.stream(proc, fres, inside, depth + 1, ever)
+                    self.content(proc, w.data(proc), fres, inside, depth + 1, ever)
 
     def pattern(self, ref, pat, res, inside, depth, blend):
         w = self.w
         pt = w.num(pat.get("/PatternType"))
         if pt == 1 and is_ref(ref):
             # A tiling pattern's cell paints in the current group.
-            self.stream(ref, pat.get("/Resources") if "/Resources" in pat else res, inside, depth + 1, blend)
+            self.content(ref, w.data(ref), pat.get("/Resources") if "/Resources" in pat else res, inside,
+                         depth + 1, blend)
         elif pt == 2:
             gsd = w.dict_(pat.get("/ExtGState"))
             bm = blend_mode(w, gsd)
-            self.shading(pat.get("/Shading"), res, inside, blend if bm is None else bm not in OPAQUE_MODES)
+            self.shading(pat.get("/Shading"), res, blend if bm is None else bm not in OPAQUE_MODES)
             self.gs(gsd, inside)
+        else:
+            self.bad("unresolved_name")
 
     def inline(self, d, res):
-        if d.get(b"/IM") == b"true" or d.get(b"/ImageMask") == b"true":
+        d = inline_full(d)
+        if d.get("/ImageMask") == "true":
             return
-        cs = d.get(b"/CS", d.get(b"/ColorSpace"))
+        cs = d.get("/ColorSpace")
         if isinstance(cs, tuple):
-            fam = cs[1][0] if cs[1] else b""
-            return self.bad("indexed" if fam in (b"/I", b"/Indexed") else "unknown_space")
-        if not isinstance(cs, bytes):
+            return self.bad("indexed" if cs[1][:1] in (["/I"], ["/Indexed"]) else "unknown_space")
+        if not isinstance(cs, str):
             return self.bad("unknown_space")
         dev = INLINE_CS.get(cs)
         if dev == "/Indexed":
             return self.bad("indexed")
-        self.space(dev or cs.decode("latin-1"), res)
+        self.space(dev or cs, res)
 
     def page(self, ref, pd, res):
         w = self.w
@@ -698,9 +807,11 @@ class Scan:
         if ctx:
             self.groups.append(ctx)
         contents = w.get(pd.get("/Contents"))
-        for c in contents if isinstance(contents, list) else [pd.get("/Contents")] if contents is not None else []:
-            if is_ref(c):
-                self.stream(c, res, ctx, 0)
+        refs = contents if isinstance(contents, list) else [pd.get("/Contents")] if contents is not None else []
+        # §7.8.2: the streams of an array are one content stream; a split
+        # may fall between any two tokens.
+        data = b"\n".join(w.data(c) for c in refs)
+        self.content(("contents", ref), data, res, ctx, 0)
         annots = w.get(pd.get("/Annots"))
         for a in annots if isinstance(annots, list) else []:
             ap = w.dict_(w.dict_(a).get("/AP"))

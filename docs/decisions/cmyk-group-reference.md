@@ -1,7 +1,9 @@
 # Decision — the reference for DeviceCMYK group blending (`cmyk-group-v1`)
 
 Status: accepted (frozen 2026-11-29, before any candidate's corpus
-results were measured under it). The procedure is in
+results were measured under it; scope rules revised the same day after
+independent review — `scope_rules` 2, see "Revision" below). The
+procedure is in
 [`../compat-evaluation.md`](../compat-evaluation.md) § 3, "DeviceCMYK
 group colour space".
 
@@ -36,11 +38,16 @@ stage renders the synthetic probes and requires every sample within
   group with `/CS /DeviceCMYK` (RGB blending expected);
 - sources: DeviceCMYK fills in the 12 separable blend modes; axial,
   radial and mesh (types 4 and 7) shadings, process-colourant DeviceN
-  and Separation fills, DeviceGray fills, images, coloured tiling
-  patterns and a luminosity soft mask in Normal, Multiply, Screen and
-  Difference; opacity 1 and 0.6; colours with C + K ≤ 1 and > 1.
+  (all four, and Cyan + Black) and Separation fills (each colourant),
+  DeviceGray fills, images, coloured tiling patterns and luminosity soft
+  masks (constant grey, with `/BC [0]`, and painted in DeviceCMYK) in
+  Normal, Multiply, Screen and Difference; opacity 1 and 0.6; colours
+  with C + K ≤ 1 and > 1 — 2,800 probes.
 
 MuPDF 1.28.6 meets it (largest error 6, ColorDodge on 8-bit inputs).
+MuPDF 1.23.10 (Ubuntu 24.04) does not (69 of the first 1,840 probes,
+up to 42 levels): there the policy judges nothing, which is what the
+check is for.
 With ICC on, it matches neither expectation on any probe, so the
 policy pins `-N`. MuPDF without ICC is *not* a general truth: it is the
 reference only where it was checked, and only inside the scope.
@@ -67,19 +74,30 @@ A page is in scope when:
 2. transparency is painted inside it (a blend mode other than Normal or
    Compatible, an alpha constant below 1, a soft mask, an image soft
    mask);
-3. every colour painted inside it is one the reference was checked on:
-   DeviceCMYK, DeviceGray, process Separation / DeviceN with a
-   DeviceCMYK alternate and a tint transform sending each colourant to
-   its own component (Type 2 and 4 functions evaluated; others are not
-   checked, so out).
+3. every colour painted *on the page* — inside the group or not,
+   soft-mask content included, since the policy judges the whole page
+   against the reference — is one the reference was checked on:
+   DeviceCMYK, DeviceGray, process Separation / DeviceN (Cyan, Magenta,
+   Yellow, Black) with a DeviceCMYK alternate and a tint transform
+   sending each colourant to its own component (Type 2 and 4 functions
+   evaluated on a grid; others are not checked, so out);
+4. soft masks are luminosity masks with a DeviceGray group, no /TR, and
+   /BC absent or its default [0].
 
-Out: DeviceRGB inside the group (it reaches CMYK through
+Out: DeviceRGB (inside a group it reaches CMYK through
 installation-dependent black generation and undercolour removal,
-§10.4.2.4 — no single expected colour), CIE-based, Indexed and Default
-spaces, transfer functions, nested groups of another space, knockout
-groups, CMYK groups blending inside a soft mask, and the conditions of
-the table above. Undetermined: qpdf cannot read the file, a stream it
-cannot decode, a page count other than the run's, a budget exceeded.
+§10.4.2.4 — no single expected colour; outside, it was not probed),
+CIE-based, Indexed and Default spaces, the `/None` colourant, transfer
+functions, overprint (device-dependent, §11.7.4), other soft-mask
+parameters, nested groups of another space, knockout groups, CMYK
+groups blending inside a soft mask, names that resolve to nothing, and
+the conditions of the table above. Undetermined: qpdf cannot read the
+file, a stream it cannot decode, an inline image whose data length
+cannot be known (filtered) or that does not end where its length says,
+a page count other than the run's, a budget exceeded. A page's
+`/Contents` streams are read as one (§7.8.2); names are read decoded
+(§7.3.5); a form without resources is read once per resources it
+inherits.
 
 On the corpus (511 files) one page is in scope: `issue13520` page 1.
 
@@ -87,7 +105,7 @@ On the corpus (511 files) one page is in scope: `issue13520` page 1.
 
 On a page in scope, and only when the policy measurement of the run
 and the policy baseline are both valid (same policy id and settings,
-same OS, architecture, MuPDF, qpdf and features, reference check
+same OS, architecture, MuPDF, qpdf, Pillow and features, reference check
 passed, same input SHA-256), the page SSIM and content SSIM rules
 against Poppler are replaced by:
 
@@ -146,3 +164,23 @@ baselines are not changed by the policy.
   Poppler rule, which cannot judge them.
 - `mad` and `dpx` are page averages: a small wrong region can stay
   within the thresholds (as for the witnesses).
+
+## Revision (2026-11-29, `scope_rules` 2)
+
+The independent review of the first version found pages that blend
+unchecked colours inside a DeviceCMYK group and were still classified in
+scope (operands split across `/Contents` streams, `#xx`-escaped names,
+a scan cache keyed without the inherited resources, an inline image
+whose data contains ` EI`, the `/None` colourant, overprint), content
+outside a form group that the page-wide judgement relied on unchecked,
+soft-mask parameters that were not probed, a Type 4 tint transform
+checked on too few points, and two smaller gaps (the Type 3 scan
+ignoring the blend state; exit status 1 for a failed reference check).
+All are fixed as above; probes were added for each process Separation,
+a two-colourant DeviceN, a soft mask painted in DeviceCMYK and one with
+`/BC [0]`. Every change narrows the scope except one: `/BC [0]` is
+accepted as equal to an absent `/BC`, its default (Table 144) — this
+was decided after seeing that the corpus page in scope has that mask
+and would otherwise leave the scope; the equivalence is the
+specification's, and a probe checks the reference on it. The corpus
+pages in scope are the same (`issue13520` page 1) under both versions.

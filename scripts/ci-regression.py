@@ -228,7 +228,7 @@ class Reviewed:
 # are replaced by the policy's measures against its reference; the old
 # rule's result is still printed. Everywhere else nothing changes.
 CMYK_POLICY_SCHEMA = 1
-CMYK_POLICY_COMPARED = ("os", "arch", "mupdf", "qpdf", "features")
+CMYK_POLICY_COMPARED = ("os", "arch", "mupdf", "qpdf", "pillow", "features")
 CMYK_CHANNELS = tuple(cmyk_group_scope.SETTINGS["channels"])
 CMYK_MEASURES = tuple(f"{m}_{c}" for c in CMYK_CHANNELS for m in ("dpx", "mad"))
 

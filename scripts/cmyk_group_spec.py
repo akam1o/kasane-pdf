@@ -105,13 +105,18 @@ def source(p):
       alternate, §7.10, §8.6.6.5, converted to the alternate inside a
       group with its own space, §11.7.3), a coloured tiling pattern's
       cell (§8.7.3.2): the colour;
-    - a Separation /Magenta fill of tint m: (0, m, 0, 0) (§8.6.6.4);
+    - a Separation fill of each process colourant, of the colour's own
+      component as tint: that component alone (§8.6.6.4); a DeviceN
+      /Cyan /Black fill: (c, 0, 0, k);
     - a DeviceGray fill: (0, 0, 0, 1 − g) (§10.4.2.3);
     - an image or a mesh shading with that colour in 8-bit samples;
     - an axial or radial shading (§8.7.4.5.3–4): interpolated linearly at
       the sample's pixel centre;
-    - a luminosity soft mask of constant grey (§11.6.5.2), or an image's
-      /SMask of that grey (§11.6.5.3), multiplying the alpha."""
+    - a luminosity soft mask of constant grey (§11.6.5.2; with /BC [0],
+      its default, Table 144, alike), or an image's
+      /SMask of that grey (§11.6.5.3), multiplying the alpha; a mask
+      group (DeviceGray) painted with a DeviceCMYK colour: its grey by
+      §10.4.2.3."""
     kind = p.get("kind")
     cs, a = list(p["cs"]), p["alpha"]
     if kind in ("axial", "radial"):
@@ -123,12 +128,17 @@ def source(p):
         cs = [u + t * (v - u) for u, v in zip(p["cs0"], cs)]
     if kind == "gray":
         cs = [0, 0, 0, 1 - grey_of(p["cs"])]
-    if kind == "separation":
-        cs = [0, p["cs"][1], 0, 0]
+    if kind in SEPARATIONS:
+        i = SEPARATIONS[kind]
+        cs = [p["cs"][i] if j == i else 0 for j in range(4)]
+    if kind == "devicen-ck":
+        cs = [p["cs"][0], 0, 0, p["cs"][3]]
     if kind in ("image", "image-smask", "mesh4", "mesh7"):
         cs = q8(cs)
-    if kind == "smask":
+    if kind in ("smask", "smask-bc0"):
         a *= MASK_GREY
+    if kind == "smask-cmyk":
+        a *= grey_of(mask_colour(p))
     if kind == "image-smask":
         a *= round(MASK_GREY * 255) / 255
     return cs, a
@@ -177,7 +187,14 @@ MASK_GREY = 0.5
 # 0 to RADIAL[2].
 RADIAL = (W // 2, H / 2, 20)
 # Painting other than a plain fill, on a few modes.
-KINDS = ("axial", "radial", "mesh4", "mesh7", "devicen", "separation", "gray", "image", "tiling", "smask")
+SEPARATIONS = {"sep-cyan": 0, "sep-magenta": 1, "sep-yellow": 2, "sep-black": 3}
+KINDS = ("axial", "radial", "mesh4", "mesh7", "devicen", "devicen-ck", *SEPARATIONS, "gray", "image", "tiling",
+         "smask", "smask-bc0", "smask-cmyk")
+
+
+def mask_colour(p):
+    """The DeviceCMYK colour the smask-cmyk probe's mask group paints."""
+    return tuple(round(0.5 * x, 4) for x in p["cb"])
 # Probes the reference is not held to (`validated` False), each excluded
 # from the policy's scope (scripts/cmyk_group_scope.py):
 # - a DeviceN fill with a spot colourant: §11.7.3 lets a device keep the
@@ -233,12 +250,14 @@ def probe_pdf(container, plist):
         x0, x1 = W // 2, W
         extra, res_extra = "", ""
         kind = p.get("kind", "fill")
-        if kind == "smask":
-            mb = f"{_num(MASK_GREY)} g 0 0 {W} {H} re f".encode()
+        if kind in ("smask", "smask-bc0", "smask-cmyk"):
+            mb = (_k(mask_colour(p)) if kind == "smask-cmyk" else f"{_num(MASK_GREY)} g").encode() + \
+                f" 0 0 {W} {H} re f".encode()
             mform = add(f"<< /Type /XObject /Subtype /Form /BBox [0 0 {W} {H}] "
                         f"/Group << /S /Transparency /CS /DeviceGray /I true >> /Length {len(mb)} >>\nstream\n"
                         .encode() + mb + b"\nendstream")
-            extra = f" /SMask << /Type /Mask /S /Luminosity /G {mform} 0 R >>"
+            bc = " /BC [0]" if kind == "smask-bc0" else ""
+            extra = f" /SMask << /Type /Mask /S /Luminosity /G {mform} 0 R{bc} >>"
         gs = add(f"<< /Type /ExtGState /BM /{p['mode']} /ca {_num(p['alpha'])} /CA {_num(p['alpha'])}{extra} >>"
                  .encode())
         if kind == "axial":
@@ -287,14 +306,24 @@ def probe_pdf(container, plist):
                      + data + b"\nendstream")
             paint = f"/Sh0 sh"
             res_extra = f" /Shading << /Sh0 {sh} 0 R >>"
-        elif kind == "separation":
+        elif kind in SEPARATIONS:
             # The process colourant by name, its tint transform sending
             # it to its own component (§11.7.3: then painting it directly
             # and through the alternate agree).
-            fn = "<< /FunctionType 2 /Domain [0 1] /C0 [0 0 0 0] /C1 [0 1 0 0] /N 1 >>"
-            sp = add(f"[/Separation /Magenta /DeviceCMYK {fn}]".encode())
-            paint = f"/CS0 cs {_num(p['cs'][1])} scn {x0} 0 {x1 - x0} {H} re f"
+            i = SEPARATIONS[kind]
+            c1 = " ".join("1" if j == i else "0" for j in range(4))
+            fn = f"<< /FunctionType 2 /Domain [0 1] /C0 [0 0 0 0] /C1 [{c1}] /N 1 >>"
+            name = ("/Cyan", "/Magenta", "/Yellow", "/Black")[i]
+            sp = add(f"[/Separation {name} /DeviceCMYK {fn}]".encode())
+            paint = f"/CS0 cs {_num(p['cs'][i])} scn {x0} 0 {x1 - x0} {H} re f"
             res_extra = f" /ColorSpace << /CS0 {sp} 0 R >>"
+        elif kind == "devicen-ck":
+            fb = b"{ 0 0 3 -1 roll }"
+            fn = add(f"<< /FunctionType 4 /Domain [0 1 0 1] /Range [0 1 0 1 0 1 0 1] "
+                     f"/Length {len(fb)} >>\nstream\n".encode() + fb + b"\nendstream")
+            dn = add(f"[/DeviceN [/Cyan /Black] /DeviceCMYK {fn} 0 R]".encode())
+            paint = f"/CS0 cs {_num(p['cs'][0])} {_num(p['cs'][3])} scn {x0} 0 {x1 - x0} {H} re f"
+            res_extra = f" /ColorSpace << /CS0 {dn} 0 R >>"
         elif kind == "gray":
             paint = f"{_num(grey_of(p['cs']))} g {x0} 0 {x1 - x0} {H} re f"
         elif kind in ("image", "image-smask"):

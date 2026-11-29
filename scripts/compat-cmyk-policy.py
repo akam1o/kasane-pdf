@@ -28,6 +28,10 @@ POLICY.json (ids, pages, scope, measures) belongs in the gitignored
 compat/reports/ or a CI artifact; --summary writes counts only. The
 mutool can be replaced through KASANE_ATTR_MUTOOL, qpdf through
 KASANE_ATTR_QPDF (tests). Requires Pillow.
+
+Exit status: 0; 3 when the reference failed its probe check (POLICY.json
+is written, every page in scope not comparable); 2 when a PDF of the run
+is missing; anything else is an error.
 """
 import argparse
 import collections
@@ -47,6 +51,9 @@ from compat_verdict import finite  # noqa: E402
 SCHEMA = 1
 POLICY = scope_mod.POLICY
 SETTINGS = scope_mod.SETTINGS
+# The exit status when the reference fails its probe check (1 is
+# Python's for an uncaught error).
+REFERENCE_FAILED = 3
 PROBE_TOLERANCE = SETTINGS["probe_tolerance"]
 CHANNELS = tuple(SETTINGS["channels"])
 
@@ -253,6 +260,9 @@ def main(argv=None):
         report = json.load(fh)
     env = compat_env.environment(commit=a.commit, features=a.features, mutool=tool("MUTOOL", "mutool"),
                                  qpdf=tool("QPDF", "qpdf"))
+    # The measures are Pillow's (L conversion, BOX resampling).
+    import PIL
+    env["pillow"] = PIL.__version__
     ref = check_reference(a.timeout)
     files = [f for f in report["files"] if f.get("expect") == "pass"]
     with concurrent.futures.ThreadPoolExecutor(max(1, a.jobs)) as ex:
@@ -274,7 +284,7 @@ def main(argv=None):
     if missing:
         print(f"compat-cmyk-policy: {missing} page(s) not classified: their PDF is not in the corpus directory")
         return 2
-    return 0 if ref["passed"] else 1
+    return 0 if ref["passed"] else REFERENCE_FAILED
 
 
 if __name__ == "__main__":

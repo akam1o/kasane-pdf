@@ -5,6 +5,7 @@
   "features": "cjk-fallback",
   "mupdf": "1.28.6",
   "os": "macos-27",
+  "pillow": "13.0.0",
   "poppler": "26.10.0",
   "qpdf": "12.4.2",
   "reference": {
@@ -49,7 +50,7 @@
   "failed": 0,
   "max_error": 6,
   "passed": true,
-  "probes": 1840,
+  "probes": 2800,
   "reason": null
  },
  "schema": 1,
@@ -78,6 +79,7 @@
    "-c",
    "rgb"
   ],
+  "scope_rules": 2,
   "size_slack_px": 1
  }
 }

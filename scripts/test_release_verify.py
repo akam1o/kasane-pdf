@@ -623,7 +623,7 @@ class StrictPlatform(unittest.TestCase):
                 if "compat-cmyk-policy.py" in cmd:
                     Path(argv[argv.index("--out") + 1]).write_text("{}")
                 if any(f in cmd for f in fail):
-                    return 2 if "compat-cmyk-policy.py" in fail else 1
+                    return 1
                 return strict_code if "--require-same-env" in cmd else 0
         r = R()
         r.src = src

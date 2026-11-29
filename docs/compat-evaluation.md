@@ -268,13 +268,15 @@ evidence are in [`decisions/cmyk-group-reference.md`](decisions/cmyk-group-refer
 - **Scope** (`scripts/cmyk_group_scope.py`): from the file's structure
   and content operators only — a page group or an isolated,
   non-knockout form group with `/CS /DeviceCMYK`, transparency painted
-  inside it, and only colours the reference was checked on (DeviceCMYK,
-  DeviceGray, process Separation / DeviceN with a DeviceCMYK alternate
-  and a direct tint transform). DeviceRGB, spot colourants, CIE-based
-  and Indexed spaces, transfer functions, other nested groups, image
-  soft masks and mesh shadings under a blend mode take a page out.
-  `undetermined` when the file or a stream cannot be read, or a budget
-  is reached.
+  inside it, and only colours the reference was checked on painted
+  anywhere on the page (DeviceCMYK, DeviceGray, process Separation /
+  DeviceN with a DeviceCMYK alternate and a direct tint transform).
+  DeviceRGB, spot and `/None` colourants, CIE-based and Indexed spaces,
+  transfer functions, overprint, soft masks other than DeviceGray
+  luminosity ones, other nested groups, image soft masks, mesh shadings
+  under a blend mode and unresolved names take a page out.
+  `undetermined` when the file, a stream or an inline image cannot be
+  read, or a budget is reached.
 - **Reference**: MuPDF without ICC (`mutool draw -N`, RGB). Before each
   run it must draw every synthetic probe of `scripts/cmyk_group_spec.py`
   within 6 levels of the colour computed there from the specification.
@@ -284,7 +286,7 @@ evidence are in [`decisions/cmyk-group-reference.md`](decisions/cmyk-group-refer
 - **Rule** (`check --cmyk-policy POLICY.json --cmyk-policy-baselines
   compat/baselines`): on a page in scope on both sides, of the same
   input, measured in the policy baseline's environment (OS,
-  architecture, MuPDF, qpdf, features), any channel's `dpx` growing by
+  architecture, MuPDF, qpdf, Pillow, features), any channel's `dpx` growing by
   more than 0.002 or `mad` by more than 0.5 is a regression; the page's
   SSIM and content SSIM results against Poppler are printed as `old
   rule, superseded by cmyk-group-v1` and not enforced. Every other rule
