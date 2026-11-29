@@ -2,7 +2,7 @@
 
 Status: accepted (frozen 2026-11-29, before any candidate's corpus
 results were measured under it; scope rules revised the same day after
-independent review — `scope_rules` 2, see "Revision" below). The
+independent review — `scope_rules` 3, see "Revisions" below). The
 procedure is in
 [`../compat-evaluation.md`](../compat-evaluation.md) § 3, "DeviceCMYK
 group colour space".
@@ -40,9 +40,9 @@ stage renders the synthetic probes and requires every sample within
   radial and mesh (types 4 and 7) shadings, process-colourant DeviceN
   (all four, and Cyan + Black) and Separation fills (each colourant),
   DeviceGray fills, images, coloured tiling patterns and luminosity soft
-  masks (constant grey, with `/BC [0]`, and painted in DeviceCMYK) in
+  masks (constant grey, isolated or not, with `/BC [0]` outside a partial mask, and painted in DeviceCMYK) in
   Normal, Multiply, Screen and Difference; opacity 1 and 0.6; colours
-  with C + K ≤ 1 and > 1 — 2,800 probes.
+  with C + K ≤ 1 and > 1 — 2,960 probes.
 
 MuPDF 1.28.6 meets it (largest error 6, ColorDodge on 8-bit inputs).
 MuPDF 1.23.10 (Ubuntu 24.04) does not (69 of the first 1,840 probes,
@@ -81,8 +81,11 @@ A page is in scope when:
    Yellow, Black) with a DeviceCMYK alternate and a tint transform
    sending each colourant to its own component (Type 2 and 4 functions
    evaluated on a grid; others are not checked, so out);
-4. soft masks are luminosity masks with a DeviceGray group, no /TR, and
-   /BC absent or its default [0].
+4. soft masks are luminosity masks with a DeviceGray, non-knockout
+   group that does not blend, no /TR, and /BC absent or its default [0];
+5. no knockout group, no isolated group of another colour space, and no
+   page group of a space other than DeviceCMYK or DeviceRGB, anywhere on
+   the page.
 
 Out: DeviceRGB (inside a group it reaches CMYK through
 installation-dependent black generation and undercolour removal,
@@ -165,7 +168,9 @@ baselines are not changed by the policy.
 - `mad` and `dpx` are page averages: a small wrong region can stay
   within the thresholds (as for the witnesses).
 
-## Revision (2026-11-29, `scope_rules` 2)
+## Revisions
+
+### 2026-11-29, `scope_rules` 2
 
 The independent review of the first version found pages that blend
 unchecked colours inside a DeviceCMYK group and were still classified in
@@ -184,3 +189,20 @@ was decided after seeing that the corpus page in scope has that mask
 and would otherwise leave the scope; the equivalence is the
 specification's, and a probe checks the reference on it. The corpus
 pages in scope are the same (`issue13520` page 1) under both versions.
+
+### 2026-11-29, `scope_rules` 3
+
+The second review round found that knockout groups, isolated groups of
+another colour space and page groups of another space were only taken
+out inside a DeviceCMYK group, although the page is judged whole;
+blending inside a soft mask's group and a shading pattern's soft mask
+were accepted unprobed; and the `/BC [0]` probe never reached a sample.
+All now narrow the scope; the `/BC` probes use a mask group covering
+part of the page (`/BC [1]` is drawn as a near miss, not held to the
+check), and a probe with a non-isolated mask group checks that it
+composites like an isolated one when nothing blends inside it. That
+last acceptance (a mask group's `/I` does not take a page out) was
+again decided knowing that the corpus page in scope has non-isolated
+mask groups; it rests on compositing being the same for Normal over an
+opaque backdrop, and on the probe. The corpus pages in scope are
+unchanged.

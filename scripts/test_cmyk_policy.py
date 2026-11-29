@@ -122,7 +122,7 @@ class Scope(unittest.TestCase):
             r = classify(spec.probe_pdf(container, plist))
             self.assertIsNone(r["error"])
             for i, p in enumerate(plist, 1):
-                transparent = p["mode"] != "Normal" or p["alpha"] < 1 or p["kind"] in ("smask", "smask-bc0", "smask-cmyk", "image-smask")
+                transparent = p["mode"] != "Normal" or p["alpha"] < 1 or p["kind"].startswith("smask") or p["kind"] == "image-smask"
                 want = model == "cmyk" and p["validated"] and transparent
                 got = r["pages"][i]
                 self.assertEqual(got["scope"] == "in", want, (container, p, got))
@@ -316,6 +316,38 @@ class Scope(unittest.TestCase):
                              stream("0 g 0 0 10 10 re f", "/Type /XObject /Subtype /Form /BBox [0 0 40 20] "
                                     "/Group << /S /Transparency /CS /DeviceGray /I true >>")]),
                 "out", "unvalidated:soft_mask_params"),
+            "blending inside a soft mask's group": (
+                one_page("/M0 gs 0 1 0 0 k 0 0 40 20 re f",
+                         "/ExtGState << /M0 << /SMask << /S /Luminosity /G 3 0 R >> >> >>", objs=[
+                             stream("0.8 g 0 0 40 20 re f /G0 gs 0.5 g 0 0 40 20 re f", "/Type /XObject /Subtype /Form "
+                                    "/BBox [0 0 40 20] /Group << /S /Transparency /CS /DeviceGray /I true >> "
+                                    "/Resources << /ExtGState << /G0 4 0 R >> >>"), "<< /BM /Multiply >>"]),
+                "out", "unvalidated:soft_mask_blending"),
+            "a shading pattern's soft mask": (
+                one_page("/Pattern cs /P0 scn 0 0 40 20 re f /G0 gs 0 1 0 0 k 0 0 40 20 re f",
+                         "/ExtGState << /G0 3 0 R >> /Pattern << /P0 4 0 R >>", objs=[
+                             SCREEN, "<< /PatternType 2 /Shading << /ShadingType 2 /ColorSpace /DeviceCMYK "
+                             "/Coords [0 0 40 0] /Function << /FunctionType 2 /Domain [0 1] /C0 [0 0 0 0] "
+                             "/C1 [0 1 0 0] /N 1 >> >> /ExtGState << /SMask << /S /Alpha /G 5 0 R >> >> >>",
+                             stream("1 0 0 rg 0 0 40 20 re f", "/Type /XObject /Subtype /Form /BBox [0 0 40 20] "
+                                    "/Group << /S /Transparency /CS /DeviceGray /I true >>")]),
+                "out", "unvalidated:device_rgb,soft_mask_params"),
+            "a knockout group beside a CMYK form group": (
+                one_page("/K0 Do /Fm0 Do", "/XObject << /K0 3 0 R /Fm0 4 0 R >>", "", [
+                    stream("0 0 1 0 k 0 0 40 20 re f", "/Type /XObject /Subtype /Form /BBox [0 0 40 20] "
+                           "/Group << /S /Transparency /K true >>"),
+                    stream("/G0 gs 0 1 0 0 k 0 0 10 10 re f", "/Type /XObject /Subtype /Form /BBox [0 0 40 20] "
+                           "/Group << /S /Transparency /CS /DeviceCMYK /I true >> "
+                           "/Resources << /ExtGState << /G0 5 0 R >> >>"), SCREEN]),
+                "out", "unvalidated:knockout_group"),
+            "a DeviceGray page group": (one_page("/G0 gs 0 1 0 0 k 0 0 40 20 re f /Fm0 Do",
+                                                 "/ExtGState << /G0 3 0 R >> /XObject << /Fm0 4 0 R >>",
+                                                 "/Group << /S /Transparency /CS /DeviceGray /I true >>", [SCREEN,
+                                                 stream("/G0 gs 0 1 0 0 k 0 0 10 10 re f", "/Type /XObject /Subtype "
+                                                        "/Form /BBox [0 0 40 20] /Group << /S /Transparency "
+                                                        "/CS /DeviceCMYK /I true >> /Resources << /ExtGState "
+                                                        "<< /G0 3 0 R >> >>")]),
+                                        "out", "unvalidated:page_group_space"),
             "a soft mask painted in RGB": (
                 one_page("/M0 gs 0 1 0 0 k 0 0 40 20 re f",
                          "/ExtGState << /M0 << /SMask << /S /Luminosity /G 3 0 R >> >> >>", objs=[

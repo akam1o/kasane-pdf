@@ -112,8 +112,11 @@ def source(p):
     - an image or a mesh shading with that colour in 8-bit samples;
     - an axial or radial shading (§8.7.4.5.3–4): interpolated linearly at
       the sample's pixel centre;
-    - a luminosity soft mask of constant grey (§11.6.5.2; with /BC [0],
-      its default, Table 144, alike), or an image's
+    - a luminosity soft mask of constant grey (§11.6.5.1; its group
+      isolated or not, alike without blending inside); outside a mask
+      group's painted area its backdrop /BC: [0], the default (Table
+      142), gives alpha 0 (/BC [1], alpha 1, is not held to the check);
+      or an image's
       /SMask of that grey (§11.6.5.3), multiplying the alpha; a mask
       group (DeviceGray) painted with a DeviceCMYK colour: its grey by
       §10.4.2.3."""
@@ -135,8 +138,14 @@ def source(p):
         cs = [p["cs"][0], 0, 0, p["cs"][3]]
     if kind in ("image", "image-smask", "mesh4", "mesh7"):
         cs = q8(cs)
-    if kind in ("smask", "smask-bc0"):
+    if kind in ("smask", "smask-noniso"):
         a *= MASK_GREY
+    if kind == "smask-bc0":
+        # The mask group covers x < MASK_COVER only; the sample is
+        # outside it, where the mask is the backdrop /BC [0]: black.
+        a *= 0
+    if kind == "smask-bc1":
+        a *= 1
     if kind == "smask-cmyk":
         a *= grey_of(mask_colour(p))
     if kind == "image-smask":
@@ -183,13 +192,15 @@ SAMPLES = {"backdrop": (10, 10), "overlap": (30, 10)}
 
 
 MASK_GREY = 0.5
+# Where the partial mask groups of the /BC probes end (points).
+MASK_COVER = 25
 # A radial shading's circles: both centred here (x, y in points), radius
 # 0 to RADIAL[2].
 RADIAL = (W // 2, H / 2, 20)
 # Painting other than a plain fill, on a few modes.
 SEPARATIONS = {"sep-cyan": 0, "sep-magenta": 1, "sep-yellow": 2, "sep-black": 3}
 KINDS = ("axial", "radial", "mesh4", "mesh7", "devicen", "devicen-ck", *SEPARATIONS, "gray", "image", "tiling",
-         "smask", "smask-bc0", "smask-cmyk")
+         "smask", "smask-bc0", "smask-noniso", "smask-cmyk")
 
 
 def mask_colour(p):
@@ -205,7 +216,7 @@ def mask_colour(p):
 # - a mesh shading (types 4–7) painted by `sh` under a blend mode other
 #   than Normal: MuPDF 1.28 blends outside the mesh too
 #   (`mesh_shading_blend`).
-SPOT_KINDS = ("devicen-spot", "image-smask")
+SPOT_KINDS = ("devicen-spot", "image-smask", "smask-bc1")
 KIND_MODES = ("Normal", "Multiply", "Screen", "Difference")
 
 
@@ -250,13 +261,15 @@ def probe_pdf(container, plist):
         x0, x1 = W // 2, W
         extra, res_extra = "", ""
         kind = p.get("kind", "fill")
-        if kind in ("smask", "smask-bc0", "smask-cmyk"):
+        if kind.startswith("smask"):
+            cover = MASK_COVER if kind in ("smask-bc0", "smask-bc1") else W
             mb = (_k(mask_colour(p)) if kind == "smask-cmyk" else f"{_num(MASK_GREY)} g").encode() + \
-                f" 0 0 {W} {H} re f".encode()
+                f" 0 0 {cover} {H} re f".encode()
+            iso = "false" if kind == "smask-noniso" else "true"
             mform = add(f"<< /Type /XObject /Subtype /Form /BBox [0 0 {W} {H}] "
-                        f"/Group << /S /Transparency /CS /DeviceGray /I true >> /Length {len(mb)} >>\nstream\n"
+                        f"/Group << /S /Transparency /CS /DeviceGray /I {iso} >> /Length {len(mb)} >>\nstream\n"
                         .encode() + mb + b"\nendstream")
-            bc = " /BC [0]" if kind == "smask-bc0" else ""
+            bc = {"smask-bc0": " /BC [0]", "smask-bc1": " /BC [1]"}.get(kind, "")
             extra = f" /SMask << /Type /Mask /S /Luminosity /G {mform} 0 R{bc} >>"
         gs = add(f"<< /Type /ExtGState /BM /{p['mode']} /ca {_num(p['alpha'])} /CA {_num(p['alpha'])}{extra} >>"
                  .encode())

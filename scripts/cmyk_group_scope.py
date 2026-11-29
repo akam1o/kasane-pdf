@@ -59,7 +59,7 @@ SETTINGS = {"reference": "mupdf", "reference_args": ["draw", "-N", "-c", "rgb"],
             # The scope's rules: raised with any change to what this
             # module classifies, so that measurements of other rules are
             # never compared.
-            "scope_rules": 2}
+            "scope_rules": 3}
 MAX_OBJECTS = 200_000
 MAX_OPERATORS = 5_000_000
 MAX_DEPTH = 32
@@ -541,7 +541,9 @@ class Scan:
     def inline_length(self, res):
         def length(d):
             d = inline_full(d)
-            # Filtered data has no length of its own to skip by.
+            # Filtered data has no length of its own to skip by: any
+            # filtered inline image leaves the page undetermined (broad,
+            # but never a guess).
             if d.get("/Filter") is not None:
                 raise Undetermined("inline_image_filtered")
             try:
@@ -634,9 +636,18 @@ class Scan:
                 w.get(sm.get("/TR")) not in (None, "/Identity") or \
                 w.get(w.dict_(g.get("/Group")).get("/CS")) != "/DeviceGray":
             self.bad("soft_mask_params")
+        if w.get(w.dict_(g.get("/Group")).get("/K")) is True:
+            self.bad("soft_mask_params")
         if g and is_ref(ref):
+            # The mask group's own content: its colours are checked; it
+            # may not blend (not among the probes) — then an isolated and
+            # a non-isolated mask group composite alike over the opaque
+            # backdrop (§11.6.5.1, §11.4.8 for Normal).
             before = len(self.groups)
-            self.form(ref, res, None, depth)
+            mctx = ["mask", False]
+            self.content(ref, w.data(ref), g.get("/Resources") if "/Resources" in g else res, mctx, depth + 1)
+            if mctx[1]:
+                self.bad("soft_mask_blending")
             for ctx in self.groups[before:]:
                 ctx[0] = "mask_" + ctx[0]
 
@@ -675,9 +686,11 @@ class Scan:
                 self.groups.append(ctx)
                 self.content(ref, w.data(ref), fres, ctx, depth + 1)
                 return
-            if inside and w.get(g.get("/K")) is True:
+            # Not among the probes, anywhere on the page: knockout
+            # groups, isolated groups of another colour space.
+            if w.get(g.get("/K")) is True:
                 self.bad("knockout_group")
-            elif inside and w.get(g.get("/I")) is True and "/CS" in g:
+            elif w.get(g.get("/I")) is True and "/CS" in g:
                 self.bad("nested_group_space")
             self.content(ref, w.data(ref), fres, inside, depth + 1)
             return
@@ -784,6 +797,7 @@ class Scan:
             bm = blend_mode(w, gsd)
             self.shading(pat.get("/Shading"), res, blend if bm is None else bm not in OPAQUE_MODES)
             self.gs(gsd, inside)
+            self.soft_mask(gsd, res, depth)
         else:
             self.bad("unresolved_name")
 
@@ -806,6 +820,12 @@ class Scan:
         ctx = ["page", False] if cmyk_group(w, pd, True) else None
         if ctx:
             self.groups.append(ctx)
+        g = w.dict_(pd.get("/Group"))
+        if w.get(g.get("/S")) == "/Transparency":
+            if w.get(g.get("/K")) is True:
+                self.bad("knockout_group")
+            elif w.get(g.get("/CS")) not in (None, "/DeviceCMYK", "/DeviceRGB"):
+                self.bad("page_group_space")
         contents = w.get(pd.get("/Contents"))
         refs = contents if isinstance(contents, list) else [pd.get("/Contents")] if contents is not None else []
         # §7.8.2: the streams of an array are one content stream; a split

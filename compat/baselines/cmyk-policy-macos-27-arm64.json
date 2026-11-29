@@ -50,7 +50,7 @@
   "failed": 0,
   "max_error": 6,
   "passed": true,
-  "probes": 2800,
+  "probes": 2960,
   "reason": null
  },
  "schema": 1,
@@ -79,7 +79,7 @@
    "-c",
    "rgb"
   ],
-  "scope_rules": 2,
+  "scope_rules": 3,
   "size_slack_px": 1
  }
 }

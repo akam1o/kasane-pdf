@@ -273,8 +273,9 @@ evidence are in [`decisions/cmyk-group-reference.md`](decisions/cmyk-group-refer
   DeviceN with a DeviceCMYK alternate and a direct tint transform).
   DeviceRGB, spot and `/None` colourants, CIE-based and Indexed spaces,
   transfer functions, overprint, soft masks other than DeviceGray
-  luminosity ones, other nested groups, image soft masks, mesh shadings
-  under a blend mode and unresolved names take a page out.
+  luminosity ones that do not blend inside, knockout groups, groups of
+  another colour space, image soft masks, mesh shadings under a blend
+  mode and unresolved names take a page out.
   `undetermined` when the file, a stream or an inline image cannot be
   read, or a budget is reached.
 - **Reference**: MuPDF without ICC (`mutool draw -N`, RGB). Before each
