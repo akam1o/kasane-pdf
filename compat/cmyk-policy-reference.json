@@ -4,9 +4,26 @@
  "mutool_version": "1.27.0",
  "reference_settings": "mutool draw -N -c rgb (ICC off, RGB output), as cmyk_group_scope.SETTINGS",
  "packages": [
-  {"name": "mupdf-tools", "version": "1.27.0+ds1-3ubuntu2", "sha256": ""},
-  {"name": "libmupdf27.0", "version": "1.27.0+ds1-3ubuntu2", "sha256": ""},
-  {"name": "qpdf", "version": "", "sha256": ""},
-  {"name": "python3-pil", "version": "", "sha256": ""}
- ]
+  {
+   "name": "mupdf-tools",
+   "version": "1.27.0+ds1-3ubuntu2",
+   "sha256": "719457f4790eee9f1bbc4ddd195266bb843ffe042b463394c9f41eeeddb3943e"
+  },
+  {
+   "name": "libmupdf27.0",
+   "version": "1.27.0+ds1-3ubuntu2",
+   "sha256": "0e47b11b90272c6a9348763780df67db3122cae5118b5aaf981357f3d7095346"
+  },
+  {
+   "name": "qpdf",
+   "version": "12.3.2-1",
+   "sha256": "6d3b6c6f5afbd8057749915e1a059ebc4ef3b837118a7b3472383eae8bd40f7a"
+  },
+  {
+   "name": "python3-pil",
+   "version": "12.1.1-2ubuntu1.6",
+   "sha256": "ca5d016040c965349aa63bc8160a07f9963db049c10867135a51998a9c29c11b"
+  }
+ ],
+ "recorded_from": "pr.yml run 46324692025 (apt download in the pinned image; apt verifies the archive's signed index)"
 }
