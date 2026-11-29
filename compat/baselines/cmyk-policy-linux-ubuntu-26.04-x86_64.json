@@ -1,0 +1,85 @@
+{
+ "env": {
+  "arch": "x86_64",
+  "commit": "570db99f4a78052c56e5a21b79a828c327de1690",
+  "features": "cjk-fallback",
+  "mupdf": "1.27.0",
+  "os": "linux-ubuntu-26.04",
+  "pillow": "12.1.1",
+  "poppler": "26.01.0",
+  "qpdf": "12.3.2",
+  "reference": {
+   "config_sha256": "5f969bb6ffad46813de2bb389d64c24ac5f446abf8c17311b65ac2c4cf99fb7d",
+   "font_files": 57,
+   "fontconfig": "2.17.1",
+   "fontconfig_lib": "libfontconfig.so.1.16.1",
+   "fontconfig_lib_sha256": "1c0edcb00ca244b2d50649d8e49aacfb1607a49879d7ce255b787d961241b0d5",
+   "fonts_sha256": "3f9283eecd09a846ed66ece387612526df02d73c9b0cfcb069799bd85831c7f9",
+   "freetype": "libfreetype.so.6.20.5",
+   "freetype_sha256": "1e3b06a2f9a1288f4f30af4d014a1164b6747168a2d81c99ecebd978a4a33a16",
+   "inputs_sha256": "b762e5a279034fde7e5a718f342635ca1fca8a824df01882ec53ddf1176216a7",
+   "isolation": "isolated",
+   "poppler_build_sha256": "21362dc67f8ec2ec3e850c176b91851ad1e91ea2c1065eac36e24e62b85c8eca",
+   "profile": "courier-nimbus-mono-ps-isolated",
+   "schema": 2,
+   "version": 1
+  }
+ },
+ "pages": [
+  {
+   "id": "issue13520",
+   "measures": {
+    "dpx_b": 0.00229,
+    "dpx_g": 5e-05,
+    "dpx_grey": 5e-05,
+    "dpx_r": 5e-05,
+    "mad_b": 3.53881,
+    "mad_g": 1.64365,
+    "mad_grey": 1.74524,
+    "mad_r": 1.72047
+   },
+   "page": 1,
+   "reason": null,
+   "scope": "in",
+   "sha256": "2716c9b9e7f828b03f7bd79ad5d5b77b57e29869c16cf98813ee1397aacfe399",
+   "why": "page_group_transparency"
+  }
+ ],
+ "policy": "cmyk-group-v1",
+ "reference_check": {
+  "failed": 0,
+  "max_error": 6,
+  "passed": true,
+  "probes": 2960,
+  "reason": null
+ },
+ "schema": 1,
+ "scope_counts": {
+  "in": 1,
+  "out": 1017,
+  "undetermined": 2
+ },
+ "settings": {
+  "channels": [
+   "grey",
+   "r",
+   "g",
+   "b"
+  ],
+  "delta": 48,
+  "dpi": 300,
+  "grid_dpi": 72,
+  "icc": false,
+  "output": "rgb",
+  "probe_tolerance": 6,
+  "reference": "mupdf",
+  "reference_args": [
+   "draw",
+   "-N",
+   "-c",
+   "rgb"
+  ],
+  "scope_rules": 3,
+  "size_slack_px": 1
+ }
+}

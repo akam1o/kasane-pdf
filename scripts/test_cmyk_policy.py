@@ -798,8 +798,9 @@ class Stage(unittest.TestCase):
 # ---- the real renderers (--real) ---------------------------------------------
 
 # The probe check's outcome by MuPDF version, as observed: 1.28.6 (macOS
-# Homebrew) passes; 1.23.10 (Ubuntu 24.04, the Full Gate's) fails it.
-REFERENCE_OUTCOMES = {"1.28.6": True, "1.23.10": False}
+# Homebrew) and 1.27.0 (Ubuntu 26.04, the nightly's) pass; 1.23.10
+# (Ubuntu 24.04, the Full Gate's) fails it.
+REFERENCE_OUTCOMES = {"1.28.6": True, "1.27.0": True, "1.23.10": False}
 
 # The real mutool on a mutated copy of the file it is given.
 WRAPPER = r'''#!{python}
