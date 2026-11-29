@@ -6,7 +6,7 @@
 //! text geometry) are those of the widths. Synthetic documents only.
 
 use kasane_pdf::{
-    diagnose_redaction, extract_text, redact, Document, Limits, RedactOptions, TextOptions,
+    diagnose_redaction, extract_text, redact, Document, Error, Limits, RedactOptions, TextOptions,
 };
 
 /// A PDF of plain objects `objs` (number, body) and object `inner`
@@ -87,8 +87,9 @@ fn stream_body(dict: &str, data: &[u8]) -> Vec<u8> {
 }
 
 /// One page (300 x 200) showing "AB" with `font` (object 5) whose
-/// /Widths entries are object 6 (600), kept in an object stream padded
-/// to cost 6,000 decoded bytes.
+/// /Widths entries are object 6 (600), kept in an object stream that
+/// decodes to 6,008 bytes (6,000 of padding): beyond `tight()`, which the
+/// 32-byte content stream alone is not.
 fn doc(font: &[u8]) -> Vec<u8> {
     with_object_stream(
         &[
@@ -120,52 +121,70 @@ fn tight() -> Limits {
     Limits::default().with_max_total_decoded_bytes(3000)
 }
 
-#[test]
-fn width_reads_cut_short_are_refusals_not_results() {
-    for (name, font) in [("Type 1", TYPE1), ("Type 3", TYPE3)] {
-        let pdf = doc(font);
-        // With room: the advances are the widths (600 / 1000 x 10).
-        let d = Document::from_bytes(&pdf).unwrap();
-        let t = extract_text(&d, &d.pages()[0], &TextOptions::new()).unwrap();
-        assert_eq!(t.chars.len(), 2, "{name}");
-        for c in &t.chars {
-            assert!(
-                (c.advance.0 - 6.0).abs() < 0.01,
-                "{name}: advance {}",
-                c.advance.0
-            );
-        }
+/// With room the advances are the widths; under the limit extraction
+/// refuses, the diagnosis is incomplete for the limit, and `redact`
+/// refuses for the limit — never a result with zero-width glyphs, or a
+/// complete diagnosis.
+fn width_reads_cut_short_are_refusals_not_results(name: &str, font: &[u8]) {
+    let pdf = doc(font);
+    // With room: the advances are the widths (600 / 1000 x 10).
+    let d = Document::from_bytes(&pdf).unwrap();
+    let t = extract_text(&d, &d.pages()[0], &TextOptions::new()).unwrap();
+    assert_eq!(t.chars.len(), 2, "{name}");
+    for c in &t.chars {
         assert!(
-            (t.chars[1].origin.0 - t.chars[0].origin.0 - 6.0).abs() < 0.01,
-            "{name}"
-        );
-
-        // Under the limit: refused, never zero-width glyphs.
-        let d = Document::from_bytes_with_limits(&pdf, tight()).unwrap();
-        let e = extract_text(&d, &d.pages()[0], &TextOptions::new().with_limits(tight()));
-        assert!(
-            matches!(e, Err(kasane_pdf::Error::LimitExceeded { .. })),
-            "{name}: extraction {:?}",
-            e.map(|t| t.chars.len())
-        );
-        // The diagnosis: refused or incomplete, never complete and empty.
-        let rect = (10.0, 90.0, 290.0, 130.0);
-        match diagnose_redaction(&d, 0, &[rect], &tight()) {
-            Err(_) => {}
-            Ok(diag) => assert!(
-                diag.incomplete.is_some(),
-                "{name}: diagnosis complete under the limit"
-            ),
-        }
-        // `redact` of that text: refused (no partial edit).
-        let r = redact(
-            &d,
-            &[(0, vec![rect])],
-            &RedactOptions::new().with_limits(tight()),
-        );
-        assert!(
-            r.is_err(),
-            "{name}: redact accepted a page whose widths it could not read"
+            (c.advance.0 - 6.0).abs() < 0.01,
+            "{name}: advance {}",
+            c.advance.0
         );
     }
+    assert!(
+        (t.chars[1].origin.0 - t.chars[0].origin.0 - 6.0).abs() < 0.01,
+        "{name}"
+    );
+
+    // Under the limit: refused, never zero-width glyphs.
+    let d = Document::from_bytes_with_limits(&pdf, tight()).unwrap();
+    let e = extract_text(&d, &d.pages()[0], &TextOptions::new().with_limits(tight()));
+    assert!(
+        matches!(e, Err(Error::LimitExceeded { .. })),
+        "{name}: extraction {:?}",
+        e.map(|t| t.chars.len())
+    );
+    // The diagnosis: incomplete because of the limit (or refused for it).
+    let rect = (10.0, 90.0, 290.0, 130.0);
+    match diagnose_redaction(&d, 0, &[rect], &tight()) {
+        Err(e) => assert!(
+            matches!(e, Error::LimitExceeded { .. }),
+            "{name}: diagnosis {e:?}"
+        ),
+        Ok(diag) => {
+            let why = diag.incomplete.map(|i| i.reason).unwrap_or_default();
+            assert!(
+                why.contains("max_total_decoded_bytes"),
+                "{name}: diagnosis incomplete: {why:?}"
+            );
+        }
+    }
+    // `redact` of that text: refused for the limit (no partial edit).
+    let r = redact(
+        &d,
+        &[(0, vec![rect])],
+        &RedactOptions::new().with_limits(tight()),
+    );
+    assert!(
+        matches!(r, Err(Error::LimitExceeded { .. })),
+        "{name}: redact {:?}",
+        r.err()
+    );
+}
+
+#[test]
+fn type1_width_reads_cut_short_are_refusals_not_results() {
+    width_reads_cut_short_are_refusals_not_results("Type 1", TYPE1);
+}
+
+#[test]
+fn type3_width_reads_cut_short_are_refusals_not_results() {
+    width_reads_cut_short_are_refusals_not_results("Type 3", TYPE3);
 }
