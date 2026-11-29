@@ -634,8 +634,19 @@ def strict_check(r, cfg, work, latest, base, renv):
                 "--out", str(att), "--summary", str(work / "attribution-summary.json"), "--features", features,
                 "--commit", commit, "--jobs", "4"], env={**renv, "KASANE_CORPUS_DIR": str(r.corpus)},
                log=r.logfile("attribution")), "attribution")
+    # The DeviceCMYK group policy (docs/decisions/cmyk-group-reference.md),
+    # as nightly.yml runs it. 3: the reference failed its probe check —
+    # the check below then judges nothing in scope and fails.
+    pol = work / "cmyk-policy.json"
+    code = r.run([sys.executable, "scripts/compat-cmyk-policy.py", str(latest), str(tdir / "release" / "kasane-pdf"),
+                  "--out", str(pol), "--summary", str(work / "cmyk-policy-summary.json"), "--features", features,
+                  "--commit", commit, "--jobs", "4"], env={**renv, "KASANE_CORPUS_DIR": str(r.corpus)},
+                 log=r.logfile("cmyk_policy"))
+    if code not in (0, 3) or not pol.is_file():
+        need(code if code not in (0, 3) else 2, "cmyk_policy")
     code = r.run([sys.executable, "scripts/ci-regression.py", "check", str(latest), str(base), "--env", str(env_json),
-                  "--attribution", str(att), "--require-same-env"], log=r.logfile("strict"))
+                  "--attribution", str(att), "--require-same-env", "--cmyk-policy", str(pol),
+                  "--cmyk-policy-baselines", str(Path(r.src) / "compat" / "baselines")], log=r.logfile("strict"))
     if code is None:
         raise CheckFailed("timeout", "timeout")
     return "passed" if code == 0 else "failed"

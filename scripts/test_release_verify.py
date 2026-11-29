@@ -620,6 +620,8 @@ class StrictPlatform(unittest.TestCase):
                 if "kasane-compat" in cmd:
                     out = Path(argv[argv.index("--out") + 1])
                     (out / "latest.json").write_text("{}")
+                if "compat-cmyk-policy.py" in cmd:
+                    Path(argv[argv.index("--out") + 1]).write_text("{}")
                 if any(f in cmd for f in fail):
                     return 1
                 return strict_code if "--require-same-env" in cmd else 0
@@ -669,8 +671,14 @@ class StrictPlatform(unittest.TestCase):
         self.assertTrue(run_env["PATH"].startswith(str(work / "ref" / "bin")))
         strict = next(c for c in cmds if "--require-same-env" in c)
         self.assertIn(f"corpus-full-{rv.platform_key()}.json", strict)
-        # A strict regression, or a reference that is not isolated: failed.
-        for kw in ({"strict_code": 1}, {"fail": ("isolation-probe.py",)}):
+        # The DeviceCMYK group policy: measured, and given to the check.
+        pol = next(c for c in cmds if "compat-cmyk-policy.py" in c)
+        self.assertIn("--out " + str(work / "cmyk-policy.json"), pol)
+        self.assertIn("--cmyk-policy " + str(work / "cmyk-policy.json"), strict)
+        self.assertIn("--cmyk-policy-baselines " + str(src / "compat" / "baselines"), strict)
+        # A strict regression, a reference that is not isolated, or a
+        # policy stage that could not run: failed.
+        for kw in ({"strict_code": 1}, {"fail": ("isolation-probe.py",)}, {"fail": ("compat-cmyk-policy.py",)}):
             r, src, work = self.runner(**kw)
             (src / "compat" / "baselines" / f"corpus-full-{rv.platform_key()}.json").write_text("{}")
             with self.assertRaises(rv.CheckFailed) as e:

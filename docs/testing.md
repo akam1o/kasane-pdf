@@ -485,6 +485,12 @@ the environment a baseline is valid for and the `update-baseline`
 procedure — is in [`compat-evaluation.md`](compat-evaluation.md). Its
 tests: `scripts/test_compat_evaluation.py` (PR, with fake renderers for
 every failure mode) and `--real` (Full Gate, with Poppler and MuPDF).
+The DeviceCMYK group policy's tests (`scripts/test_cmyk_policy.py`, run
+by it) cover its scope on synthetic files (positives, near misses, a
+renamed file, undetermined files), the gate (old rule kept out of
+scope, never a pass when unmeasured or unchecked) and, with the real
+MuPDF, a reference that ignores `/CS` or has a colour or an alpha
+changed failing the probe check.
 Fault injection confirmed that 14 planted faults are caught, among
 them:
 - a removed file not reported;

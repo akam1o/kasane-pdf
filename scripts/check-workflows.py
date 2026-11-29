@@ -107,8 +107,13 @@ NIGHTLY_CORPUS_COMMANDS = {
     "scripts/redact-results-projection.py": [],
     "scripts/check-redact-corpus.py": ["--baseline"],
     "scripts/compat-attribute.py": ["--out /tmp/full/attribution.json"],
+    # The DeviceCMYK group policy (docs/decisions/cmyk-group-reference.md):
+    # measured, and given to the check with this platform's baselines.
+    "scripts/compat-cmyk-policy.py": ["--out /tmp/full/cmyk-policy.json"],
     "scripts/ci-regression.py check": ["--env /tmp/full/env.json", "--attribution /tmp/full/attribution.json",
-                                       "--require-same-env", "compat/baselines/corpus-full.json"],
+                                       "--require-same-env", "compat/baselines/corpus-full.json",
+                                       "--cmyk-policy /tmp/full/cmyk-policy.json",
+                                       "--cmyk-policy-baselines compat/baselines"],
 }
 
 
