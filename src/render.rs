@@ -6072,27 +6072,28 @@ impl<'a> Renderer<'a> {
         // Colour-key masking (§8.9.6.4, `/Mask` array): ranges are in
         // raw sample units, a pixel is masked when every component is
         // inside its range.
-        let mask_entry = match dict.get(b"Mask".as_slice()) {
-            Some(o) => Some(self.doc.deref(o)?),
-            None => None,
-        };
         // Table 87 / §11.6.4.3: a soft mask — /SMask, or one in the JPX
-        // data (/SMaskInData ≠ 0) — overrides the image's /Mask entry;
-        // a colour key then masks nothing.
+        // data (/SMaskInData ≠ 0) — overrides the image's /Mask entry,
+        // stencil or colour key, which is then not read at all.
         // The image's /SMask, resolved once — not read at all when the
         // JPX data carries the soft mask (/SMask is then ignored, Table
         // 87). Only a stream is a soft mask: null (an undefined object
-        // too) is none, and another value is refused or, recovering,
-        // ignored by `decode_soft_mask`.
+        // too, §7.3.10) is none — as if absent (§7.3.9) — and another
+        // value is refused or, recovering, ignored by `decode_soft_mask`.
         let embedded_alpha = jpx.is_some() && smask_in_data != 0;
         let smask_obj = match dict.get(b"SMask".as_slice()) {
-            Some(o) if !embedded_alpha => Some(self.doc.deref(o)?),
+            Some(o) if !embedded_alpha => {
+                Some(self.doc.deref(o)?).filter(|o| !matches!(o, Object::Null))
+            }
             _ => None,
         };
         let soft_mask_overrides =
             embedded_alpha || smask_obj.as_ref().is_some_and(|o| o.as_stream().is_some());
+        let mask_entry = match dict.get(b"Mask".as_slice()) {
+            Some(o) if !soft_mask_overrides => Some(self.doc.deref(o)?),
+            _ => None,
+        };
         let color_key: Option<Vec<(u32, u32)>> = match &mask_entry {
-            Some(Object::Array(_)) if soft_mask_overrides => None,
             Some(Object::Array(a)) => {
                 if a.len() != ncomps * 2 {
                     return Err(Error::Structure(format!(
@@ -6172,10 +6173,7 @@ impl<'a> Renderer<'a> {
                 let p = &mut rgba[i * 4..i * 4 + 4];
                 p[3] = mul255(p[3], *a);
             }
-        } else if self.knockout_shape > 0
-            && !self.gs.alpha_is_shape
-            && dict.contains_key(b"SMask".as_slice())
-        {
+        } else if self.knockout_shape > 0 && !self.gs.alpha_is_shape && smask_obj.is_some() {
             // §11.6.5.3: without AIS an image's soft mask is opacity,
             // which a knockout shape pass leaves out.
         } else if let Some(sm) = smask_obj.as_ref() {
