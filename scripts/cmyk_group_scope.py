@@ -513,6 +513,7 @@ class Scan:
         self.unvalidated = set()
         self.scanned = set()  # (content, resources, context, blend) already read
         self.fonts = set()
+        self.mask_contexts = []
 
     def bad(self, what):
         self.unvalidated.add(what)
@@ -645,6 +646,8 @@ class Scan:
             # backdrop (§11.6.5.1, §11.4.8 for Normal).
             before = len(self.groups)
             mctx = ["mask", False]
+            # Kept alive: its id is part of the scan's cache keys.
+            self.mask_contexts.append(mctx)
             self.content(ref, w.data(ref), g.get("/Resources") if "/Resources" in g else res, mctx, depth + 1)
             if mctx[1]:
                 self.bad("soft_mask_blending")

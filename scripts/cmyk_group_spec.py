@@ -138,11 +138,12 @@ def source(p):
         cs = [p["cs"][0], 0, 0, p["cs"][3]]
     if kind in ("image", "image-smask", "mesh4", "mesh7"):
         cs = q8(cs)
-    if kind in ("smask", "smask-noniso"):
+    if kind == "smask":
         a *= MASK_GREY
-    if kind == "smask-bc0":
+    if kind in ("smask-bc0", "smask-noniso"):
         # The mask group covers x < MASK_COVER only; the sample is
-        # outside it, where the mask is the backdrop /BC [0]: black.
+        # outside it, where the mask is the backdrop /BC (default black):
+        # alpha 0, the group isolated or not.
         a *= 0
     if kind == "smask-bc1":
         a *= 1
@@ -262,7 +263,7 @@ def probe_pdf(container, plist):
         extra, res_extra = "", ""
         kind = p.get("kind", "fill")
         if kind.startswith("smask"):
-            cover = MASK_COVER if kind in ("smask-bc0", "smask-bc1") else W
+            cover = MASK_COVER if kind in ("smask-bc0", "smask-bc1", "smask-noniso") else W
             mb = (_k(mask_colour(p)) if kind == "smask-cmyk" else f"{_num(MASK_GREY)} g").encode() + \
                 f" 0 0 {cover} {H} re f".encode()
             iso = "false" if kind == "smask-noniso" else "true"
