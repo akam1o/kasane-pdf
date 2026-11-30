@@ -206,3 +206,37 @@ again decided knowing that the corpus page in scope has non-isolated
 mask groups; it rests on compositing being the same for Normal over an
 opaque backdrop, and on the probe. The corpus pages in scope are
 unchanged.
+
+## Where the policy is checked (2026-11-30)
+
+- **Every pull request and push** (pr.yml job `cmyk-policy`, required
+  by `gate`): a container of `ubuntu:26.04` pinned by digest; apt
+  reads the Ubuntu archive as of a pinned snapshot (snapshot.ubuntu.com),
+  so the base tools and every library are those of that moment; MuPDF
+  1.27.0 and its library, qpdf and Pillow pinned by version and `.deb`
+  SHA-256, and every other `.deb` their installation downloads (the
+  closure) by SHA-256 (`compat/cmyk-policy-reference.json`,
+  `scripts/ci-reference-pins.py` — a package, a closure `.deb` or a
+  `mutool -v` that is not the pinned one fails). Not pinned:
+  ca-certificates and its dependency openssl (installed first from the
+  current archive, to reach the HTTPS snapshot service), the Rust toolchain (by action SHA) and
+  the runner. To re-record the pins: change the versions or the
+  snapshot, run the job, and copy the `pin:` and `closure:` lines it
+  prints. `scripts/ci-cmyk-policy.py` runs the probe check,
+  classifies public synthetic pages built to be in the scope (24), near
+  misses (10) and excluded conditions (3), and checks that the scope
+  found is the one planned; it measures the in-scope pages (the policy's
+  measures) and the near misses against the reference and holds each to
+  `compat/baselines/cmyk-policy-synthetic.json` with the gate's open-page
+  growth thresholds. A probe failure, another MuPDF, a planned page not
+  judged, a not-comparable page, a missing baseline or a regression
+  fails the job; no other reference is ever substituted.
+  `summary.json` (artifact `cmyk-policy`) records the probe check and
+  the counts: planned, found in scope, judged, near misses judged, left
+  to the old rule, excluded, not comparable.
+- **The Full Gate's `renderers-linux`** (ubuntu-24.04, MuPDF 1.23.10)
+  asserts that this MuPDF *fails* the probe check (the recorded
+  outcome): there the policy judges nothing.
+- **The nightly** (ubuntu-26.04, the archive's MuPDF) and
+  **release-verify** (the workstation's MuPDF) run the policy on the
+  corpus, each against its own platform baseline.

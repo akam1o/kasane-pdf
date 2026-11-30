@@ -23,6 +23,7 @@ import sys
 EXPECTED = frozenset({
     "engine", "features-lint", "features-test", "render-fuzz-smoke", "r2-depth-linux", "wasm", "audit",
     "crate-package", "compat-smoke", "msrv", "semver", "redaction-model", "crate-package-full", "renderers-linux",
+    "cmyk-policy",
 })
 # The jobs of pr.yml that run outside pull requests only.
 FULL = frozenset({"msrv", "semver", "redaction-model", "crate-package-full", "renderers-linux"})
