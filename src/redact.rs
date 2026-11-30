@@ -386,6 +386,9 @@ pub fn redact(
     options: &RedactOptions,
 ) -> Result<Redaction, Error> {
     options.limits.validate()?;
+    // One operation (inspection, edit, output rewrite): one decoded-bytes
+    // budget, which nested scopes (the rewrite's) never reset.
+    let _budget = doc.decoded_budget_scope();
     if options.usage_rights == crate::rewrite_policy::UsageRightsPolicy::Remove
         && names_usage_rights(doc)
     {
@@ -1388,6 +1391,9 @@ pub fn redaction_walk_findings(
     limits: &Limits,
     embed: bool,
 ) -> Result<Vec<(&'static str, String)>, Error> {
+    // One operation (inspection, edit, output rewrite): one decoded-bytes
+    // budget, which nested scopes (the rewrite's) never reset.
+    let _budget = doc.decoded_budget_scope();
     if embed {
         if let Some((bytes, _)) = crate::redact_fonts::embed_substitutes(doc, limits, false)? {
             let normalized = Document::from_bytes_with_limits(&bytes, limits.clone())?;
