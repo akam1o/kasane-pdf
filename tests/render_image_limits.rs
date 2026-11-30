@@ -238,3 +238,170 @@ fn colour_key_masked_jpeg_is_not_decoded_at_reduced_size() {
         "{e:?}"
     );
 }
+
+/// The 64 × 64 red/blue JPEG with `extra` entries in its dictionary,
+/// drawn at 10 × 10 px under a 16-sample dimension limit (so only a
+/// reduced decode fits), rendered strictly or recovering.
+fn keyed(extra: &str, objs: &[(u32, Vec<u8>)], recovering: bool) -> Result<RenderedPage, Error> {
+    let jpg = std::fs::read(fixture("dct_64x64_red_blue.jpg")).unwrap();
+    let image = stream_obj(
+        &format!(
+            "/Type /XObject /Subtype /Image /Width 64 /Height 64 /ColorSpace /DeviceRGB \
+             /BitsPerComponent 8 /Filter /DCTDecode {extra}"
+        ),
+        &jpg,
+    );
+    let pdf = page("q 10 0 0 10 20 20 cm /Im Do Q", image, objs);
+    let doc = if recovering {
+        Document::from_bytes_recovering(&pdf)?
+    } else {
+        Document::from_bytes(&pdf)?
+    };
+    render_page(
+        &doc,
+        &doc.pages()[0],
+        &RenderOptions::default().with_limits(Limits::default().with_max_image_dimension(16)),
+    )
+}
+
+fn refused_oversized(r: Result<RenderedPage, Error>) -> bool {
+    matches!(
+        r,
+        Err(Error::LimitExceeded {
+            limit: "max_image_dimension",
+            ..
+        })
+    )
+}
+
+/// The red half's colour key (red ≥ 250, green and blue ≤ 5).
+const RED_KEY: &[u8] = b"[250 255 0 5 0 5]";
+
+/// An opaque 8 × 8 soft mask.
+fn opaque_smask() -> Vec<u8> {
+    stream_obj(
+        "/Type /XObject /Subtype /Image /Width 8 /Height 8 /ColorSpace /DeviceGray \
+         /BitsPerComponent 8",
+        &[255u8; 64],
+    )
+}
+
+#[test]
+fn an_indirect_colour_key_keeps_the_jpeg_at_full_size() {
+    // The key is the same through a reference: still refused, as direct.
+    for recovering in [false, true] {
+        let r = keyed("/Mask 6 0 R", &[(6, RED_KEY.to_vec())], recovering);
+        assert!(refused_oversized(r), "recovering {recovering}");
+    }
+}
+
+#[test]
+fn a_colour_key_overridden_by_a_soft_mask_does_not_keep_it_at_full_size() {
+    // /SMask wins over /Mask (§8.9.6.4): the key selects nothing, the
+    // image is decoded reduced and both halves are drawn.
+    for (extra, objs) in [
+        (
+            "/SMask 7 0 R /Mask [250 255 0 5 0 5]",
+            vec![(7, opaque_smask())],
+        ),
+        (
+            "/SMask 7 0 R /Mask 6 0 R",
+            vec![(6, RED_KEY.to_vec()), (7, opaque_smask())],
+        ),
+    ] {
+        for recovering in [false, true] {
+            let r = keyed(extra, &objs, recovering).unwrap();
+            assert!(
+                near(px(&r, 22, 75), (255, 0, 0)),
+                "{extra}: {:?}",
+                px(&r, 22, 75)
+            );
+            assert!(
+                near(px(&r, 28, 75), (0, 0, 255)),
+                "{extra}: {:?}",
+                px(&r, 28, 75)
+            );
+            assert_eq!(r.image_approximations().len(), 1);
+        }
+    }
+}
+
+#[test]
+fn an_overridden_mask_is_not_read() {
+    // Its object does not parse: overridden, it is never read.
+    let r = keyed(
+        "/SMask 7 0 R /Mask 6 0 R",
+        &[(6, b"<< /Broken".to_vec()), (7, opaque_smask())],
+        false,
+    )
+    .unwrap();
+    assert!(near(px(&r, 22, 75), (255, 0, 0)), "{:?}", px(&r, 22, 75));
+}
+
+#[test]
+fn a_null_or_invalid_soft_mask_leaves_the_key_in_force() {
+    // Null (or undefined) is no soft mask; recovering, one that is not a
+    // stream is ignored. The key applies: refused at full size.
+    for (extra, objs) in [
+        ("/SMask null /Mask 6 0 R", vec![(6, RED_KEY.to_vec())]),
+        ("/SMask 7 0 R /Mask 6 0 R", vec![(6, RED_KEY.to_vec())]),
+        (
+            "/SMask 7 0 R /Mask 6 0 R",
+            vec![(6, RED_KEY.to_vec()), (7, b"null".to_vec())],
+        ),
+    ] {
+        for recovering in [false, true] {
+            assert!(
+                refused_oversized(keyed(extra, &objs, recovering)),
+                "{extra} {recovering}"
+            );
+        }
+    }
+    // A /SMask that is not a stream: ignored recovering (the key applies),
+    // refused strictly.
+    let objs = [(6, RED_KEY.to_vec())];
+    assert!(refused_oversized(keyed(
+        "/SMask 5 /Mask 6 0 R",
+        &objs,
+        true
+    )));
+    assert!(refused_oversized(keyed(
+        "/SMask 5 /Mask 6 0 R",
+        &objs,
+        false
+    )));
+}
+
+#[test]
+fn an_image_no_scale_fits_reads_no_mask() {
+    // Refused for its size whatever its masks: they are not read (an
+    // unparsable one gives no other error).
+    let jpg = std::fs::read(fixture("dct_64x64_red_blue.jpg")).unwrap();
+    for extra in ["/Mask 6 0 R", "/SMask 6 0 R"] {
+        let image = stream_obj(
+            &format!(
+                "/Type /XObject /Subtype /Image /Width 64 /Height 64 /ColorSpace /DeviceRGB \
+                 /BitsPerComponent 8 /Filter /DCTDecode {extra}"
+            ),
+            &jpg,
+        );
+        let pdf = page(
+            "q 10 0 0 10 20 20 cm /Im Do Q",
+            image,
+            &[(6, b"<< /Broken".to_vec())],
+        );
+        let r = render(&pdf, Limits::default().with_max_image_dimension(4));
+        assert!(refused_oversized(r), "{extra}");
+    }
+}
+
+#[test]
+fn a_stencil_mask_by_reference_does_not_keep_it_at_full_size() {
+    // Only a colour key does; a stencil /Mask stream is its own image.
+    let stencil = stream_obj(
+        "/Type /XObject /Subtype /Image /Width 8 /Height 8 /ImageMask true",
+        &[0u8; 8],
+    );
+    let r = keyed("/Mask 6 0 R", &[(6, stencil)], false).unwrap();
+    assert_eq!(r.image_approximations().len(), 1);
+}

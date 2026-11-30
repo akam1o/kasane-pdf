@@ -67,7 +67,7 @@ use crate::redact_diag::{
     check_rect, page_dict_entry, DiagWalker, Probe, Site, TargetDetail, TargetKind,
 };
 use crate::remove_image::{
-    decode_image, fresh_xobject_name, image_pixel_ranges, is_default_decode, validate_image,
+    decode_image_counted, fresh_xobject_name, image_pixel_ranges, is_default_decode, validate_image,
 };
 use crate::remove_text::{charge_generated, rewrite_ops_for, serialize_ops};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
@@ -128,6 +128,9 @@ pub fn remove_region(
     limits: &Limits,
 ) -> Result<RegionRemoval, Error> {
     limits.validate()?;
+    // One operation (inspection, edit, output rewrite): one decoded-bytes
+    // budget, which nested scopes (the rewrite's) never reset.
+    let _budget = doc.decoded_budget_scope();
     // ---- input validation (same rules as the diagnosis) -----------
     if rects.is_empty() {
         return Err(Error::Structure("at least one --rect is required".into()));
@@ -339,7 +342,8 @@ pub fn remove_region(
             });
         }
         charge_generated(generated_bytes, expected as usize, limits)?;
-        let decoded = decode_image(dict, raw, limits, (width, height, ncomps))?;
+        let decoded =
+            decode_image_counted(doc, dict, raw, limits, (width, height, ncomps), expected)?;
         if decoded.len() as u64 != expected {
             return Err(Error::Structure(format!(
                 "image /{} data length {} does not match {}x{}x{} = {}",
@@ -2405,7 +2409,8 @@ pub(crate) fn regions_edit_session_with<'a>(
                 });
             }
             charge_generated(generated_bytes, expected as usize, limits)?;
-            let decoded = decode_image(dict, raw, limits, (width, height, ncomps))?;
+            let decoded =
+                decode_image_counted(doc, dict, raw, limits, (width, height, ncomps), expected)?;
             if decoded.len() as u64 != expected {
                 return Err(Error::Structure(format!(
                     "image /{} data length {} does not match {}x{}x{} at {} bits = {}",
@@ -3239,7 +3244,7 @@ fn redact_soft_mask(
             max: limits.max_image_bytes,
         });
     }
-    let mut data = decode_image(dict, raw, limits, (w, h, 1))?;
+    let mut data = decode_image_counted(doc, dict, raw, limits, (w, h, 1), expected)?;
     if data.len() as u64 != expected {
         return Err(Error::Structure(format!(
             "soft mask data length {} does not match {w}x{h}",
@@ -3802,6 +3807,9 @@ pub fn remove_regions(
     limits: &Limits,
 ) -> Result<RegionsRemoval, Error> {
     limits.validate()?;
+    // One operation (inspection, edit, output rewrite): one decoded-bytes
+    // budget, which nested scopes (the rewrite's) never reset.
+    let _budget = doc.decoded_budget_scope();
     let s = regions_edit_session(doc, specs, limits, SessionMode::Edit)?;
     let output = s.edit.rewrite()?;
     Ok(RegionsRemoval {
@@ -3903,6 +3911,9 @@ pub fn remove_regions_and_document_metadata(
     limits: &Limits,
 ) -> Result<RegionsAndMetadataRemoval, Error> {
     limits.validate()?;
+    // One operation (inspection, edit, output rewrite): one decoded-bytes
+    // budget, which nested scopes (the rewrite's) never reset.
+    let _budget = doc.decoded_budget_scope();
     // Presence is checked on the *input* — flags report whether an
     // entry was there to remove, not whether its data vanished.
     let info_present = doc.trailer().contains_key(b"Info".as_slice());
@@ -4072,6 +4083,7 @@ fn plan_resource_materialisation(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::remove_image::decode_image;
     use crate::remove_image::remove_image_region;
 
     /// Build a PDF with one page containing both text and an image.

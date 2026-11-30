@@ -394,6 +394,9 @@ pub fn diagnose_redaction(
     limits: &Limits,
 ) -> Result<Diagnosis, Error> {
     limits.validate()?;
+    // One operation (inspection, edit, output rewrite): one decoded-bytes
+    // budget, which nested scopes (the rewrite's) never reset.
+    let _budget = doc.decoded_budget_scope();
     let _fonts = doc.font_cache_scope();
     // ---- input validation ----------------------------------------
     if rects.is_empty() {
