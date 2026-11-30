@@ -56,6 +56,13 @@ versions follow [Semantic Versioning](https://semver.org/).
   still counts as hidden. (#85)
 
 ### Fixed
+- Content parsing: the trial decodes that find where an inline CCITT
+  image ends count against `max_total_decoded_bytes` — the rows each
+  delivered, a discarded trial's too; they were not counted. The whole
+  image must fit what is left before a trial, and a budget refusal ends
+  the parse (`LimitExceeded`) instead of trying the next `EI`. Rendering
+  a page with an inline CCITT image now costs at least twice its packed
+  size. Default limits are unchanged.
 - Rendering: decoded image samples — of images, soft masks and stencil
   masks, JPX ones (colour and alpha planes) included — count against
   `max_total_decoded_bytes`, as every decoded stream does; they were not

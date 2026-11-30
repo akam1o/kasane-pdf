@@ -69,8 +69,10 @@ fn the_accepted_trial_is_paid_besides_the_render() {
 
 #[test]
 fn a_discarded_trial_is_paid() {
-    // The first EI closes 8 of 16 rows: discarded (8 bytes); the second
-    // closes the image (16), then the render decodes it (16).
+    // The first EI ends the data after 8 of 16 rows: discarded (8
+    // bytes). The second takes in ` EI ` as data too (read as codes that
+    // leave the rows as they are), then 16 more V0: the image is closed
+    // (16), and the render decodes it (16).
     let (pdf, content) = page(b"\xff EI \xff\xff EI Q");
     let (n, r) = first_beyond_the_budget(&pdf);
     r.unwrap();
@@ -87,4 +89,17 @@ fn the_image_must_fit_before_a_trial_and_a_refusal_ends_the_parse() {
     assert!(matches!(r, Err(Error::Parse(_))), "{r:?}");
     // One byte less: refused for the budget, not read as "no EI found".
     assert!(refused(&render(&pdf, n - 1)));
+}
+
+#[test]
+fn an_image_beyond_the_image_limits_asks_no_room() {
+    // Its trials fail before decoding a row: it is not a budget refusal
+    // (as before, no EI is found to close it).
+    let (pdf, content) = page(b"\xff\xff EI Q");
+    let l = Limits::default()
+        .with_max_total_decoded_bytes(content + 1)
+        .with_max_image_bytes(8);
+    let d = Document::from_bytes_with_limits(&pdf, l).unwrap();
+    let r = render_page(&d, &d.pages()[0], &RenderOptions::default()).map(|_| ());
+    assert!(matches!(r, Err(Error::Parse(_))), "{r:?}");
 }

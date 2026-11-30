@@ -56,10 +56,11 @@ pub struct Limits {
     /// decoded again and so does not count again. A rendered image's
     /// (or soft mask's) decoded samples count, JPX ones included, each
     /// time the image is decoded — an inline image's too, although its
-    /// data is part of its content stream's bytes. Not counted: the
-    /// image samples a redaction edit decodes and the trial decodes that
-    /// find where an inline CCITT image ends (each bounded by the image
-    /// limits). Default: 1 GiB.
+    /// data is part of its content stream's bytes — and the rows each
+    /// trial decode delivers when finding where an inline CCITT image
+    /// ends, kept or discarded (the whole image must fit before a trial).
+    /// Not counted: the image samples a redaction edit decodes (bounded
+    /// by the image limits). Default: 1 GiB.
     pub max_total_decoded_bytes: u64,
     /// Maximum number of filters in a `/Filter` array. Default: 8.
     pub max_filter_chain: usize,

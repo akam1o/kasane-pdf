@@ -1648,6 +1648,14 @@ fn inline_image_end(
             // what is left before it starts; a refusal ends the parse —
             // never a reason to try the next EI.
             let image_bytes = (w as u64).div_ceil(8) * h as u64;
+            // An image beyond the image limits decodes nothing (each trial
+            // fails first): no room asked for it.
+            let decodable = w > 0
+                && h > 0
+                && w <= limits.max_image_dimension
+                && h <= limits.max_image_dimension
+                && w as u64 * h as u64 <= limits.max_image_total_samples
+                && image_bytes <= limits.max_image_bytes;
             let mut from = start;
             let mut tries = 0usize;
             while let Some(i) = next_ei_after_delimited(input, from) {
@@ -1660,7 +1668,9 @@ fn inline_image_end(
                 } else {
                     i
                 };
-                doc.check_decoded(image_bytes)?;
+                if decodable {
+                    doc.check_decoded(image_bytes)?;
+                }
                 let mut decoded = 0;
                 let r = crate::bilevel::ccitt_decode_measured(
                     &input[start..end],
