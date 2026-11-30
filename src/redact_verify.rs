@@ -66,17 +66,25 @@ pub(crate) struct StreamDigests {
 }
 
 impl StreamDigests {
-    fn of(doc: &Document, dict: &crate::object::Dict, data: &[u8]) -> StreamDigests {
-        let decoded = doc.decode_stream(dict, data).ok();
+    /// A stream that cannot be decoded (an unsupported filter, broken
+    /// data) has no decoded digest; a work limit reached decoding it
+    /// is an error — never a stream read as undecodable, which would
+    /// leave the check weaker the less budget is left.
+    fn of(doc: &Document, dict: &crate::object::Dict, data: &[u8]) -> Result<StreamDigests, Error> {
+        let decoded = match doc.decode_stream(dict, data) {
+            Ok(d) => Some(d),
+            Err(e @ Error::LimitExceeded { .. }) => return Err(e),
+            Err(_) => None,
+        };
         let blank = match &decoded {
             Some(d) => d.iter().all(|b| b.is_ascii_whitespace()),
             None => data.iter().all(|b| b.is_ascii_whitespace()),
         };
-        StreamDigests {
+        Ok(StreamDigests {
             stored: sha256(data),
             decoded: decoded.map(|d| sha256(&d)),
             blank,
-        }
+        })
     }
 
     fn each(&self) -> impl Iterator<Item = [u8; 32]> {
@@ -109,7 +117,7 @@ impl Index {
         for r in refs {
             let o = doc.resolve(r)?;
             if let Object::Stream { dict, data } = &o {
-                digests.insert(r, StreamDigests::of(doc, dict, data));
+                digests.insert(r, StreamDigests::of(doc, dict, data)?);
             }
             objects.push((r, o));
         }
@@ -239,7 +247,7 @@ fn used_digests(
         let d = match idx.and_then(|i| i.digests.get(r)) {
             Some(d) => *d,
             None => match doc.resolve(*r)? {
-                Object::Stream { dict, data } => StreamDigests::of(doc, &dict, &data),
+                Object::Stream { dict, data } => StreamDigests::of(doc, &dict, &data)?,
                 _ => continue,
             },
         };
@@ -501,7 +509,7 @@ fn non_interference(
                 let d = match idx.and_then(|x| x.digests.get(&r)) {
                     Some(d) => *d,
                     None => match doc.resolve(r)? {
-                        Object::Stream { dict, data } => StreamDigests::of(doc, &dict, &data),
+                        Object::Stream { dict, data } => StreamDigests::of(doc, &dict, &data)?,
                         _ => continue,
                     },
                 };

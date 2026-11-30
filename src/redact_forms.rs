@@ -1794,20 +1794,25 @@ pub(crate) fn remove_xfa(
         Ok(o)
     };
     let mut digests = Vec::new();
-    let digest = |o: &Object, digests: &mut Vec<[u8; 32]>| {
+    // A packet that cannot be decoded is searched for by its stored
+    // bytes alone; a work limit reached decoding it is an error.
+    let digest = |o: &Object, digests: &mut Vec<[u8; 32]>| -> Result<(), Error> {
         if let Object::Stream { dict, data } = o {
             digests.push(crate::remove_region::sha256(data));
-            if let Ok(d) = doc.decode_stream(dict, data) {
-                digests.push(crate::remove_region::sha256(&d));
+            match doc.decode_stream(dict, data) {
+                Ok(d) => digests.push(crate::remove_region::sha256(&d)),
+                Err(e @ Error::LimitExceeded { .. }) => return Err(e),
+                Err(_) => {}
             }
         }
+        Ok(())
     };
     let top = chain(&xfa, &mut packets)?;
-    digest(&top, &mut digests);
+    digest(&top, &mut digests)?;
     if let Object::Array(a) = top {
         for i in a {
             let p = chain(&i, &mut packets)?;
-            digest(&p, &mut digests);
+            digest(&p, &mut digests)?;
         }
     }
     match form_ref {
