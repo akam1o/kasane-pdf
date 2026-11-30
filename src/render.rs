@@ -5977,7 +5977,18 @@ impl<'a> Renderer<'a> {
                 if reduced.is_some() {
                     self.dct_target.set(Some((width as u16, height as u16)));
                 }
-                let r = self.decode_image_data(dict, raw);
+                let expected = (w as u64)
+                    .checked_mul(ncomps as u64)
+                    .and_then(|n| n.checked_mul(bpc as u64))
+                    .map(|bits| bits.div_ceil(8))
+                    .and_then(|row| row.checked_mul(h as u64));
+                let r = match expected {
+                    Some(n) => self.decode_image_samples(dict, raw, Some(n)),
+                    None => Err(Error::LimitExceeded {
+                        limit: "max_image_bytes",
+                        max: self.limits.max_image_bytes,
+                    }),
+                };
                 self.dct_target.set(None);
                 r?
             }
@@ -6271,7 +6282,32 @@ impl<'a> Renderer<'a> {
             ),
         );
         let bytes = self.decode_image_data(&pre, raw)?;
-        crate::jpx::decode(&bytes, self.limits)
+        let img = crate::jpx::decode(&bytes, self.limits, &|n| self.doc.check_decoded(n))?;
+        // The decode's output, as for any image (`decode_image_samples`).
+        let out = img.samples.len() + img.alpha.as_ref().map_or(0, |a| a.len());
+        self.doc.charge_decoded(out as u64)?;
+        Ok(img)
+    }
+
+    /// An image's (or a soft mask's) decoded samples count against the
+    /// operation's `max_total_decoded_bytes`, like every decoded stream
+    /// (`Document::decode_stream`): `expected` — the rows the
+    /// dictionary describes — is checked before the decode, the bytes
+    /// the decode delivered are charged after it. Every decode is paid,
+    /// a repeated one again (there is no image cache; the passes of a
+    /// DeviceCMYK group decode their images each time).
+    fn decode_image_samples(
+        &self,
+        dict: &Dict,
+        raw: &[u8],
+        expected: Option<u64>,
+    ) -> Result<Vec<u8>, Error> {
+        if let Some(n) = expected {
+            self.doc.check_decoded(n)?;
+        }
+        let data = self.decode_image_data(dict, raw)?;
+        self.doc.charge_decoded(data.len() as u64)?;
+        Ok(data)
     }
 
     /// The grid an image of `w × h` samples is composited on with its
@@ -6435,17 +6471,19 @@ impl<'a> Renderer<'a> {
         } else {
             self.image_decode_array(sd, 1, &[(0.0, 1.0)])?
         };
+        let too_big = || Error::LimitExceeded {
+            limit: "max_image_bytes",
+            max: self.limits.max_image_bytes,
+        };
+        let row_bytes = (sw as u64)
+            .checked_mul(bpc as u64)
+            .map(|bits| bits.div_ceil(8))
+            .ok_or_else(too_big)?;
+        let need = row_bytes.checked_mul(sh as u64).ok_or_else(too_big)?;
         let data = match jpx {
             Some(img) => img.samples,
-            None => self.decode_image_data(sd, sraw)?,
+            None => self.decode_image_samples(sd, sraw, Some(need))?,
         };
-        let row_bytes = (sw as u64 * bpc as u64).div_ceil(8);
-        let need = row_bytes
-            .checked_mul(sh as u64)
-            .ok_or(Error::LimitExceeded {
-                limit: "max_image_bytes",
-                max: self.limits.max_image_bytes,
-            })?;
         if (data.len() as u64) < need {
             return Err(Error::Structure(format!(
                 "image /SMask data length {} is shorter than {sw}x{sh}@{bpc}bpc",

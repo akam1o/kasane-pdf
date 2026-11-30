@@ -17,8 +17,11 @@
 //!
 //! Safety: the crate is `#![forbid(unsafe_code)]`; the dimensions are
 //! checked against `max_image_dimension` / `max_image_total_samples` /
-//! `max_image_bytes` *before* decoding, and the decoded buffer length
-//! is verified against them afterwards.
+//! `max_image_bytes` and the output against what is left of
+//! `max_total_decoded_bytes` *before* decoding, and the decoded buffer
+//! length is verified against them afterwards. The decoder's own
+//! working memory (tiles, wavelet planes) is not bounded by these: only
+//! its output is.
 
 use crate::error::Error;
 use crate::limits::Limits;
@@ -46,7 +49,16 @@ pub(crate) struct JpxImage {
     pub(crate) alpha: Option<Vec<u8>>,
 }
 
-pub(crate) fn decode(data: &[u8], limits: &Limits) -> Result<JpxImage, Error> {
+/// `budget` is asked, before the decode, whether its output — the
+/// colour samples and the alpha plane, `width × height × (components +
+/// alpha)` bytes, the size checked afterwards — fits in what is left of
+/// the operation's decoded-bytes budget; the caller charges it once the
+/// decode has succeeded.
+pub(crate) fn decode(
+    data: &[u8],
+    limits: &Limits,
+    budget: &dyn Fn(u64) -> Result<(), Error>,
+) -> Result<JpxImage, Error> {
     let settings = hayro_jpeg2000::DecodeSettings::default();
     let image = hayro_jpeg2000::Image::new(data, &settings)
         .map_err(|e| Error::Parse(format!("JPXDecode: {e:?}")))?;
@@ -77,12 +89,14 @@ pub(crate) fn decode(data: &[u8], limits: &Limits) -> Result<JpxImage, Error> {
     let ncomps = image.color_space().num_channels() as usize;
     let has_alpha = image.has_alpha();
     let channels = ncomps + usize::from(has_alpha);
-    if ncomps == 0 || samples.saturating_mul(channels as u64) > limits.max_image_bytes {
-        return Err(Error::LimitExceeded {
+    let out_bytes = samples
+        .checked_mul(channels as u64)
+        .filter(|&n| ncomps != 0 && n <= limits.max_image_bytes)
+        .ok_or(Error::LimitExceeded {
             limit: "max_image_bytes",
             max: limits.max_image_bytes,
-        });
-    }
+        })?;
+    budget(out_bytes)?;
     let mut ctx = hayro_jpeg2000::DecoderContext::default();
     let decoded = image
         .decode(&mut ctx)

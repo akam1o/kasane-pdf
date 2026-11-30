@@ -1087,7 +1087,15 @@ impl Document {
         let mut warnings = Vec::new();
         let out = filter::decode_stream(dict, raw, &self.limits, &mut warnings)?;
         self.warnings.borrow_mut().extend(warnings);
-        let cost = out.len() as u64;
+        self.charge_decoded(out.len() as u64)?;
+        Ok(out)
+    }
+
+    /// Refuse (and count the refusal) when `cost` decoded bytes would
+    /// not fit in what is left of the operation's
+    /// `max_total_decoded_bytes`; nothing is consumed. Checked before a
+    /// decode whose output size is known in advance.
+    pub(crate) fn check_decoded(&self, cost: u64) -> Result<(), Error> {
         if cost > self.decoded_budget.get() {
             self.budget_refusals.set(self.budget_refusals.get() + 1);
             self.last_refusal.set(Some((
@@ -1099,8 +1107,16 @@ impl Document {
                 max: self.limits.max_total_decoded_bytes,
             });
         }
+        Ok(())
+    }
+
+    /// Consume `cost` decoded bytes of the operation's budget — the
+    /// output of one decode — or refuse as [`Document::check_decoded`].
+    /// Never given back: a decode that is repeated is paid again.
+    pub(crate) fn charge_decoded(&self, cost: u64) -> Result<(), Error> {
+        self.check_decoded(cost)?;
         self.decoded_budget.set(self.decoded_budget.get() - cost);
-        Ok(out)
+        Ok(())
     }
 
     /// Resolve `obj` if it is a reference; pass other values through.
