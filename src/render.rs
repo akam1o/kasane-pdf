@@ -6283,7 +6283,7 @@ impl<'a> Renderer<'a> {
         );
         let bytes = self.decode_image_data(&pre, raw)?;
         let img = crate::jpx::decode(&bytes, self.limits, &|n| self.doc.check_decoded(n))?;
-        // The decode's output, as for any image (`charge_image_samples`).
+        // The decode's output, as for any image (`decode_image_samples`).
         let out = img.samples.len() + img.alpha.as_ref().map_or(0, |a| a.len());
         self.doc.charge_decoded(out as u64)?;
         Ok(img)
@@ -6471,13 +6471,15 @@ impl<'a> Renderer<'a> {
         } else {
             self.image_decode_array(sd, 1, &[(0.0, 1.0)])?
         };
-        let row_bytes = (sw as u64 * bpc as u64).div_ceil(8);
-        let need = row_bytes
-            .checked_mul(sh as u64)
-            .ok_or(Error::LimitExceeded {
-                limit: "max_image_bytes",
-                max: self.limits.max_image_bytes,
-            })?;
+        let too_big = || Error::LimitExceeded {
+            limit: "max_image_bytes",
+            max: self.limits.max_image_bytes,
+        };
+        let row_bytes = (sw as u64)
+            .checked_mul(bpc as u64)
+            .map(|bits| bits.div_ceil(8))
+            .ok_or_else(too_big)?;
+        let need = row_bytes.checked_mul(sh as u64).ok_or_else(too_big)?;
         let data = match jpx {
             Some(img) => img.samples,
             None => self.decode_image_samples(sd, sraw, Some(need))?,

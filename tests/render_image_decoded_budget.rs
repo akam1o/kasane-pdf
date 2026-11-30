@@ -99,6 +99,8 @@ fn threshold(pdf: &[u8]) -> u64 {
     lo
 }
 
+const GRAY_J2K: &[u8] = b"\xff\x4f\xff\x51\x00\x29\x00\x00\x00\x00\x00\x04\x00\x00\x00\x04\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x04\x00\x00\x00\x04\x00\x00\x00\x00\x00\x00\x00\x00\x00\x01\x07\x01\x01\xff\x52\x00\x0c\x00\x00\x00\x01\x00\x00\x04\x04\x00\x01\xff\x5c\x00\x04\x40\x40\xff\x64\x00\x25\x00\x01\x43\x72\x65\x61\x74\x65\x64\x20\x62\x79\x20\x4f\x70\x65\x6e\x4a\x50\x45\x47\x20\x76\x65\x72\x73\x69\x6f\x6e\x20\x32\x2e\x35\x2e\x34\xff\x90\x00\x0a\x00\x00\x00\x00\x00\x24\x00\x01\xff\x93\xdf\x80\x98\x11\x4f\x85\xfd\xdf\xd9\xeb\xd4\xe0\x1a\x91\xe0\xd7\x57\x09\xd6\xfa\xda\x7f\xff\xd9";
+
 const DO: &str = "q 4 0 0 4 0 0 cm /A Do Q ";
 
 #[test]
@@ -136,6 +138,75 @@ fn soft_masks_cost_their_samples() {
     );
     let (pdf, content) = page(DO, &[("A", img), ("M", smask)], "");
     assert_eq!(threshold(&pdf), content + 48 + 16);
+    // A JPX soft mask (4 × 4 grey codestream): 16 bytes too.
+    let img = stream_obj(
+        "/Type /XObject /Subtype /Image /Width 4 /Height 4 /ColorSpace /DeviceRGB /BitsPerComponent 8 \
+         /SMask 11 0 R",
+        &[200u8; 48],
+    );
+    let (pdf, content) = page(DO, &[("A", img), ("M", jpx("", GRAY_J2K))], "");
+    assert_eq!(threshold(&pdf), content + 48 + 16);
+}
+
+#[test]
+fn stencil_masks_and_inline_images_cost_their_samples() {
+    // A /Mask stencil (4 × 4, 1 bit: 4 bytes) beside the image's 48.
+    let stencil = stream_obj(
+        "/Type /XObject /Subtype /Image /Width 4 /Height 4 /ImageMask true /BitsPerComponent 1",
+        &[0u8; 4],
+    );
+    let img = stream_obj(
+        "/Type /XObject /Subtype /Image /Width 4 /Height 4 /ColorSpace /DeviceRGB /BitsPerComponent 8 \
+         /Mask 11 0 R",
+        &[200u8; 48],
+    );
+    let (pdf, content) = page(DO, &[("A", img), ("M", stencil)], "");
+    assert_eq!(threshold(&pdf), content + 48 + 4);
+    // An inline image: its data is part of the content stream's bytes,
+    // and its decode delivers its samples again (each decode's output).
+    let mut draw = b"q 4 0 0 4 0 0 cm BI /W 4 /H 4 /CS /RGB /BPC 8 ID ".to_vec();
+    draw.extend([b'd'; 48]); // ASCII sample bytes: the content is a     draw.extend([200u8; 48]);str here
+    draw.extend(b" EI Q");
+    let draw = String::from_utf8_lossy(&draw).into_owned();
+    let (pdf, content) = page(&draw, &[], "");
+    assert_eq!(threshold(&pdf), content + 48);
+}
+
+#[test]
+fn the_output_is_charged_whatever_the_dictionary_says() {
+    // Flate data inflating to 1,048 bytes for a 4 × 4 RGB image (48 by
+    // its dictionary): the bytes the decode delivered are paid.
+    let mut z = Vec::new();
+    {
+        use std::io::Write;
+        let mut e = flate2::write::ZlibEncoder::new(&mut z, flate2::Compression::default());
+        e.write_all(&[200u8; 1048]).unwrap();
+        e.finish().unwrap();
+    }
+    let img = stream_obj(
+        "/Type /XObject /Subtype /Image /Width 4 /Height 4 /ColorSpace /DeviceRGB /BitsPerComponent 8 \
+         /Filter /FlateDecode",
+        &z,
+    );
+    let (pdf, content) = page(DO, &[("A", img)], "");
+    assert_eq!(threshold(&pdf), content + 1048);
+}
+
+#[test]
+fn a_soft_mask_too_wide_for_its_row_size_is_refused() {
+    // /Width × /BitsPerComponent beyond 64 bits: refused, never wrapped.
+    let smask = stream_obj(
+        "/Type /XObject /Subtype /Image /Width 9223372036854775807 /Height 1 /ColorSpace /DeviceGray \
+         /BitsPerComponent 16",
+        &[0u8; 2],
+    );
+    let img = stream_obj(
+        "/Type /XObject /Subtype /Image /Width 4 /Height 4 /ColorSpace /DeviceRGB /BitsPerComponent 8 \
+         /SMask 11 0 R",
+        &[200u8; 48],
+    );
+    let (pdf, _) = page(DO, &[("A", img), ("M", smask)], "");
+    assert!(render(&pdf, 1 << 20).is_err());
 }
 
 #[test]
