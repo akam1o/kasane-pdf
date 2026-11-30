@@ -1397,6 +1397,7 @@ fn removable_appearance(
         let decoded = doc.decode_stream(&dict, &data)?;
         let mut warnings = Vec::new();
         let ops = crate::content::parse_content_stream(
+            doc,
             &[decoded],
             limits,
             doc.recovery_mode(),
@@ -3329,6 +3330,7 @@ fn load_form_node(
             let decoded = doc.decode_stream(fdict, fraw)?;
             let mut warnings = Vec::new();
             let ops = crate::content::parse_content_stream(
+                doc,
                 &[decoded],
                 limits,
                 doc.recovery_mode(),
@@ -3389,6 +3391,7 @@ fn names_drawn(
             let decoded = doc.decode_stream(dict, data)?;
             let mut warnings = Vec::new();
             let fops = crate::content::parse_content_stream(
+                doc,
                 &[decoded],
                 limits,
                 doc.recovery_mode(),

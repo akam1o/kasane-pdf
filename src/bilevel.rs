@@ -325,6 +325,21 @@ pub(crate) fn ccitt_decode(
     height: u32,
     limits: &Limits,
 ) -> Result<Vec<u8>, Error> {
+    ccitt_decode_measured(data, parms, width, height, limits, &mut 0)
+}
+
+/// [`ccitt_decode`], setting `decoded` to the bytes of the rows it
+/// decoded (of the image's `height`), whether it succeeds or not: 0 when
+/// it failed before decoding any row.
+pub(crate) fn ccitt_decode_measured(
+    data: &[u8],
+    parms: Option<&Dict>,
+    width: u32,
+    height: u32,
+    limits: &Limits,
+    decoded: &mut u64,
+) -> Result<Vec<u8>, Error> {
+    *decoded = 0;
     let p = ccitt_parms(parms)?;
     if p.columns != width {
         return Err(Error::Structure(format!(
@@ -349,6 +364,7 @@ pub(crate) fn ccitt_decode(
         invert_black: false,
     });
     let result = hayro_ccitt::decode(data, &mut rows, &mut ctx);
+    *decoded = rows.y.min(height) as u64 * rows.row_bytes as u64;
     // A fault after every row the image needs has been delivered (e.g.
     // garbage past the EOFB, or /Rows larger than /Height) changes no
     // pixel; a fault before that would leave rows missing.

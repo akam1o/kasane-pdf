@@ -1332,8 +1332,13 @@ impl Document {
         let contents = self.page_contents(page)?;
         {
             let mut warnings = Vec::new();
-            let r =
-                content::parse_content_stream(&contents, &self.limits, self.lenient, &mut warnings);
+            let r = content::parse_content_stream(
+                self,
+                &contents,
+                &self.limits,
+                self.lenient,
+                &mut warnings,
+            );
             self.warnings.borrow_mut().extend(warnings);
             r
         }
@@ -1347,8 +1352,13 @@ impl Document {
     ) -> Result<(Vec<Operation>, Vec<crate::Warning>), Error> {
         let contents = self.page_contents(page)?;
         let mut warnings = Vec::new();
-        let ops =
-            content::parse_content_stream(&contents, &self.limits, self.lenient, &mut warnings)?;
+        let ops = content::parse_content_stream(
+            self,
+            &contents,
+            &self.limits,
+            self.lenient,
+            &mut warnings,
+        )?;
         self.warnings.borrow_mut().extend(warnings.clone());
         Ok((ops, warnings))
     }
@@ -1363,6 +1373,7 @@ impl Document {
         {
             let mut warnings = Vec::new();
             let r = content::parse_content_stream_counted(
+                self,
                 &contents,
                 &self.limits,
                 self.lenient,
@@ -1383,6 +1394,7 @@ impl Document {
         {
             let mut warnings = Vec::new();
             let r = content::parse_content_stream_named(
+                self,
                 &contents,
                 &self.limits,
                 self.lenient,
