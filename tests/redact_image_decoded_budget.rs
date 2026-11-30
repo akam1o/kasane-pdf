@@ -309,9 +309,16 @@ fn the_output_rewrite_counts_in_the_same_budget() {
             3000
         };
         // (Embedding checks its fonts on another document, refusing under
-        // its own error: only where the call is done is compared.)
-        let without = smallest_done(&padded(false, draw, pad), &*op, 1 << 26);
-        let with = smallest_done(&padded(true, draw, pad), &*op, 1 << 26);
+        // its own error: there only where the call is done is compared.)
+        let at_least = |pdf: &[u8]| {
+            if name.contains("embedded") {
+                smallest_done(pdf, &*op, 1 << 26)
+            } else {
+                threshold(pdf, &*op)
+            }
+        };
+        let without = at_least(&padded(false, draw, pad));
+        let with = at_least(&padded(true, draw, pad));
         assert!(
             with >= without + 2000,
             "{name}: {without} without the packet, {with} with it"
