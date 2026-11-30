@@ -5660,6 +5660,24 @@ impl<'a> Renderer<'a> {
         self.paint_image(&full, data, b"inline image")
     }
 
+    /// Whether a (DCT) image's `/Mask` is a colour key that applies, as
+    /// [`decode_image_source`](Self::decode_image_source) reads it: a
+    /// `/SMask` stream overrides it (§8.9.6.4) and it is then not read;
+    /// a null `/SMask` is none, and so, recovering, is one that is not a
+    /// stream (strictly that is refused when decoding). The key may be
+    /// an indirect array.
+    fn colour_key_in_force(&self, dict: &Dict) -> Result<bool, Error> {
+        if let Some(o) = dict.get(b"SMask".as_slice()) {
+            if self.doc.deref(o)?.as_stream().is_some() {
+                return Ok(false);
+            }
+        }
+        Ok(match dict.get(b"Mask".as_slice()) {
+            Some(o) => matches!(self.doc.deref(o)?, Object::Array(_)),
+            None => false,
+        })
+    }
+
     /// The reduced size to decode an oversized JPEG image at: the
     /// image's stored `/Width` × `/Height` exceed the image limits. Of
     /// the inverse-DCT scales 1/2, 1/4, 1/8 the coarsest that still gives
@@ -5682,12 +5700,6 @@ impl<'a> Renderer<'a> {
             .map(|f| f == b"DCTDecode" || f == b"DCT")
             .unwrap_or(false);
         if !is_dct || dict.get(b"ImageMask".as_slice()).and_then(|o| o.as_bool()) == Some(true) {
-            return Ok(None);
-        }
-        // A colour-key /Mask compares exact sample values; a reduced
-        // inverse DCT changes them, so the key would no longer select
-        // the same pixels.
-        if matches!(dict.get(b"Mask".as_slice()), Some(Object::Array(_))) {
             return Ok(None);
         }
         let (Some(fw), Some(fh)) = (
@@ -5714,19 +5726,27 @@ impl<'a> Renderer<'a> {
         // on both axes; if even that exceeds the limits, the finest scale
         // that fits (the image is then drawn below its device resolution
         // along one axis — reported by the caller).
-        for k in [1u32, 2, 4] {
-            let (w, h) = (scaled(fw, k), scaled(fh, k));
-            if w >= dev_w.min(fw) && h >= dev_h.min(fh) && fits(w, h) {
-                return Ok(Some((w, h, (fw, fh))));
-            }
+        let chosen = [1u32, 2, 4]
+            .into_iter()
+            .map(|k| (scaled(fw, k), scaled(fh, k)))
+            .find(|&(w, h)| w >= dev_w.min(fw) && h >= dev_h.min(fh) && fits(w, h))
+            .or_else(|| {
+                [4u32, 2, 1]
+                    .into_iter()
+                    .map(|k| (scaled(fw, k), scaled(fh, k)))
+                    .find(|&(w, h)| fits(w, h))
+            });
+        let Some((w, h)) = chosen else {
+            return Ok(None);
+        };
+        // A colour-key /Mask compares exact sample values; a reduced
+        // inverse DCT changes them, so the key would no longer select
+        // the same pixels. (Read only for a scale that fits: an image
+        // refused anyway reads no mask.)
+        if self.colour_key_in_force(dict)? {
+            return Ok(None);
         }
-        for k in [4u32, 2, 1] {
-            let (w, h) = (scaled(fw, k), scaled(fh, k));
-            if fits(w, h) {
-                return Ok(Some((w, h, (fw, fh))));
-            }
-        }
-        Ok(None)
+        Ok(Some((w, h, (fw, fh))))
     }
 
     /// `/Width` × `/Height` with the image limits applied.
