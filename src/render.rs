@@ -5660,6 +5660,24 @@ impl<'a> Renderer<'a> {
         self.paint_image(&full, data, b"inline image")
     }
 
+    /// Whether a (DCT) image's `/Mask` is a colour key that applies, as
+    /// [`decode_image_source`](Self::decode_image_source) reads it: a
+    /// `/SMask` stream overrides it (§8.9.6.4) and it is then not read;
+    /// a null `/SMask` is none, and so, recovering, is one that is not a
+    /// stream (strictly that is refused when decoding). The key may be
+    /// an indirect array.
+    fn colour_key_in_force(&self, dict: &Dict) -> Result<bool, Error> {
+        if let Some(o) = dict.get(b"SMask".as_slice()) {
+            if self.doc.deref(o)?.as_stream().is_some() {
+                return Ok(false);
+            }
+        }
+        Ok(match dict.get(b"Mask".as_slice()) {
+            Some(o) => matches!(self.doc.deref(o)?, Object::Array(_)),
+            None => false,
+        })
+    }
+
     /// The reduced size to decode an oversized JPEG image at: the
     /// image's stored `/Width` × `/Height` exceed the image limits. Of
     /// the inverse-DCT scales 1/2, 1/4, 1/8 the coarsest that still gives
@@ -5687,7 +5705,7 @@ impl<'a> Renderer<'a> {
         // A colour-key /Mask compares exact sample values; a reduced
         // inverse DCT changes them, so the key would no longer select
         // the same pixels.
-        if matches!(dict.get(b"Mask".as_slice()), Some(Object::Array(_))) {
+        if self.colour_key_in_force(dict)? {
             return Ok(None);
         }
         let (Some(fw), Some(fh)) = (
