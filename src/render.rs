@@ -6078,8 +6078,10 @@ impl<'a> Renderer<'a> {
         // The image's /SMask, resolved once — not read at all when the
         // JPX data carries the soft mask (/SMask is then ignored, Table
         // 87). Only a stream is a soft mask: null (an undefined object
-        // too, §7.3.10) is none — as if absent (§7.3.9) — and another
-        // value is refused or, recovering, ignored by `decode_soft_mask`.
+        // too, §7.3.10) is none — as if absent (§7.3.9); another value is
+        // ignored the same way when recovering (warned once here, not in
+        // a knockout shape pass, which paints the image again) and
+        // refused strictly, by `decode_soft_mask`.
         let embedded_alpha = jpx.is_some() && smask_in_data != 0;
         let smask_obj = match dict.get(b"SMask".as_slice()) {
             Some(o) if !embedded_alpha => match self.doc.deref(o)? {
@@ -6088,10 +6090,12 @@ impl<'a> Renderer<'a> {
                 // as if absent, so /Mask applies (strict: refused by
                 // `decode_soft_mask`).
                 v if v.as_stream().is_none() && self.doc.recovery_mode() => {
-                    self.doc.push_warning(crate::Warning::RecoveryApplied {
-                        rule: crate::RecoveryRule::IgnoredInvalidSoftMask,
-                        detail: format!("{v:?}").chars().take(40).collect(),
-                    });
+                    if self.knockout_shape == 0 {
+                        self.doc.push_warning(crate::Warning::RecoveryApplied {
+                            rule: crate::RecoveryRule::IgnoredInvalidSoftMask,
+                            detail: format!("{v:?}").chars().take(40).collect(),
+                        });
+                    }
                     None
                 }
                 v => Some(v),
@@ -6323,21 +6327,10 @@ impl<'a> Renderer<'a> {
     /// differs. The mask must be a one-component image; `/Matte`
     /// (pre-blended colour) is refused rather than approximated.
     /// `sm`: the image's /SMask, resolved.
+    /// `decode_image_source` has already turned a null /SMask, and
+    /// (recovering) any other non-stream value, into no soft mask.
     fn decode_soft_mask(&mut self, sm: &Object, w: usize, h: usize) -> Result<Vec<u8>, Error> {
-        if matches!(sm, Object::Null) {
-            // No soft mask (a reference to an undefined object is null,
-            // §7.3.10): fully opaque.
-            return Ok(vec![255; w * h]);
-        }
         let Some((sd, sraw)) = sm.as_stream() else {
-            if self.doc.recovery_mode() {
-                // Recovery rule: `/SMask /None` and the like on an image.
-                self.doc.push_warning(crate::Warning::RecoveryApplied {
-                    rule: crate::RecoveryRule::IgnoredInvalidSoftMask,
-                    detail: format!("{sm:?}").chars().take(40).collect(),
-                });
-                return Ok(vec![255; w * h]);
-            }
             return Err(Error::Structure("image /SMask is not a stream".into()));
         };
         if let Some(st) = sd.get(b"Subtype".as_slice()).and_then(|o| o.as_name()) {
