@@ -180,8 +180,9 @@ const WHITE: (u8, u8, u8) = (255, 255, 255);
 
 #[test]
 fn a_null_soft_mask_leaves_the_stencil_mask_in_force() {
-    // Direct null, a reference to a null object, a reference to a
-    // missing object: no soft mask; the stencil masks everything.
+    // A reference to a null object, a reference to a missing object:
+    // no soft mask; the stencil masks everything. (A direct `/SMask
+    // null` is a control: the parser drops null entries, §7.3.9.)
     for (smask, extra) in [
         ("/SMask null", vec![]),
         ("/SMask 7 0 R", vec![(7, b"null".to_vec())]),
@@ -296,4 +297,32 @@ fn an_embedded_jpx_soft_mask_overrides_an_unread_mask() {
     .unwrap();
     let p = r.pixmap().pixel(2, 5).unwrap();
     assert_eq!((p.red(), p.green(), p.blue()), RED);
+}
+
+#[test]
+fn recovering_an_invalid_soft_mask_is_none_and_the_stencil_applies() {
+    // /SMask /None, a number, a dictionary, a reference to /None: refused
+    // strictly; recovering, ignored as if absent — so /Mask applies.
+    for (smask, extra) in [
+        ("/SMask /None", vec![]),
+        ("/SMask 5", vec![]),
+        ("/SMask << /Foo 1 >>", vec![]),
+        ("/SMask 7 0 R", vec![(7, b"/None".to_vec())]),
+    ] {
+        let mut objs = vec![(6, stencil_all())];
+        objs.extend(extra);
+        let pdf = plain(&page(&format!("/Mask 6 0 R {smask}"), &objs));
+        assert!(
+            matches!(
+                centre(&pdf, Limits::default(), false),
+                Err(Error::Structure(_))
+            ),
+            "{smask}"
+        );
+        assert_eq!(
+            centre(&pdf, Limits::default(), true).unwrap(),
+            WHITE,
+            "{smask}"
+        );
+    }
 }

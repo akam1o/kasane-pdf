@@ -6082,9 +6082,20 @@ impl<'a> Renderer<'a> {
         // value is refused or, recovering, ignored by `decode_soft_mask`.
         let embedded_alpha = jpx.is_some() && smask_in_data != 0;
         let smask_obj = match dict.get(b"SMask".as_slice()) {
-            Some(o) if !embedded_alpha => {
-                Some(self.doc.deref(o)?).filter(|o| !matches!(o, Object::Null))
-            }
+            Some(o) if !embedded_alpha => match self.doc.deref(o)? {
+                Object::Null => None,
+                // Recovering, a /SMask that is not a stream is ignored —
+                // as if absent, so /Mask applies (strict: refused by
+                // `decode_soft_mask`).
+                v if v.as_stream().is_none() && self.doc.recovery_mode() => {
+                    self.doc.push_warning(crate::Warning::RecoveryApplied {
+                        rule: crate::RecoveryRule::IgnoredInvalidSoftMask,
+                        detail: format!("{v:?}").chars().take(40).collect(),
+                    });
+                    None
+                }
+                v => Some(v),
+            },
             _ => None,
         };
         let soft_mask_overrides =
