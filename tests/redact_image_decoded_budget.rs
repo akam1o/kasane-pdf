@@ -72,8 +72,15 @@ fn refused(r: Result<(), Error>) -> bool {
 /// The smallest budget the call is done at; below it, refused for the
 /// budget.
 fn threshold(pdf: &[u8], op: &Op) -> u64 {
-    at(pdf, 1 << 22, op).expect("done with room");
-    let (mut lo, mut hi) = (1u64, 1 << 22);
+    let t = smallest_done(pdf, op, 1 << 22);
+    assert!(refused(at(pdf, t - 1, op)), "{:?}", at(pdf, t - 1, op));
+    t
+}
+
+/// The smallest budget up to `room` the call is done at.
+fn smallest_done(pdf: &[u8], op: &Op, room: u64) -> u64 {
+    at(pdf, room, op).expect("done with room");
+    let (mut lo, mut hi) = (1u64, room);
     while lo < hi {
         let mid = (lo + hi) / 2;
         if at(pdf, mid, op).is_ok() {
@@ -82,7 +89,6 @@ fn threshold(pdf: &[u8], op: &Op) -> u64 {
             lo = mid + 1
         }
     }
-    assert!(refused(at(pdf, lo - 1, op)), "{:?}", at(pdf, lo - 1, op));
     lo
 }
 
@@ -139,7 +145,10 @@ fn every_decode_is_paid() {
 fn a_redaction_pays_its_image_decodes_too() {
     let pdf = page(ONE, &[(5, rgb_image())]);
     assert!(threshold(&pdf, &*redact_op(MEETS)) >= threshold(&pdf, &*redact_op(AWAY)) + SAMPLES);
-    // A soft mask edited with its image: its 256 samples as well.
+    // A soft mask edited with its image: its 256 samples as well. The
+    // content is padded so that the input's work, not the output
+    // check's (another document's budget), sets the threshold.
+    let pad = [ONE, &[b' '; 3000][..]].concat();
     let img = stream_obj(
         "/Type /XObject /Subtype /Image /Width 16 /Height 16 /ColorSpace /DeviceRGB \
          /BitsPerComponent 8 /SMask 6 0 R",
@@ -150,8 +159,12 @@ fn a_redaction_pays_its_image_decodes_too() {
          /BitsPerComponent 8",
         &[200u8; 256],
     );
-    let masked = page(ONE, &[(5, img), (6, mask)]);
-    assert!(threshold(&masked, &*redact_op(MEETS)) >= threshold(&pdf, &*redact_op(MEETS)) + 256,);
+    let plain = page(&pad, &[(5, rgb_image())]);
+    let masked = page(&pad, &[(5, img), (6, mask)]);
+    assert_eq!(
+        threshold(&masked, &*redact_op(MEETS)) - threshold(&plain, &*redact_op(MEETS)),
+        256
+    );
 }
 
 #[test]
@@ -215,10 +228,11 @@ fn the_budget_is_checked_before_the_decode() {
     }
 }
 
-/// A page drawing `draw` (with /Im), its content padded to 3,000 bytes
-/// (an edit writes it back short), with a 2,000-byte XFA packet when
-/// `xfa`: the output rewrite decodes the packet.
-fn padded(xfa: bool, draw: &[u8]) -> Vec<u8> {
+/// A page drawing `draw` (with /Im, and /F1 a non-embedded Helvetica),
+/// its content padded with `pad` bytes (an edit writes it back short),
+/// with a 2,000-byte XFA packet when `xfa`: the output rewrite decodes
+/// the packet.
+fn padded(xfa: bool, draw: &[u8], pad: usize) -> Vec<u8> {
     let catalog: &[u8] = if xfa {
         b"<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [] /XFA 8 0 R >> >>"
     } else {
@@ -230,11 +244,15 @@ fn padded(xfa: bool, draw: &[u8]) -> Vec<u8> {
         (
             3,
             b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Contents 4 0 R \
-              /Resources << /XObject << /Im 5 0 R >> >> >>"
+              /Resources << /XObject << /Im 5 0 R >> /Font << /F1 9 0 R >> >> >>"
                 .to_vec(),
         ),
-        (4, stream_obj("", &[draw, &[b' '; 3000][..]].concat())),
+        (4, stream_obj("", &[draw, &vec![b' '; pad][..]].concat())),
         (5, rgb_image()),
+        (
+            9,
+            b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_vec(),
+        ),
         (8, stream_obj("", &b"<xdp:xdp/>".repeat(200))),
     ])
 }
@@ -245,6 +263,7 @@ fn the_output_rewrite_counts_in_the_same_budget() {
     // decodes add to it: the packet raises every threshold by its 2,000
     // bytes (a rewrite starting afresh would only need the larger part).
     const VECTOR: &[u8] = b"0 0 1 rg 10 10 50 50 re f";
+    const TEXT: &[u8] = b"q 50 0 0 50 0 0 cm /Im Do Q BT /F1 12 Tf 10 80 Td (A) Tj ET";
     let ops: Vec<(&str, &[u8], Box<Op>)> = vec![
         (
             "remove_text",
@@ -267,10 +286,32 @@ fn the_output_rewrite_counts_in_the_same_budget() {
             }),
         ),
         ("redact", ONE, redact_op(MEETS)),
+        (
+            // Redacted on the document with its fonts embedded.
+            "redact, fonts embedded",
+            TEXT,
+            Box::new(|d, l| {
+                let o = RedactOptions::new()
+                    .embed_substitute_fonts(true)
+                    .with_limits(l.clone());
+                let r = redact(d, &[(0, vec![MEETS])], &o)?;
+                assert!(r.fonts_embedded > 0);
+                Ok(())
+            }),
+        ),
     ];
     for (name, draw, op) in ops {
-        let without = threshold(&padded(false, draw), &*op);
-        let with = threshold(&padded(true, draw), &*op);
+        // The document the fonts are embedded in is checked only once its
+        // work outweighs the fonts' own checks (on other documents).
+        let pad = if name.contains("embedded") {
+            2_000_000
+        } else {
+            3000
+        };
+        // (Embedding checks its fonts on another document, refusing under
+        // its own error: only where the call is done is compared.)
+        let without = smallest_done(&padded(false, draw, pad), &*op, 1 << 26);
+        let with = smallest_done(&padded(true, draw, pad), &*op, 1 << 26);
         assert!(
             with >= without + 2000,
             "{name}: {without} without the packet, {with} with it"

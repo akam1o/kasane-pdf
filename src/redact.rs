@@ -519,6 +519,9 @@ fn redact_doc(
     options: &RedactOptions,
     fonts_embedded: u64,
 ) -> Result<Redaction, Error> {
+    // The document redacted may be one made on the way (fonts embedded,
+    // usage rights removed): the same one budget over its whole edit.
+    let _budget = doc.decoded_budget_scope();
     let limits = &options.limits;
     let _fonts = doc.font_cache_scope();
     let info_present = doc.trailer().contains_key(b"Info".as_slice());

@@ -56,6 +56,17 @@ versions follow [Semantic Versioning](https://semver.org/).
   still counts as hidden. (#85)
 
 ### Fixed
+- Redaction and region edits (`redact`, `remove_region`, `remove_regions`,
+  `remove_regions_and_document_metadata`, `remove_image_region`): the
+  image samples an edit decodes — soft masks edited with their image
+  included — count against `max_total_decoded_bytes`; they were not
+  counted. Each call (inspection, edit, output rewrite; also
+  `remove_text`, `diagnose_redaction`, `redaction_walk_findings`) is one
+  operation with one budget: the output rewrite no longer starts a fresh
+  one half way, and a call that does not rewrite no longer leaves what it
+  decoded counted against the next call on the same document. A call
+  whose image decodes exceed what is left of the budget is now refused
+  (`LimitExceeded`). Default limits are unchanged.
 - Rendering: decoded image samples — of images, soft masks and stencil
   masks, JPX ones (colour and alpha planes) included — count against
   `max_total_decoded_bytes`, as every decoded stream does; they were not
