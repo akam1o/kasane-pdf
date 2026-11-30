@@ -365,7 +365,34 @@ fn a_null_or_invalid_soft_mask_leaves_the_key_in_force() {
         &objs,
         true
     )));
-    assert!(keyed("/SMask 5 /Mask 6 0 R", &objs, false).is_err());
+    assert!(refused_oversized(keyed(
+        "/SMask 5 /Mask 6 0 R",
+        &objs,
+        false
+    )));
+}
+
+#[test]
+fn an_image_no_scale_fits_reads_no_mask() {
+    // Refused for its size whatever its masks: they are not read (an
+    // unparsable one gives no other error).
+    let jpg = std::fs::read(fixture("dct_64x64_red_blue.jpg")).unwrap();
+    for extra in ["/Mask 6 0 R", "/SMask 6 0 R"] {
+        let image = stream_obj(
+            &format!(
+                "/Type /XObject /Subtype /Image /Width 64 /Height 64 /ColorSpace /DeviceRGB \
+                 /BitsPerComponent 8 /Filter /DCTDecode {extra}"
+            ),
+            &jpg,
+        );
+        let pdf = page(
+            "q 10 0 0 10 20 20 cm /Im Do Q",
+            image,
+            &[(6, b"<< /Broken".to_vec())],
+        );
+        let r = render(&pdf, Limits::default().with_max_image_dimension(4));
+        assert!(refused_oversized(r), "{extra}");
+    }
 }
 
 #[test]

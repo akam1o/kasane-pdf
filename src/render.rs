@@ -5702,12 +5702,6 @@ impl<'a> Renderer<'a> {
         if !is_dct || dict.get(b"ImageMask".as_slice()).and_then(|o| o.as_bool()) == Some(true) {
             return Ok(None);
         }
-        // A colour-key /Mask compares exact sample values; a reduced
-        // inverse DCT changes them, so the key would no longer select
-        // the same pixels.
-        if self.colour_key_in_force(dict)? {
-            return Ok(None);
-        }
         let (Some(fw), Some(fh)) = (
             dict.get(b"Width".as_slice()).and_then(|o| o.as_i64()),
             dict.get(b"Height".as_slice()).and_then(|o| o.as_i64()),
@@ -5732,19 +5726,27 @@ impl<'a> Renderer<'a> {
         // on both axes; if even that exceeds the limits, the finest scale
         // that fits (the image is then drawn below its device resolution
         // along one axis — reported by the caller).
-        for k in [1u32, 2, 4] {
-            let (w, h) = (scaled(fw, k), scaled(fh, k));
-            if w >= dev_w.min(fw) && h >= dev_h.min(fh) && fits(w, h) {
-                return Ok(Some((w, h, (fw, fh))));
-            }
+        let chosen = [1u32, 2, 4]
+            .into_iter()
+            .map(|k| (scaled(fw, k), scaled(fh, k)))
+            .find(|&(w, h)| w >= dev_w.min(fw) && h >= dev_h.min(fh) && fits(w, h))
+            .or_else(|| {
+                [4u32, 2, 1]
+                    .into_iter()
+                    .map(|k| (scaled(fw, k), scaled(fh, k)))
+                    .find(|&(w, h)| fits(w, h))
+            });
+        let Some((w, h)) = chosen else {
+            return Ok(None);
+        };
+        // A colour-key /Mask compares exact sample values; a reduced
+        // inverse DCT changes them, so the key would no longer select
+        // the same pixels. (Read only for a scale that fits: an image
+        // refused anyway reads no mask.)
+        if self.colour_key_in_force(dict)? {
+            return Ok(None);
         }
-        for k in [4u32, 2, 1] {
-            let (w, h) = (scaled(fw, k), scaled(fh, k));
-            if fits(w, h) {
-                return Ok(Some((w, h, (fw, fh))));
-            }
-        }
-        Ok(None)
+        Ok(Some((w, h, (fw, fh))))
     }
 
     /// `/Width` × `/Height` with the image limits applied.
