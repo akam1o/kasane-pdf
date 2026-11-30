@@ -591,8 +591,13 @@ jobs:
         run: |
           snap=$(sed -n 's/.*"apt_snapshot": "\([0-9TZ]*\)".*/\1/p' compat/cmyk-policy-reference.json)
           test -n "$snap"
-          apt-get update --snapshot "$snap"
-          apt-get install -y --no-install-recommends ca-certificates curl git build-essential pkg-config python3
+          # The snapshot service is HTTPS only: the CA certificates come
+          # first, from the current archive (apt's signed index).
+          apt-get update -o APT::Update::Error-Mode=any
+          apt-get install -y --no-install-recommends ca-certificates
+          # Any index that cannot be fetched fails the step.
+          apt-get update -o APT::Update::Error-Mode=any --snapshot "$snap"
+          apt-get install -y --no-install-recommends curl git build-essential pkg-config python3
           rm -f /var/cache/apt/archives/*.deb
       - name: the pinned reference (versions and every .deb's SHA-256 checked before install)
         run: python3 scripts/ci-reference-pins.py install compat/cmyk-policy-reference.json
