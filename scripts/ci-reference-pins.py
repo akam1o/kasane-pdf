@@ -12,8 +12,8 @@ A package whose version or SHA-256 differs from the pin, a dependency
 .deb not in `closure` or with another SHA-256, a `closure` entry not
 downloaded, a pin without a SHA-256, or a `mutool` of another version
 fails (exit 1): the job never runs with another reference than the
-pinned one. apt reads the archive at the pins' `apt_snapshot`
-(`apt-get update --snapshot`, run by the workflow before this).
+pinned one. apt must read the archive at the pins' `apt_snapshot`
+(APT::Snapshot, set by the workflow before this): otherwise it fails too.
 """
 import glob
 import hashlib
@@ -49,9 +49,20 @@ def deb_of(name, version):
     return found[0] if len(found) == 1 else None
 
 
+def snapshot_in_force(want):
+    """apt's configured snapshot (APT::Snapshot), so that every download
+    reads the pinned moment of the archive."""
+    r = subprocess.run(["apt-config", "dump", "APT::Snapshot"], capture_output=True, text=True)
+    m = re.search(r'APT::Snapshot "([^"]*)"', r.stdout or "")
+    return bool(m) and m.group(1) == want
+
+
 def install(pins_path):
     with open(pins_path) as fh:
         pins = json.load(fh)
+    if not snapshot_in_force(pins.get("apt_snapshot")):
+        print(f"PIN MISMATCH: apt does not read the snapshot {pins.get('apt_snapshot')} (APT::Snapshot)")
+        return 1
     # A pin without a version (only while it is being recorded) takes the
     # archive's: the run prints it and fails.
     want = [f"{p['name']}={p['version']}" if p.get("version") else p["name"] for p in pins["packages"]]

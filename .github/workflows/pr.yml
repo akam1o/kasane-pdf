@@ -595,8 +595,10 @@ jobs:
           # first, from the current archive (apt's signed index).
           apt-get update -o APT::Update::Error-Mode=any
           apt-get install -y --no-install-recommends ca-certificates
-          # Any index that cannot be fetched fails the step.
-          apt-get update -o APT::Update::Error-Mode=any --snapshot "$snap"
+          # From here on every apt command reads the snapshot (indexes
+          # and .debs); any index that cannot be fetched fails the step.
+          echo "APT::Snapshot \"$snap\";" > /etc/apt/apt.conf.d/99kasane-snapshot
+          apt-get update -o APT::Update::Error-Mode=any
           apt-get install -y --no-install-recommends curl git build-essential pkg-config python3
           rm -f /var/cache/apt/archives/*.deb
       - name: the pinned reference (versions and every .deb's SHA-256 checked before install)
