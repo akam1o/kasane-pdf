@@ -25,7 +25,35 @@
    "sha256": "ca5d016040c965349aa63bc8160a07f9963db049c10867135a51998a9c29c11b"
   }
  ],
- "recorded_from": "pr.yml run 46324692025 (apt download in the pinned image; apt verifies the archive's signed index)",
+ "recorded_from": "pr.yml runs 46324692025 (packages) and 46329002240 (closure, archive snapshot 20261130T000000Z)",
  "apt_snapshot": "20261130T000000Z",
- "closure": {}
+ "closure": {
+  "libdeflate0_1.23-2ubuntu1_amd64.deb": "40ee517cffd3730405be6ae30826533bec0ddf8773bb7ac2cccd22a57acafc25",
+  "libfreetype6_2.14.2+dfsg-1ubuntu0.2_amd64.deb": "6d7d532b7d0c57639deb3b228f1f0d786cf5305d613ef7df9ba76c776a0f8373",
+  "libfribidi0_1.0.16-5_amd64.deb": "47fb50e96401a46c06d5122cd04cc42316f65530b9f868d2d450576a379d5d34",
+  "libglib2.0-0t64_2.88.0-1ubuntu0.1_amd64.deb": "7868fd4b24fd4b6e644a63685b6d0c282c6b636deac842d1455d71ff5c9ecd07",
+  "libgraphite2-3_1.3.14-11ubuntu1.1_amd64.deb": "b4a4fbeb00c8553a20c31874c153cbcd856cfc1dda1c9b8252fa1d9bfbec24fc",
+  "libgumbo3_0.13.0+dfsg-2build1_amd64.deb": "1bfb7d2d82679a14c9bf24019012002d190229d296fc42bd7041a3ab1a041e9c",
+  "libharfbuzz0b_12.3.2-2_amd64.deb": "ec93ea39ddeb5a98179b60eab4af234b6c676f1958106645d1f4b19280d4cd09",
+  "libimagequant0_4.4.1-1_amd64.deb": "da65f428985ce4cf9ee3cd4f845749812f006909ba6c130bd6c9fa7d1d491988",
+  "libjbig0_2.1-6.1ubuntu3_amd64.deb": "bb2ffa4e359ee7a29dab9902b45e5c85de06f019272700cb2538e4762f141ee8",
+  "libjbig2dec0_0.20-1ubuntu0.26.04.1_amd64.deb": "5c95617786982adc08f0991900400802b4e7037dda3e2f3a6bc9d0a6c6f04841",
+  "libjpeg-turbo8_2.1.5-4ubuntu4_amd64.deb": "07672ce1f4d187e005ea0cc35d03e515ba056f3d3e7a9a25d3ef386e184da8c5",
+  "libjpeg8_8c-2ubuntu12_amd64.deb": "1403d44d2c2d3eba6a7a8aea97fab0bac2e89e144a3bf600adfdd3ecdc3d9394",
+  "liblcms2-2_2.17-1ubuntu0.2_amd64.deb": "0fcc048872daa6a242d548b78b76749044800d3be5a883123ca45eb4c8c65e05",
+  "liblerc4_4.0.0+ds-5ubuntu2_amd64.deb": "29051d37d010a7a0e3b5648f73f30d35eb1e313061137c88f3a2c2078925a36d",
+  "libmujs3_1.3.8-2_amd64.deb": "84a4eac3add5f1ba35f50e8dca8180368a5123b1e732212d1a11c9607336c564",
+  "libopenjp2-7_2.5.4-1ubuntu0.1_amd64.deb": "e004284779778e47573997b8994109120b5d5101e6b6c7dfa9b30b346c819845",
+  "libpng16-16t64_1.6.57-1ubuntu0.1_amd64.deb": "f24a7f7c0428d74e33ea934696987b7336ec0962f212535185f0493792e7536e",
+  "libqpdf30_12.3.2-1_amd64.deb": "354aba90fac426ae0a46e7386b933068c7ae55853227fdbc79d4374c2bd881f2",
+  "libraqm0_0.10.4-1_amd64.deb": "85aefc091871221e4aa08d86615dd0e5140380928452418bd1e4e5226fee4628",
+  "libsharpyuv0_1.5.0-0.1build1_amd64.deb": "4e2c0a8aa97dafd923f00d77ca017d14f16ab79d3b1120892c8215a0b5fb7892",
+  "libtiff6_4.7.0-3ubuntu5.1_amd64.deb": "484048b5b617ce00f0937dcde79ab271c4aeefc2ad28d52ffe6b6049dcf4a93a",
+  "libwebp7_1.5.0-0.1build1_amd64.deb": "0a846cf63522d9c1f28d31bdd53e35e223d590a0971bb6927b3ee5092934ce9d",
+  "libwebpdemux2_1.5.0-0.1build1_amd64.deb": "05213cc9919e32e261479ec3a5fdf561da77f06d137046dd0d8b622ea3f0ea79",
+  "libwebpmux3_1.5.0-0.1build1_amd64.deb": "e4da6abdb642623afd2e4a60ef354539f8b74ba0f2daaaeb0e058a392d4ae571",
+  "libxau6_1%3a1.0.11-1build2_amd64.deb": "6c0b2dd4654db30449754e6e1adf84a34d8a8d7dddeb75f8c9c463ad86645274",
+  "libxcb1_1.17.0-2ubuntu1_amd64.deb": "069e64705e4a5721a223b4d22643bbaeaa63a6efbb56ebd3d7c4a31c4a26fa1c",
+  "libxdmcp6_1%3a1.1.5-2_amd64.deb": "d5d51e67063ff11e81698d8ee90bab5af763dc0a793929f33712bb74e7633768"
+ }
 }
