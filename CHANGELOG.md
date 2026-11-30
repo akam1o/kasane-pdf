@@ -56,6 +56,14 @@ versions follow [Semantic Versioning](https://semver.org/).
   still counts as hidden. (#85)
 
 ### Fixed
+- Rendering: decoded image samples — of images, soft masks and stencil
+  masks, JPX ones (colour and alpha planes) included — count against
+  `max_total_decoded_bytes`, as every decoded stream does; they were not
+  counted. Each decode is paid (a repeated draw, a tiling cell, each
+  pass of a DeviceCMYK group) and checked before it when its size is
+  known. A page whose image decodes exceed what is left of the budget is
+  now refused (`LimitExceeded`) instead of rendered. Default limits are
+  unchanged. Text extraction decodes no image and is unaffected.
 - Rendering: a page group or isolated transparency group whose `/CS` is
   DeviceCMYK blended in RGB; it now blends in DeviceCMYK (§11.3.4):
   colours converted to CMYK, separable blend modes on the complemented
