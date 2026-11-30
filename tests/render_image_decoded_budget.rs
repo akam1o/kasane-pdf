@@ -165,7 +165,7 @@ fn stencil_masks_and_inline_images_cost_their_samples() {
     // An inline image: its data is part of the content stream's bytes,
     // and its decode delivers its samples again (each decode's output).
     let mut draw = b"q 4 0 0 4 0 0 cm BI /W 4 /H 4 /CS /RGB /BPC 8 ID ".to_vec();
-    draw.extend([b'd'; 48]); // ASCII sample bytes: the content is a     draw.extend([200u8; 48]);str here
+    draw.extend([b'd'; 48]); // ASCII sample bytes: the content is a str here
     draw.extend(b" EI Q");
     let draw = String::from_utf8_lossy(&draw).into_owned();
     let (pdf, content) = page(&draw, &[], "");
@@ -194,19 +194,34 @@ fn the_output_is_charged_whatever_the_dictionary_says() {
 
 #[test]
 fn a_soft_mask_too_wide_for_its_row_size_is_refused() {
-    // /Width × /BitsPerComponent beyond 64 bits: refused, never wrapped.
-    let smask = stream_obj(
-        "/Type /XObject /Subtype /Image /Width 9223372036854775807 /Height 1 /ColorSpace /DeviceGray \
-         /BitsPerComponent 16",
-        &[0u8; 2],
-    );
-    let img = stream_obj(
+    // /Width × /BitsPerComponent beyond 64 bits: refused, never wrapped
+    // (2^61 × 8 wraps to 0).
+    for (width, bpc) in [("9223372036854775807", 16), ("2305843009213693952", 8)] {
+        let smask = stream_obj(
+            &format!(
+                "/Type /XObject /Subtype /Image /Width {width} /Height 1 /ColorSpace /DeviceGray \
+         /BitsPerComponent {bpc}"
+            ),
+            &[0u8; 2],
+        );
+        let img = stream_obj(
         "/Type /XObject /Subtype /Image /Width 4 /Height 4 /ColorSpace /DeviceRGB /BitsPerComponent 8 \
          /SMask 11 0 R",
         &[200u8; 48],
     );
-    let (pdf, _) = page(DO, &[("A", img), ("M", smask)], "");
-    assert!(render(&pdf, 1 << 20).is_err());
+        let (pdf, _) = page(DO, &[("A", img), ("M", smask)], "");
+        assert!(
+            matches!(
+                render(&pdf, 1 << 20),
+                Err(Error::LimitExceeded {
+                    limit: "max_image_bytes",
+                    ..
+                })
+            ),
+            "{width}: {:?}",
+            render(&pdf, 1 << 20)
+        );
+    }
 }
 
 #[test]
