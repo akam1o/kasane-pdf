@@ -218,8 +218,8 @@ unchanged.
   closure) by SHA-256 (`compat/cmyk-policy-reference.json`,
   `scripts/ci-reference-pins.py` — a package, a closure `.deb` or a
   `mutool -v` that is not the pinned one fails). Not pinned:
-  ca-certificates (installed first from the current archive, to reach
-  the HTTPS snapshot service), the Rust toolchain (by action SHA) and
+  ca-certificates and its dependency openssl (installed first from the
+  current archive, to reach the HTTPS snapshot service), the Rust toolchain (by action SHA) and
   the runner. To re-record the pins: change the versions or the
   snapshot, run the job, and copy the `pin:` and `closure:` lines it
   prints. `scripts/ci-cmyk-policy.py` runs the probe check,
