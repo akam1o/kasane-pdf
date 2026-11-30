@@ -905,9 +905,17 @@ fn drop_empty_pairs(mut ops: Vec<Operation>) -> Vec<Operation> {
 mod tests {
     use super::*;
 
+    /// A document to charge the parse's decodes to (none here).
+    fn blank_doc() -> crate::Document {
+        let pdf = b"%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n\
+            2 0 obj\n<< /Type /Pages /Kids [] /Count 0 >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n";
+        crate::Document::from_bytes_recovering(pdf).expect("blank document")
+    }
+
     fn fold(src: &str, start: TextStart) -> String {
         let mut w = Vec::new();
         let ops = crate::content::parse_content_stream(
+            &blank_doc(),
             &[src.as_bytes().to_vec()],
             &crate::limits::Limits::default(),
             false,
@@ -977,6 +985,7 @@ mod tests {
     fn parse(src: &str) -> Vec<Operation> {
         let mut w = Vec::new();
         crate::content::parse_content_stream(
+            &blank_doc(),
             &[src.as_bytes().to_vec()],
             &crate::limits::Limits::default(),
             false,
@@ -1063,6 +1072,7 @@ mod tests {
         // ... and cannot follow a Tm.
         let mut w = Vec::new();
         let ops = crate::content::parse_content_stream(
+            &blank_doc(),
             &[b"BT /F1 10 Tf (A) Tj 1 0 0 1 5 5 Tm T* (B) Tj ET".to_vec()],
             &crate::limits::Limits::default(),
             false,
@@ -1091,6 +1101,7 @@ mod tests {
         // leading it reads): refused, not reordered.
         let mut w = Vec::new();
         let ops = crate::content::parse_content_stream(
+            &blank_doc(),
             &[
                 b"BT /F 10 Tf 100 Tz q 30 TL 50 100 Td (A) Tj 100 0 Td [-500] TJ Q T* (C) Tj ET"
                     .to_vec(),
@@ -1116,6 +1127,7 @@ mod tests {
         // it: refused.
         let mut w = Vec::new();
         let ops = crate::content::parse_content_stream(
+            &blank_doc(),
             &[b"BT /F1 10 Tf (A) Tj 5 0 Td [-500] TJ /Fm Do (B) Tj ET".to_vec()],
             &crate::limits::Limits::default(),
             false,

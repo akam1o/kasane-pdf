@@ -366,6 +366,7 @@ pub fn remove_text(
         let decoded = doc.decode_stream(fdict, fraw)?;
         let mut warnings = Vec::new();
         let form_ops = crate::content::parse_content_stream(
+            doc,
             &[decoded],
             limits,
             doc.recovery_mode(),

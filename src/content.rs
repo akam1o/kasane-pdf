@@ -29,6 +29,7 @@
 //! Inside a `BX … EX` compatibility section unknown operators are
 //! recorded as [`Operation::Unknown`] rather than failing (§7.8.2).
 
+use crate::document::Document;
 use crate::error::Error;
 use crate::lexer::{Lexer, Token};
 use crate::limits::Limits;
@@ -389,12 +390,13 @@ impl Operation {
 /// marked-content depth, `q`/`Q` depth, `BX`/`EX`) carry over across
 /// boundaries.
 pub(crate) fn parse_content_stream(
+    doc: &Document,
     contents: &[Vec<u8>],
     limits: &Limits,
     lenient: bool,
     warnings: &mut Vec<Warning>,
 ) -> Result<Vec<Operation>, Error> {
-    let (ops, _tokens) = parse_content_stream_counted(contents, limits, lenient, warnings)?;
+    let (ops, _tokens) = parse_content_stream_counted(doc, contents, limits, lenient, warnings)?;
     Ok(ops)
 }
 
@@ -418,12 +420,13 @@ fn join_streams(contents: &[Vec<u8>]) -> Vec<u8> {
 /// operators, so `tokens >= ops`. Used by `inspect` to report the
 /// raw token count separately from the operation count.
 pub(crate) fn parse_content_stream_counted(
+    doc: &Document,
     contents: &[Vec<u8>],
     limits: &Limits,
     lenient: bool,
     warnings: &mut Vec<Warning>,
 ) -> Result<(Vec<Operation>, usize), Error> {
-    let mut parser = ContentParser::new(limits, lenient);
+    let mut parser = ContentParser::new(doc, limits, lenient);
     parser.parse_stream(&join_streams(contents))?;
     let tokens = parser.tokens_seen;
     let ops = parser.finish(warnings)?;
@@ -441,12 +444,13 @@ pub(crate) type NamedOps = (Vec<Operation>, Vec<Vec<u8>>, usize);
 /// name behind `Unknown`). Used by `inspect`'s `opstats`, which must
 /// report spec operator names, not grouped display names.
 pub(crate) fn parse_content_stream_named(
+    doc: &Document,
     contents: &[Vec<u8>],
     limits: &Limits,
     lenient: bool,
     warnings: &mut Vec<Warning>,
 ) -> Result<NamedOps, Error> {
-    let mut parser = ContentParser::new(limits, lenient);
+    let mut parser = ContentParser::new(doc, limits, lenient);
     parser.parse_stream(&join_streams(contents))?;
     let tokens = parser.tokens_seen;
     let names = parser.op_names.clone();
@@ -455,6 +459,10 @@ pub(crate) fn parse_content_stream_named(
 }
 
 struct ContentParser<'a> {
+    /// The document the stream belongs to: what the parse decodes (an
+    /// inline CCITT image's trial decodes) counts against its operation's
+    /// `max_total_decoded_bytes`.
+    doc: &'a Document,
     limits: &'a Limits,
     /// Recovery mode: apply the `RecoveryRule`s instead of refusing.
     lenient: bool,
@@ -483,8 +491,9 @@ struct ContentParser<'a> {
 }
 
 impl<'a> ContentParser<'a> {
-    fn new(limits: &'a Limits, lenient: bool) -> Self {
+    fn new(doc: &'a Document, limits: &'a Limits, lenient: bool) -> Self {
         ContentParser {
+            doc,
             limits,
             lenient,
             warnings: Vec::new(),
@@ -793,7 +802,7 @@ impl<'a> ContentParser<'a> {
         if start < input.len() && crate::lexer::is_white(input[start]) {
             start += 1;
         }
-        let (end, resume) = inline_image_end(input, start, &dict, self.limits)?;
+        let (end, resume) = inline_image_end(input, start, &dict, self.limits, self.doc)?;
         if (end - start) as u64 > self.limits.max_stream_bytes {
             return Err(Error::LimitExceeded {
                 limit: "max_stream_bytes (inline image)",
@@ -1486,6 +1495,7 @@ fn inline_image_end(
     start: usize,
     dict: &Dict,
     limits: &Limits,
+    doc: &Document,
 ) -> Result<(usize, usize), Error> {
     let eof = || Error::UnexpectedEof {
         offset: input.len(),
@@ -1632,6 +1642,12 @@ fn inline_image_end(
                     ))
                 }
             };
+            // Each trial is a decode: the rows it decodes count against
+            // the operation's max_total_decoded_bytes, those of a trial
+            // that fails and is discarded too. Its whole image must fit
+            // what is left before it starts; a refusal ends the parse —
+            // never a reason to try the next EI.
+            let image_bytes = (w as u64).div_ceil(8) * h as u64;
             let mut from = start;
             let mut tries = 0usize;
             while let Some(i) = next_ei_after_delimited(input, from) {
@@ -1644,7 +1660,18 @@ fn inline_image_end(
                 } else {
                     i
                 };
-                if crate::bilevel::ccitt_decode(&input[start..end], parms, w, h, limits).is_ok() {
+                doc.check_decoded(image_bytes)?;
+                let mut decoded = 0;
+                let r = crate::bilevel::ccitt_decode_measured(
+                    &input[start..end],
+                    parms,
+                    w,
+                    h,
+                    limits,
+                    &mut decoded,
+                );
+                doc.charge_decoded(decoded)?;
+                if r.is_ok() {
                     return Ok((end, i + 2));
                 }
                 from = i + 2;

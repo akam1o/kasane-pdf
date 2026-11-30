@@ -1077,6 +1077,7 @@ impl Walk<'_> {
         };
         let mut warnings = Vec::new();
         let ops = match crate::content::parse_content_stream(
+            doc,
             &[decoded],
             self.limits,
             doc.recovery_mode(),

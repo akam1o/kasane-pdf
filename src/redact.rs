@@ -1171,6 +1171,7 @@ pub(crate) fn drawn_xobjects(
         let decoded = out.decode_stream(dict, data)?;
         let mut warnings = Vec::new();
         let ops = crate::content::parse_content_stream(
+            out,
             &[decoded],
             limits,
             out.recovery_mode(),

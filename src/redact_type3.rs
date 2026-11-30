@@ -311,6 +311,7 @@ fn usage(doc: &Document, limits: &Limits) -> Result<Usage, Error> {
             let decoded = doc.decode_stream(dict, data)?;
             let mut warnings = Vec::new();
             let ops = crate::content::parse_content_stream(
+                doc,
                 &[decoded],
                 limits,
                 doc.recovery_mode(),
@@ -459,7 +460,7 @@ fn drawn_names(doc: &Document, cp: &Object, limits: &Limits) -> Result<BTreeSet<
     };
     let decoded = doc.decode_stream(&dict, &data)?;
     let mut w = Vec::new();
-    let ops = crate::content::parse_content_stream(&[decoded], limits, false, &mut w)?;
+    let ops = crate::content::parse_content_stream(doc, &[decoded], limits, false, &mut w)?;
     Ok(ops
         .into_iter()
         .filter_map(|o| match o {

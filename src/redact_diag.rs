@@ -3908,6 +3908,7 @@ impl<'a> DiagWalker<'a> {
             let decoded = self.doc.decode_stream(dict, raw)?;
             let mut warnings = Vec::new();
             let ops = crate::content::parse_content_stream(
+                self.doc,
                 &[decoded],
                 self.limits,
                 self.doc.recovery_mode(),
@@ -4234,7 +4235,7 @@ pub(crate) fn type3_glyph_bounds(
         });
     }
     let mut warnings = Vec::new();
-    let ops = crate::content::parse_content_stream(&[decoded], limits, false, &mut warnings)?;
+    let ops = crate::content::parse_content_stream(doc, &[decoded], limits, false, &mut warnings)?;
     *ops_parsed = ops.len() as u64;
     #[derive(Clone)]
     struct Gs {

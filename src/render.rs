@@ -4256,6 +4256,7 @@ impl<'a> Renderer<'a> {
             let ops = {
                 let mut warnings = Vec::new();
                 let ops = crate::content::parse_content_stream(
+                    self.doc,
                     &[decoded],
                     self.limits,
                     self.doc.recovery_mode(),
@@ -7536,6 +7537,7 @@ impl<'a> Renderer<'a> {
         let ops = {
             let mut warnings = Vec::new();
             let ops = crate::content::parse_content_stream(
+                self.doc,
                 &[decoded],
                 self.limits,
                 self.doc.recovery_mode(),
@@ -8873,6 +8875,7 @@ impl<'a> Renderer<'a> {
                     let ops = {
                         let mut warnings = Vec::new();
                         let ops = crate::content::parse_content_stream(
+                            self.doc,
                             &[decoded],
                             self.limits,
                             self.doc.recovery_mode(),
