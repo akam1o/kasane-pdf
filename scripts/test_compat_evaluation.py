@@ -1737,7 +1737,7 @@ def real(kasane):
 
 # The DeviceCMYK group policy (scripts/test_cmyk_policy.py), run here so
 # that the same CI steps run it.
-from test_cmyk_policy import Expectations, Gate, Scope, Stage, Tokens  # noqa: E402,F401
+from test_cmyk_policy import CiJob, Expectations, Gate, Scope, Stage, Tokens  # noqa: E402,F401
 import test_cmyk_policy  # noqa: E402
 
 

@@ -651,7 +651,9 @@ class Gate(unittest.TestCase):
 
 FAKE = r'''#!{python}
 """A fake kasane / mutool: draws a probe page from the spec model, as
-KASANE_FAKE_<WHO> says (cmyk, rgb, colour, alpha, fail)."""
+KASANE_FAKE_<WHO> says (cmyk, rgb, colour, alpha, fail, hang,
+fail-pages: fails on a single page only, cmyk-everywhere: blends every
+container in DeviceCMYK); KASANE_FAKE_VERSION is the version it reports."""
 import json, os, sys
 sys.path.insert(0, {scripts!r})
 import cmyk_group_spec as S
@@ -660,7 +662,7 @@ who = "KASANE" if os.path.basename(sys.argv[0]) == "kasane" else "MUTOOL"
 mode = os.environ.get("KASANE_FAKE_" + who, "cmyk")
 a = sys.argv[1:]
 if a == ["-v"]:
-    print("mutool version 9.9.9")
+    print("mutool version " + os.environ.get("KASANE_FAKE_VERSION", "9.9.9"))
     sys.exit(0)
 if who == "KASANE":
     pdf, pages, dpi, out = a[1], [int(a[2])], int(a[a.index("--dpi") + 1]), a[a.index("--output") + 1]
@@ -669,15 +671,19 @@ else:
         sys.exit(3)
     dpi, out = int(a[a.index("-r") + 1]), a[a.index("-o") + 1]
     pdf, pages = (a[-2], [int(a[-1])]) if a[-1].isdigit() else (a[-1], None)
-if mode == "fail":
+if mode == "fail" or (mode == "fail-pages" and pages is not None):
     sys.exit(1)
+if mode == "hang":
+    import time
+    time.sleep(60)
 name = os.path.splitext(os.path.basename(pdf))[0]
 if name in S.CONTAINERS:
     container = name
     plist = [p for pairs in (S.PAIRS, S.OVER_PAIRS) for p in S.probes(pairs) if p["validated"]]
 else:
     with open(os.environ["KASANE_FAKE_PROBES"]) as fh:
-        container, plist = json.load(fh)
+        fp = json.load(fh)
+    container, plist = fp[name] if isinstance(fp, dict) else fp
 for page in pages or range(1, len(plist) + 1):
     p = dict(plist[page - 1])
     for k in ("cb", "cs", "cs0"):
@@ -686,7 +692,7 @@ for page in pages or range(1, len(plist) + 1):
     if mode == "alpha":
         p["alpha"] = 1.0 if p["alpha"] < 1 else 0.6
     exp = S.expected(container, p)
-    over = S.rgb_blended(p) if mode == "rgb" else exp["overlap"]
+    over = S.rgb_blended(p) if mode == "rgb" else S.cmyk_blended(p) if mode == "cmyk-everywhere" else exp["overlap"]
     if mode == "colour":
         over = (min(255, over[0] + 60),) + tuple(over[1:])
     w, h = round(S.W * dpi / 72), round(S.H * dpi / 72)
@@ -793,6 +799,157 @@ class Stage(unittest.TestCase):
         rc, out = gate(runf, runf, now, base)
         self.assertEqual(rc, 1)
         self.assertIn("not measured (failed:kasane)", out)
+
+
+# ---- the CI job's driver (scripts/ci-cmyk-policy.py), with fakes --------------
+
+ci = _load("ci-cmyk-policy")
+
+
+@unittest.skipUnless(HAVE_PIL and HAVE_QPDF, "Pillow and qpdf needed")
+class CiJob(unittest.TestCase):
+    """The pinned-reference job's decisions: what must fail does."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.d = tempfile.mkdtemp()
+        cls.bin = os.path.join(cls.d, "bin")
+        os.makedirs(cls.bin)
+        for name in ("kasane", "mutool"):
+            p = os.path.join(cls.bin, name)
+            with open(p, "w") as fh:
+                fh.write(FAKE.format(python=sys.executable, scripts=HERE))
+            os.chmod(p, os.stat(p).st_mode | stat.S_IEXEC)
+        cls.probes = os.path.join(cls.d, "probes.json")
+        with open(cls.probes, "w") as fh:
+            json.dump({fid: [c, plist] for fid, c, plist, _ in ci.cases()}, fh)
+        cls.base = os.path.join(cls.d, "base.json")
+        rc, s = cls.job(cls, "base", write=True)
+        assert s["failures"] == ["no baseline: nothing judged"], s["failures"]
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.d)
+
+    def job(self, name, kasane="cmyk", mutool="cmyk", version="9.9.9", expect="9.9.9", base=True, write=False,
+            timeout=20):
+        env = {"KASANE_ATTR_MUTOOL": os.path.join(self.bin, "mutool"), "KASANE_FAKE_KASANE": kasane,
+               "KASANE_FAKE_MUTOOL": mutool, "KASANE_FAKE_PROBES": self.probes, "KASANE_FAKE_VERSION": version}
+        old = {k: os.environ.get(k) for k in list(env) + ["KASANE_CORPUS_DIR"]}
+        os.environ.update(env)
+        out = os.path.join(self.d, name)
+        argv = [os.path.join(self.bin, "kasane"), "--out", out, "--expect-mupdf", expect, "--timeout", str(timeout)]
+        if base and not write:
+            argv += ["--baseline", self.base]
+        if write:
+            argv += ["--write-baseline", self.base]
+        try:
+            with contextlib.redirect_stdout(io.StringIO()):
+                rc = ci.main(argv)
+        finally:
+            for k, v in old.items():
+                if v is None:
+                    os.environ.pop(k, None)
+                else:
+                    os.environ[k] = v
+        with open(os.path.join(out, "summary.json")) as fh:
+            return rc, json.load(fh)
+
+    def test_a_good_run_judges_every_planned_page(self):
+        rc, s = self.job("good")
+        self.assertEqual((rc, s["failures"]), (0, []))
+        self.assertEqual(s["planned"], {"in": 24, "near_miss": 10, "excluded": 3})
+        self.assertEqual((s["found_in_scope"], s["judged_by_policy"], s["near_misses_judged"]), (24, 24, 10))
+        self.assertEqual(s["old_rule"], 13)
+        self.assertEqual(s["not_comparable"], {})
+
+    def failing(self, name, want, **kw):
+        rc, s = self.job(name, **kw)
+        self.assertEqual(rc, 1, s)
+        self.assertTrue(any(want in f for f in s["failures"]), s["failures"])
+        return s
+
+    def test_another_reference_version(self):
+        self.failing("version", "not the pinned", version="1.23.10", expect="9.9.9")
+
+    def test_a_reference_failing_the_probes_is_not_replaced(self):
+        s = self.failing("probes", "failed its probe check", mutool="rgb")
+        self.assertFalse(s["probe_check"]["passed"])
+        self.assertEqual(s["judged_by_policy"], 0)
+
+    def test_a_reference_that_cannot_run_or_hangs(self):
+        self.failing("refail", "failed its probe check", mutool="fail")
+        s = self.failing("hang", "failed its probe check", mutool="hang", timeout=2)
+        self.assertIn("timeout", s["probe_check"]["reason"])
+
+    def test_planned_pages_not_judged(self):
+        s = self.failing("pages", "not measured", mutool="fail-pages")
+        self.assertTrue(any("judged by the policy, 24 planned" in f for f in s["failures"]))
+        self.assertEqual(s["not_comparable"].get("failed"), 34)
+
+    def test_wrong_colour_or_alpha(self):
+        for mode in ("colour", "alpha", "rgb"):
+            with self.subTest(mode):
+                self.failing(f"k-{mode}", "(in): ", kasane=mode)
+
+    def test_an_out_of_scope_regression(self):
+        self.failing("everywhere", "(near_miss): ", kasane="cmyk-everywhere")
+
+    def test_no_baseline(self):
+        self.failing("nobase", "no baseline", base=False)
+
+    def edited_baseline(self, name, edit, source):
+        with open(source) as fh:
+            b = json.load(fh)
+        edit(b)
+        path = os.path.join(self.d, name + "-base.json")
+        with open(path, "w") as fh:
+            json.dump(b, fh)
+        return path
+
+    def test_an_empty_or_another_baseline(self):
+        saved = self.base
+        try:
+            for name, edit, want in (
+                ("empty", lambda b: b.update(pages=[]), "the baseline has no pages"),
+                ("nopages", lambda b: b.pop("pages"), "the baseline has no pages"),
+                ("env", lambda b: b["env"].update(mupdf="1.0"), "environment differs in mupdf"),
+                ("settings", lambda b: b["settings"].update(dpi=150), "another policy or settings"),
+                ("sha", lambda b: [p.update(sha256="0" * 64) for p in b["pages"]], "not in the baseline"),
+            ):
+                with self.subTest(name):
+                    type(self).base = self.edited_baseline(name, edit, saved)
+                    s = self.failing(f"b-{name}", want)
+                    self.assertTrue(any("judged by the policy, 24 planned" in f for f in s["failures"]), s["failures"])
+        finally:
+            type(self).base = saved
+
+    def test_an_out_of_scope_page_for_another_reason(self):
+        _, s = self.job("reason")
+        with open(os.path.join(self.d, "reason", "cmyk-policy.json")) as fh:
+            doc = json.load(fh)
+        for r in doc["pages"]:
+            if r["id"] == "synthetic-excluded":
+                r["why"] = "unvalidated:overprint"
+        report, planned = ci.build(os.path.join(self.d, "reason2", "corpus"))
+        with open(self.base) as fh:
+            base = json.load(fh)
+        out = ci.judge(doc, planned, {}, "9.9.9", "9.9.9", base)
+        self.assertTrue(any("built out of scope for unvalidated:spot_colourant" in f for f in out["failures"]),
+                        out["failures"])
+
+    def test_a_failing_run_writes_no_baseline(self):
+        path = os.path.join(self.d, "never.json")
+        env_saved = self.base
+        try:
+            type(self).base = path
+            # (A wrong kasane cannot be told without a baseline: a baseline
+            # comes from the product before a change, reviewed. A run whose
+            # reference fails writes none.)
+            rc, s = self.job("wfail", mutool="rgb", write=True)
+        finally:
+            type(self).base = env_saved
+        self.assertFalse(os.path.exists(path))
 
 
 # ---- the real renderers (--real) ---------------------------------------------

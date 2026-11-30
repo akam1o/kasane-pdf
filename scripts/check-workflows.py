@@ -288,6 +288,12 @@ PR_MUST_RUN = {
                      "python3 scripts/test_semver_check.py"],
     "render-fuzz-smoke": ["ci-run-sharded.sh redact_model", "fuzz/ci-run.sh \"$T\" \"fuzz/seeds/$T\"",
                           "-seed=1 -runs=3000"],
+    # The DeviceCMYK group policy with its pinned reference: installed by
+    # pin, checked, and the synthetic pages judged against their baseline.
+    "cmyk-policy": ["scripts/ci-reference-pins.py install compat/cmyk-policy-reference.json",
+                    "scripts/ci-reference-pins.py check compat/cmyk-policy-reference.json",
+                    "scripts/ci-cmyk-policy.py target/release/kasane-pdf",
+                    "--baseline compat/baselines/cmyk-policy-synthetic.json"],
 }
 FULL_ONLY_IF = "github.event_name != 'pull_request'"
 # Full-gate jobs whose decisive command must run (unconditionally within
@@ -348,8 +354,10 @@ NOT_RUN = re.compile(r"^\s*(echo|printf|#|:|true\b)")
 
 def runs_command(run, cmd):
     """Some line of `run` executes `cmd`: not printed, commented out or
-    made to always succeed."""
-    for line in (run or "").splitlines():
+    made to always succeed. Lines continued with a backslash are one
+    command (`logical_lines`), so a `|| true` on a continuation line is
+    seen."""
+    for line in logical_lines(run):
         if cmd in line and not NOT_RUN.match(line) and "|| true" not in line and "|| :" not in line:
             return True
     return False
