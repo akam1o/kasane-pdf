@@ -898,6 +898,59 @@ class CiJob(unittest.TestCase):
     def test_no_baseline(self):
         self.failing("nobase", "no baseline", base=False)
 
+    def edited_baseline(self, name, edit, source):
+        with open(source) as fh:
+            b = json.load(fh)
+        edit(b)
+        path = os.path.join(self.d, name + "-base.json")
+        with open(path, "w") as fh:
+            json.dump(b, fh)
+        return path
+
+    def test_an_empty_or_another_baseline(self):
+        saved = self.base
+        try:
+            for name, edit, want in (
+                ("empty", lambda b: b.update(pages=[]), "the baseline has no pages"),
+                ("nopages", lambda b: b.pop("pages"), "the baseline has no pages"),
+                ("env", lambda b: b["env"].update(mupdf="1.0"), "environment differs in mupdf"),
+                ("settings", lambda b: b["settings"].update(dpi=150), "another policy or settings"),
+                ("sha", lambda b: [p.update(sha256="0" * 64) for p in b["pages"]], "not in the baseline"),
+            ):
+                with self.subTest(name):
+                    type(self).base = self.edited_baseline(name, edit, saved)
+                    s = self.failing(f"b-{name}", want)
+                    self.assertTrue(any("judged by the policy, 24 planned" in f for f in s["failures"]), s["failures"])
+        finally:
+            type(self).base = saved
+
+    def test_an_out_of_scope_page_for_another_reason(self):
+        _, s = self.job("reason")
+        with open(os.path.join(self.d, "reason", "cmyk-policy.json")) as fh:
+            doc = json.load(fh)
+        for r in doc["pages"]:
+            if r["id"] == "synthetic-excluded":
+                r["why"] = "unvalidated:overprint"
+        report, planned = ci.build(os.path.join(self.d, "reason2", "corpus"))
+        with open(self.base) as fh:
+            base = json.load(fh)
+        out = ci.judge(doc, planned, {}, "9.9.9", "9.9.9", base)
+        self.assertTrue(any("built out of scope for unvalidated:spot_colourant" in f for f in out["failures"]),
+                        out["failures"])
+
+    def test_a_failing_run_writes_no_baseline(self):
+        path = os.path.join(self.d, "never.json")
+        env_saved = self.base
+        try:
+            type(self).base = path
+            # (A wrong kasane cannot be told without a baseline: a baseline
+            # comes from the product before a change, reviewed. A run whose
+            # reference fails writes none.)
+            rc, s = self.job("wfail", mutool="rgb", write=True)
+        finally:
+            type(self).base = env_saved
+        self.assertFalse(os.path.exists(path))
+
 
 # ---- the real renderers (--real) ---------------------------------------------
 

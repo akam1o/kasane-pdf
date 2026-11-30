@@ -94,6 +94,23 @@ def cases():
     return out
 
 
+# Why each page out of scope is out (cmyk_group_scope.py's reasons): the
+# near misses have no DeviceCMYK blending space, or nothing transparent
+# in it; the excluded pages one condition each.
+EXCLUDED_WHY = {"devicen-spot": "unvalidated:spot_colourant", "image-smask": "unvalidated:image_smask",
+                "mesh4": "unvalidated:mesh_shading_blend"}
+
+
+def expected_why(container, p):
+    if spec.CONTAINERS[container] == "rgb":
+        return "no_cmyk_group"
+    if p["kind"] in EXCLUDED_WHY:
+        return EXCLUDED_WHY[p["kind"]]
+    if p["mode"] == "Normal" and p["alpha"] == 1.0 and not p["kind"].startswith("smask"):
+        return "cmyk_group_opaque"
+    return None  # in scope
+
+
 def page_record(n):
     return {"page": n, "ssim": 1.0, "mae": 0.0, "diff_px_ratio": 0.0,
             "quality": {"content_ssim": 1.0, "ink_ours": 0.1, "ink_ref": 0.1, "sizes": [1, 1, 1, 1],
@@ -113,7 +130,7 @@ def build(corpus):
                       "render": {"class": "pass"}, "total_pages": len(plist),
                       "metrics": {"render_pages": [page_record(i) for i in range(1, len(plist) + 1)]}})
         for i, p in enumerate(plist, 1):
-            planned[(fid, i)] = (plan, f"{container}/{p['kind']}/{p['mode']}/{p['alpha']}")
+            planned[(fid, i)] = (plan, f"{container}/{p['kind']}/{p['mode']}/{p['alpha']}", expected_why(container, p))
     report = os.path.join(os.path.dirname(corpus), "run.json")
     with open(report, "w") as fh:
         json.dump({"files": files}, fh)
@@ -143,13 +160,14 @@ def judge(doc, planned, extra, version, expect, baseline=None):
         if key not in rows:
             fails.append(f"{key[0]} page {key[1]}: not classified")
     for k, r in sorted(rows.items()):
-        want = planned.get(k, (None, None))[0]
+        want = planned.get(k, (None, None, None))[0]
         if want == "in" and r["scope"] != "in":
             fails.append(f"{k[0]} page {k[1]}: built in scope, classified {r['scope']} ({r.get('why')})")
-        if want in ("near_miss", "excluded") and r["scope"] == "in":
-            fails.append(f"{k[0]} page {k[1]}: built out of scope, classified in")
+        if want in ("near_miss", "excluded") and r.get("why") != planned[k][2]:
+            fails.append(f"{k[0]} page {k[1]}: built out of scope for {planned[k][2]}, classified "
+                         f"{r['scope']} ({r.get('why')})")
     measures, not_comparable = {}, collections.Counter()
-    for k, (plan, _) in sorted(planned.items()):
+    for k, (plan, _, _) in sorted(planned.items()):
         if plan == "excluded":
             continue  # the reference was not checked there: classification only
         r = rows.get(k)
@@ -177,7 +195,9 @@ def judge(doc, planned, extra, version, expect, baseline=None):
             fails.append("the baseline's environment differs in " + ", ".join(
                 f"{x} ({baseline['env'].get(x)} -> {doc['env'].get(x)})" for x in diff))
         else:
-            base_pages = {(p["id"], p["page"]): p for p in baseline.get("pages", [])}
+            base_pages = {(p["id"], p["page"]): p for p in baseline.get("pages") or []}
+            if not base_pages:
+                fails.append("the baseline has no pages")
     for k, m in sorted(measures.items()):
         b = base_pages.get(k)
         if not base_pages:
@@ -195,8 +215,13 @@ def judge(doc, planned, extra, version, expect, baseline=None):
             fails.append(f"{k[0]} page {k[1]} ({planned[k][0]}): " + ", ".join(grew))
         judged[planned[k][0]] += 1
     plan_in = sum(1 for v in planned.values() if v[0] == "in")
-    if base_pages and judged["in"] != plan_in:
+    plan_near = sum(1 for v in planned.values() if v[0] == "near_miss")
+    # Without a baseline nothing is judged, which is its own failure;
+    # with one, every planned page must have been.
+    if baseline is not None and judged["in"] != plan_in:
         fails.append(f"{judged['in']} page(s) judged by the policy, {plan_in} planned")
+    if baseline is not None and judged["near_miss"] != plan_near:
+        fails.append(f"{judged['near_miss']} near miss(es) judged, {plan_near} planned")
     summary = {
         "policy": cp.POLICY, "settings": cp.SETTINGS, "env": {x: doc["env"].get(x) for x in COMPARED_ENV},
         "mupdf": version, "expected_mupdf": expect, "probe_check": ref,
@@ -260,7 +285,7 @@ def main(argv=None):
             print("ci-cmyk-policy: baseline not written: the run has failures")
         else:
             with open(a.write_baseline, "w") as fh:
-                json.dump({k: s[k] for k in ("policy", "settings", "env", "probe_check", "pages_measured")}
+                json.dump({k: s[k] for k in ("policy", "settings", "env", "probe_check")}
                           | {"pages": s["pages_measured"]}, fh, indent=1, sort_keys=True)
                 fh.write("\n")
             print(f"ci-cmyk-policy: baseline written: {a.write_baseline}")

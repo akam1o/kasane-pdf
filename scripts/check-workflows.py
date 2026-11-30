@@ -354,8 +354,10 @@ NOT_RUN = re.compile(r"^\s*(echo|printf|#|:|true\b)")
 
 def runs_command(run, cmd):
     """Some line of `run` executes `cmd`: not printed, commented out or
-    made to always succeed."""
-    for line in (run or "").splitlines():
+    made to always succeed. Lines continued with a backslash are one
+    command (`logical_lines`), so a `|| true` on a continuation line is
+    seen."""
+    for line in logical_lines(run):
         if cmd in line and not NOT_RUN.match(line) and "|| true" not in line and "|| :" not in line:
             return True
     return False

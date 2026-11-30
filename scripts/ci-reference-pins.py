@@ -3,13 +3,17 @@
 it installs, checked against compat/cmyk-policy-reference.json.
 
     ci-reference-pins.py install PINS     download every pinned package at its
-                                          version, check each .deb's SHA-256,
-                                          then install them (apt, Debian/Ubuntu)
+                                          version, check each .deb's SHA-256 and
+                                          every other .deb of the transaction
+                                          against `closure`, then install them
     ci-reference-pins.py check PINS       the installed versions and `mutool -v`
 
-A package whose version or SHA-256 differs from the pin, a pin without a
-SHA-256, or a `mutool` of another version fails (exit 1): the job never
-runs with another reference than the pinned one.
+A package whose version or SHA-256 differs from the pin, a dependency
+.deb not in `closure` or with another SHA-256, a `closure` entry not
+downloaded, a pin without a SHA-256, or a `mutool` of another version
+fails (exit 1): the job never runs with another reference than the
+pinned one. apt reads the archive at the pins' `apt_snapshot`
+(`apt-get update --snapshot`, run by the workflow before this).
 """
 import glob
 import hashlib
@@ -65,6 +69,18 @@ def install(pins_path):
         print(f"pin: {p['name']} {version} {got}")
         if got is None or got != p.get("sha256"):
             bad.append(f"{p['name']} {version}: SHA-256 {got}, pinned {p.get('version')} {p.get('sha256')}")
+    pinned = {os.path.basename(deb_of(p["name"], p["version"]) or "") for p in pins["packages"] if p.get("version")}
+    closure = pins.get("closure") or {}
+    got_closure = {}
+    for deb in sorted(glob.glob(os.path.join(ARCHIVES, "*.deb"))):
+        name = os.path.basename(deb)
+        if name in pinned:
+            continue
+        got_closure[name] = sha(deb)
+        print(f"closure: {name} {got_closure[name]}")
+    for name in sorted(set(got_closure) | set(closure)):
+        if got_closure.get(name) != closure.get(name):
+            bad.append(f"closure {name}: SHA-256 {got_closure.get(name)}, pinned {closure.get(name)}")
     if bad:
         for b in bad:
             print("PIN MISMATCH:", b)

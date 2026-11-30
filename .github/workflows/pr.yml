@@ -585,12 +585,16 @@ jobs:
     container:
       image: ubuntu:26.04@sha256:d66b366dac61b575bee2aef07e9c26e8070096fbe84a3d4d3eb0da069b5d76db
     steps:
-      - name: base tools
-        run: |
-          apt-get update
-          apt-get install -y --no-install-recommends ca-certificates curl git build-essential pkg-config python3
+      # Without git in the image, the checkout is a download of the commit.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: the pinned reference (versions and .deb SHA-256 checked before install)
+      - name: base tools, from the archive as of the pinned snapshot
+        run: |
+          snap=$(sed -n 's/.*"apt_snapshot": "\([0-9TZ]*\)".*/\1/p' compat/cmyk-policy-reference.json)
+          test -n "$snap"
+          apt-get update --snapshot "$snap"
+          apt-get install -y --no-install-recommends ca-certificates curl git build-essential pkg-config python3
+          rm -f /var/cache/apt/archives/*.deb
+      - name: the pinned reference (versions and every .deb's SHA-256 checked before install)
         run: python3 scripts/ci-reference-pins.py install compat/cmyk-policy-reference.json
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable branch, 2026-10-24
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
