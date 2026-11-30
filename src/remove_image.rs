@@ -146,6 +146,9 @@ pub fn remove_image_region(
     limits: &Limits,
 ) -> Result<ImageRemoval, Error> {
     limits.validate()?;
+    // One operation (inspection, edit, output rewrite): one decoded-bytes
+    // budget, which nested scopes (the rewrite's) never reset.
+    let _budget = doc.decoded_budget_scope();
     // ---- input validation (same rules as the diagnosis) -----------
     if rects.is_empty() {
         return Err(Error::Structure("at least one --rect is required".into()));
@@ -361,7 +364,8 @@ pub fn remove_image_region(
             });
         }
         charge_generated(generated_bytes, expected as usize, limits)?;
-        let decoded = decode_image(dict, raw, limits, (width, height, ncomps))?;
+        let decoded =
+            decode_image_counted(doc, dict, raw, limits, (width, height, ncomps), expected)?;
         if decoded.len() as u64 != expected {
             return Err(Error::Structure(format!(
                 "image /{} data length {} does not match {}x{}x{} = {}",
@@ -1171,6 +1175,27 @@ pub(crate) fn zero_samples(
 /// JPEG decoder's own `max_decoding_buffer_size` is set to the same
 /// cap so a hostile JPEG cannot allocate past it.
 ///
+/// [`decode_image`] counted against the operation's
+/// `max_total_decoded_bytes` (the [`Document`] budget every decoded
+/// stream counts against): `out_bytes` — the samples the dictionary
+/// describes, overflow-checked by the caller — must fit what is left
+/// before the decode; the bytes the decode delivered are charged after
+/// it. Nothing is given back, a repeated decode is paid again. The
+/// decoders' own working memory is not counted (only their output).
+pub(crate) fn decode_image_counted(
+    doc: &Document,
+    dict: &Dict,
+    raw: &[u8],
+    limits: &Limits,
+    expected: (u32, u32, usize),
+    out_bytes: u64,
+) -> Result<Vec<u8>, Error> {
+    doc.check_decoded(out_bytes)?;
+    let data = decode_image(dict, raw, limits, expected)?;
+    doc.charge_decoded(data.len() as u64)?;
+    Ok(data)
+}
+
 /// Shared with `remove_region.rs` and the combined entry point.
 pub(crate) fn decode_image(
     dict: &Dict,

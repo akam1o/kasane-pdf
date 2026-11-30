@@ -120,6 +120,9 @@ pub fn remove_text(
     limits: &Limits,
 ) -> Result<Removal, Error> {
     limits.validate()?;
+    // One operation (inspection, edit, output rewrite): one decoded-bytes
+    // budget, which nested scopes (the rewrite's) never reset.
+    let _budget = doc.decoded_budget_scope();
     // ---- input validation (same rules as the diagnosis) -----------
     if rects.is_empty() {
         return Err(Error::Structure("at least one --rect is required".into()));
