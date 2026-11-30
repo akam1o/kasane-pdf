@@ -210,11 +210,19 @@ unchanged.
 ## Where the policy is checked (2026-11-30)
 
 - **Every pull request and push** (pr.yml job `cmyk-policy`, required
-  by `gate`): a container of `ubuntu:26.04` pinned by digest, MuPDF
+  by `gate`): a container of `ubuntu:26.04` pinned by digest; apt
+  reads the Ubuntu archive as of a pinned snapshot (snapshot.ubuntu.com),
+  so the base tools and every library are those of that moment; MuPDF
   1.27.0 and its library, qpdf and Pillow pinned by version and `.deb`
-  SHA-256 (`compat/cmyk-policy-reference.json`,
-  `scripts/ci-reference-pins.py` — a package or `mutool -v` that is not
-  the pinned one fails). `scripts/ci-cmyk-policy.py` runs the probe check,
+  SHA-256, and every other `.deb` their installation downloads (the
+  closure) by SHA-256 (`compat/cmyk-policy-reference.json`,
+  `scripts/ci-reference-pins.py` — a package, a closure `.deb` or a
+  `mutool -v` that is not the pinned one fails). Not pinned:
+  ca-certificates (installed first from the current archive, to reach
+  the HTTPS snapshot service), the Rust toolchain (by action SHA) and
+  the runner. To re-record the pins: change the versions or the
+  snapshot, run the job, and copy the `pin:` and `closure:` lines it
+  prints. `scripts/ci-cmyk-policy.py` runs the probe check,
   classifies public synthetic pages built to be in the scope (24), near
   misses (10) and excluded conditions (3), and checks that the scope
   found is the one planned; it measures the in-scope pages (the policy's
