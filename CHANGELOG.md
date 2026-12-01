@@ -6,6 +6,34 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.13.2] - 2026-12-02
+
+A security fix for `redact`; no public API change. Release notes:
+`docs/releases/v0.13.2.md`.
+
+### Security
+- This version fixes a security issue in redaction. An advisory with the
+  details will be published once it is available on crates.io;
+  upgrading is recommended for every application that uses `redact`.
+  `redact` now returns a redaction only when its checks of the output
+  were complete: it refuses a document when a stream it checks cannot be
+  read the way readers read it (its data or its filters do not decode
+  here, or readers disagree on its bytes), or when a work limit
+  (`max_total_decoded_bytes`,
+  `max_reference_depth`) is reached while it checks. Each redaction
+  is one operation for `max_total_decoded_bytes`, and so is each check
+  of its re-parsed output. `Redaction::uninspected` reports a work limit
+  reached while it is taken as an error.
+
+### Fixed
+- Streams readers decode now decode here too, in every use (rendering,
+  text extraction, redaction): Flate and LZW predictors at 1, 2, 4 and
+  16 bits per component and with up to 32 colours (TIFF predictor 2 and
+  the PNG predictors), a last predictor row cut short (decoded as far as
+  it goes), and an empty Flate stream (no content). They were errors.
+  The padding bits after a row of TIFF predictor samples below 8 bits
+  read zero, as readers read them.
+
 ## [0.13.1] - 2026-11-25
 
 A security fix for `redact`; no public API change. Release notes:
@@ -1533,7 +1561,8 @@ are possible between minor versions and are recorded here.
   1.1 and Adobe CMap resources under BSD-3-Clause (`NOTICE`,
   `docs/third-party.md`).
 
-[Unreleased]: https://github.com/akam1o/kasane-pdf/compare/v0.13.1...HEAD
+[Unreleased]: https://github.com/akam1o/kasane-pdf/compare/v0.13.2...HEAD
+[0.13.2]: https://github.com/akam1o/kasane-pdf/compare/v0.13.1...v0.13.2
 [0.13.1]: https://github.com/akam1o/kasane-pdf/compare/v0.13.0...v0.13.1
 [0.13.0]: https://github.com/akam1o/kasane-pdf/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/akam1o/kasane-pdf/releases/tag/v0.12.0

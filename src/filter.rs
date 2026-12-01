@@ -496,6 +496,11 @@ fn flate_decode(
     limits: &Limits,
     warnings: &mut Vec<Warning>,
 ) -> Result<Vec<u8>, Error> {
+    // No data at all is no content (as readers read it), not a broken
+    // stream.
+    if buf.is_empty() {
+        return Ok(Vec::new());
+    }
     // Driven through the low-level decompressor so the three outcomes
     // stay distinguishable: a complete zlib stream (`StreamEnd`), data
     // that ends inside a deflate block (refused), and data that ends
@@ -691,7 +696,8 @@ fn predictor_parms(parms: Option<&Dict>) -> Result<Option<PredictorParms>, Error
     let colors = get_i64(b"Colors", 1)?;
     let bits = get_i64(b"BitsPerComponent", 8)?;
     let columns = get_i64(b"Columns", 1)?;
-    if !(1..=4).contains(&colors) {
+    // Any colour count an image can have (DeviceN has at most 32).
+    if !(1..=32).contains(&colors) {
         return Err(Error::Unsupported {
             feature: "FlateDecode Colors",
             detail: format!("/Colors {colors}"),
@@ -731,65 +737,81 @@ pub(crate) fn apply_predictor(
     png_predictor(&data, &p, limits)
 }
 
-/// TIFF Predictor 2 (horizontal differencing). Valid only for 8-bit
-/// components in this implementation.
+/// TIFF Predictor 2 (horizontal differencing): each component of a
+/// pixel is the difference from the same component of the pixel before
+/// it in the row, modulo 2^BitsPerComponent. Samples of 1, 2, 4, 8 or 16
+/// bits, packed in rows of whole bytes, the bits after a row's last
+/// sample zero (as readers decode them); bytes after the last whole row
+/// are kept as they are.
 fn tiff_predictor(data: &[u8], p: &PredictorParms, limits: &Limits) -> Result<Vec<u8>, Error> {
-    if p.bits_per_component != 8 {
-        return Err(Error::Unsupported {
-            feature: "TIFF predictor BitsPerComponent",
-            detail: format!(
-                "/BitsPerComponent {} (only 8 supported)",
-                p.bits_per_component
-            ),
-        });
-    }
-    let bytes_per_pixel = p.colors;
-    let row_len = p.columns.saturating_mul(bytes_per_pixel);
+    let bpc = p.bits_per_component as usize;
+    let per_row = p.columns.saturating_mul(p.colors);
+    let row_len = per_row.saturating_mul(bpc).div_ceil(8);
     if row_len == 0 {
         return Err(Error::Structure("TIFF predictor row length is zero".into()));
     }
     let mut out = data.to_vec();
-    for row in out.chunks_exact_mut(row_len) {
-        for i in bytes_per_pixel..row.len() {
-            row[i] = row[i].wrapping_add(row[i - bytes_per_pixel]);
-        }
-    }
     if out.len() as u64 > limits.max_stream_bytes {
         return Err(Error::LimitExceeded {
             limit: "max_stream_bytes (decoded)",
             max: limits.max_stream_bytes,
         });
     }
+    let colors = p.colors;
+    for row in out.chunks_exact_mut(row_len) {
+        match bpc {
+            8 => {
+                for i in colors..row.len() {
+                    row[i] = row[i].wrapping_add(row[i - colors]);
+                }
+            }
+            16 => {
+                for i in colors..per_row {
+                    let at = |k: usize| u16::from_be_bytes([row[2 * k], row[2 * k + 1]]);
+                    let v = at(i).wrapping_add(at(i - colors));
+                    row[2 * i..2 * i + 2].copy_from_slice(&v.to_be_bytes());
+                }
+            }
+            _ => {
+                // 1, 2 or 4 bits: samples packed most significant first.
+                let mask = (1u16 << bpc) - 1;
+                let get = |row: &[u8], k: usize| -> u16 {
+                    let bit = k * bpc;
+                    ((row[bit / 8] >> (8 - bpc - bit % 8)) as u16) & mask
+                };
+                for i in colors..per_row {
+                    let v = (get(row, i) + get(row, i - colors)) & mask;
+                    let bit = i * bpc;
+                    let shift = 8 - bpc - bit % 8;
+                    row[bit / 8] = (row[bit / 8] & !((mask as u8) << shift)) | ((v as u8) << shift);
+                }
+                let pad = row_len * 8 - per_row * bpc;
+                if pad > 0 {
+                    row[row_len - 1] &= 0xFFu8 << pad;
+                }
+            }
+        }
+    }
     Ok(out)
 }
 
-/// PNG predictors (10–15). Each row starts with a filter byte (0–4).
+/// PNG predictors (10–15). Each row starts with a filter byte (0–4); the
+/// filters work on bytes, the "pixel" being the bytes of one pixel's
+/// components (at least one byte), whatever the bits per component. A
+/// last row cut short is decoded as far as it goes.
 fn png_predictor(data: &[u8], p: &PredictorParms, limits: &Limits) -> Result<Vec<u8>, Error> {
-    if p.bits_per_component != 8 {
-        return Err(Error::Unsupported {
-            feature: "PNG predictor BitsPerComponent",
-            detail: format!(
-                "/BitsPerComponent {} (only 8 supported)",
-                p.bits_per_component
-            ),
-        });
-    }
-    let bytes_per_pixel = p.colors;
-    let row_len = p.columns.saturating_mul(bytes_per_pixel);
-    let stride = row_len + 1; // +1 for the filter byte
+    let bits_per_pixel = p.colors.saturating_mul(p.bits_per_component as usize);
+    let bytes_per_pixel = bits_per_pixel.div_ceil(8).max(1);
+    let row_len = p.columns.saturating_mul(bits_per_pixel).div_ceil(8);
+    let stride = row_len.saturating_add(1); // +1 for the filter byte
     if row_len == 0 {
         return Err(Error::Structure("PNG predictor row length is zero".into()));
     }
-    if !data.len().is_multiple_of(stride) {
-        return Err(Error::Parse(format!(
-            "PNG predictor data length {} is not a multiple of row size {}",
-            data.len(),
-            stride
-        )));
-    }
     let mut out = Vec::with_capacity(data.len() - data.len() / stride);
-    let mut prev: Vec<u8> = vec![0u8; row_len];
-    for row in data.chunks_exact(stride) {
+    // A row is never longer than the data: the row above is sized by
+    // what can be read, not by /Columns (which the input sets).
+    let mut prev: Vec<u8> = vec![0u8; row_len.min(data.len())];
+    for row in data.chunks(stride) {
         let (filter, row_data) = (row[0], &row[1..]);
         let mut cur = row_data.to_vec();
         match filter {
@@ -837,7 +859,7 @@ fn png_predictor(data: &[u8], p: &PredictorParms, limits: &Limits) -> Result<Vec
             }
             _ => return Err(Error::Parse("PNG predictor row filter is invalid".into())),
         }
-        prev = cur.clone();
+        prev[..cur.len()].copy_from_slice(&cur);
         out.extend_from_slice(&cur);
         if out.len() as u64 > limits.max_stream_bytes {
             return Err(Error::LimitExceeded {

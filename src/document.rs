@@ -51,6 +51,11 @@ pub struct Document {
     /// [`Document::decoded_budget_scope`]); between operations it
     /// bounds the document-level decodes (xref streams, lookups).
     decoded_budget: std::cell::Cell<u64>,
+    /// Reads a document budget (`max_reference_depth`,
+    /// `max_total_decoded_bytes`) refused, and the last of them: what a
+    /// caller that must not treat a refused read as absent compares.
+    budget_refusals: std::cell::Cell<u64>,
+    last_refusal: std::cell::Cell<Option<(&'static str, u64)>>,
     /// Decoded bytes the object-stream cache holds on to.
     objstm_cached_bytes: std::cell::Cell<u64>,
     /// Nesting depth of [`Document::decoded_budget_scope`] guards.
@@ -412,6 +417,8 @@ impl Document {
             header_version,
             ref_budget: std::cell::Cell::new(limits.max_reference_depth),
             decoded_budget: std::cell::Cell::new(limits.max_total_decoded_bytes),
+            budget_refusals: std::cell::Cell::new(0),
+            last_refusal: std::cell::Cell::new(None),
             objstm_cached_bytes: std::cell::Cell::new(0),
             budget_scope_depth: std::cell::Cell::new(0),
             length_resolve_depth: std::cell::Cell::new(0),
@@ -484,6 +491,8 @@ impl Document {
             header_version,
             ref_budget: std::cell::Cell::new(limits.max_reference_depth),
             decoded_budget: std::cell::Cell::new(limits.max_total_decoded_bytes),
+            budget_refusals: std::cell::Cell::new(0),
+            last_refusal: std::cell::Cell::new(None),
             objstm_cached_bytes: std::cell::Cell::new(0),
             budget_scope_depth: std::cell::Cell::new(0),
             length_resolve_depth: std::cell::Cell::new(0),
@@ -758,6 +767,7 @@ impl Document {
                 });
             }
             if self.ref_budget.get() == 0 {
+                self.refused("max_reference_depth", self.limits.max_reference_depth);
                 return Err(Error::LimitExceeded {
                     limit: "max_reference_depth",
                     max: self.limits.max_reference_depth,
@@ -836,6 +846,23 @@ impl Document {
         let v = self.resolve(r).ok().and_then(|o| o.as_i64());
         self.length_resolve_depth.set(depth);
         v.filter(|n| *n >= 0).map(|n| n as usize)
+    }
+
+    fn refused(&self, limit: &'static str, max: u64) {
+        self.budget_refusals.set(self.budget_refusals.get() + 1);
+        self.last_refusal.set(Some((limit, max)));
+    }
+
+    /// How many reads a document budget has refused so far.
+    pub(crate) fn budget_refusals(&self) -> u64 {
+        self.budget_refusals.get()
+    }
+
+    /// The last refusal, as the error it was.
+    pub(crate) fn last_refusal(&self) -> Option<Error> {
+        self.last_refusal
+            .get()
+            .map(|(limit, max)| Error::LimitExceeded { limit, max })
     }
 
     /// Give the operation that is starting (a page render, a text
@@ -979,6 +1006,10 @@ impl Document {
         self.warnings.borrow_mut().extend(warnings);
         let cost = out.len() as u64;
         if cost > self.decoded_budget.get() {
+            self.refused(
+                "max_total_decoded_bytes",
+                self.limits.max_total_decoded_bytes,
+            );
             return Err(Error::LimitExceeded {
                 limit: "max_total_decoded_bytes",
                 max: self.limits.max_total_decoded_bytes,

@@ -65,18 +65,197 @@ pub(crate) struct StreamDigests {
     pub(crate) blank: bool,
 }
 
+/// The decoded bytes of a stream a redaction check compares, for that
+/// check: what readers can read out of it. A chain of the byte filters
+/// kasane decodes is decoded whole. An image-only filter (DCT, JBIG2,
+/// CCITT, JPX) yields samples, not bytes: the bytes compared are those
+/// before it — the stored bytes when it comes first, `None`. Any other
+/// stream that does not decode here cannot be checked: a filter kasane
+/// does not know or `/Crypt` (readers may skip or pass them through and
+/// read the bytes), data that does not decode, a setting not decoded
+/// here. Those refuse the redaction rather than tell it the stream holds
+/// nothing; a work limit reached is the limit's error.
+pub(crate) fn decoded_for_check(
+    doc: &Document,
+    dict: &crate::object::Dict,
+    data: &[u8],
+) -> Result<Option<Vec<u8>>, Error> {
+    const IMAGE: &[&[u8]] = &[
+        b"DCTDecode",
+        b"DCT",
+        b"JBIG2Decode",
+        b"CCITTFaxDecode",
+        b"CCF",
+        b"JPXDecode",
+    ];
+    let cannot = |why: String| Error::Unsupported {
+        feature: "redaction: a stream that cannot be checked",
+        detail: format!("its bytes cannot be checked for removed content ({why})"),
+    };
+    let resolve = |o: &Object| match doc.deref(o) {
+        Ok(v) => Ok(v),
+        Err(e @ Error::LimitExceeded { .. }) => Err(e),
+        Err(e) => Err(cannot(e.kind().as_str().to_string())),
+    };
+    let filter = |k: &[u8]| dict.get(k).map(resolve).transpose();
+    // Some readers take `/F` and `/DP` as `/Filter` and `/DecodeParms` on
+    // any stream (and `/FFilter`, `/FDecodeParms` belong to external
+    // data): what they read cannot be told from the stream decoded here.
+    for key in [b"F".as_slice(), b"DP", b"FFilter", b"FDecodeParms"] {
+        if dict.contains_key(key) {
+            return Err(cannot(format!(
+                "/{} on a stream",
+                String::from_utf8_lossy(key)
+            )));
+        }
+    }
+    // `/Filter` and the names in its array may be indirect (decode_stream
+    // resolves them the same way).
+    let named = match filter(b"Filter")? {
+        Some(Object::Array(a)) => Some(Object::Array(
+            a.iter().map(resolve).collect::<Result<_, _>>()?,
+        )),
+        other => other,
+    };
+    let filters = crate::filter::normalize_filters(named.as_ref())
+        .map_err(|e| cannot(e.kind().as_str().to_string()))?;
+    let decoded = match filters.iter().position(|f| IMAGE.contains(&f.as_slice())) {
+        Some(0) => return Ok(None),
+        // The byte filters before the image filter, with their parameters.
+        Some(k) => {
+            let mut d = dict.clone();
+            let names: Vec<Object> = filters[..k]
+                .iter()
+                .map(|f| Object::Name(f.clone()))
+                .collect();
+            d.insert(b"Filter".to_vec(), Object::Array(names));
+            match filter(b"DecodeParms")? {
+                Some(Object::Array(a)) => {
+                    let prefix: Vec<Object> = a.into_iter().take(k).collect();
+                    d.insert(b"DecodeParms".to_vec(), Object::Array(prefix));
+                }
+                Some(_) | None => {
+                    d.remove(b"DecodeParms".as_slice());
+                }
+            }
+            doc.decode_stream(&d, data)
+        }
+        None => doc.decode_stream(dict, data),
+    };
+    let used = filters
+        .iter()
+        .position(|f| IMAGE.contains(&f.as_slice()))
+        .unwrap_or(filters.len());
+    match decoded {
+        Ok(d) => {
+            let stages: Vec<Object> = match filter(b"DecodeParms")? {
+                Some(Object::Array(a)) => a.iter().map(resolve).collect::<Result<_, _>>()?,
+                Some(d) => vec![d],
+                None => Vec::new(),
+            };
+            // Readers decode a predicted stream that does not end on a
+            // whole row in different ways (as it is, differenced, padded
+            // before the row filter is undone): which bytes they read
+            // cannot be told.
+            let Some(at) = predicted_stage(&filters[..used], &stages) else {
+                return Ok(Some(d));
+            };
+            if at.stage + 1 != used {
+                return Err(cannot("a predictor on a stage that is not the last".into()));
+            }
+            let whole = match at.png {
+                // TIFF: the output is the predictor's input, byte for byte.
+                false => (d.len() as u128).is_multiple_of(at.row),
+                // PNG: the input has a filter byte a row; it is the
+                // stage's output without the predictor.
+                true => {
+                    let mut plain = dict.clone();
+                    let names: Vec<Object> = filters[..used]
+                        .iter()
+                        .map(|f| Object::Name(f.clone()))
+                        .collect();
+                    plain.insert(b"Filter".to_vec(), Object::Array(names));
+                    let mut parms: Vec<Object> = stages.iter().take(used).cloned().collect();
+                    parms.resize(used, Object::Null);
+                    if let Object::Dict(p) = &mut parms[at.stage] {
+                        p.remove(b"Predictor".as_slice());
+                    }
+                    plain.insert(b"DecodeParms".to_vec(), Object::Array(parms));
+                    let raw = match doc.decode_stream(&plain, data) {
+                        Ok(r) => r,
+                        Err(e @ Error::LimitExceeded { .. }) => return Err(e),
+                        Err(e) => return Err(cannot(e.kind().as_str().to_string())),
+                    };
+                    (raw.len() as u128).is_multiple_of(at.row + 1)
+                }
+            };
+            if !whole {
+                return Err(cannot(
+                    "a predicted stream that does not end on a whole row".into(),
+                ));
+            }
+            Ok(Some(d))
+        }
+        Err(e @ Error::LimitExceeded { .. }) => Err(e),
+        Err(e) => Err(cannot(e.kind().as_str().to_string())),
+    }
+}
+
+/// A filter stage that applies a predictor: which, the row length in
+/// bytes (without a PNG row's filter byte), PNG or TIFF.
+struct Predicted {
+    stage: usize,
+    row: u128,
+    png: bool,
+}
+
+/// The first of `filters` that applies a predictor (Flate, LZW, Brotli —
+/// the only ones that read `/Predictor`; others ignore it), with
+/// `stages` its parameters.
+fn predicted_stage(filters: &[Vec<u8>], stages: &[Object]) -> Option<Predicted> {
+    const PREDICTED: &[&[u8]] = &[b"FlateDecode", b"Fl", b"LZWDecode", b"LZW", b"BrotliDecode"];
+    for (i, f) in filters.iter().enumerate() {
+        if !PREDICTED.contains(&f.as_slice()) {
+            continue;
+        }
+        let Some(Object::Dict(d)) = stages.get(i) else {
+            continue;
+        };
+        let int = |k: &[u8], dflt: i64| d.get(k).and_then(|o| o.as_i64()).unwrap_or(dflt);
+        let predictor = int(b"Predictor", 1);
+        if predictor != 2 && !(10..=15).contains(&predictor) {
+            continue;
+        }
+        // The decode validated these (a stage that decoded): no overflow
+        // in 128 bits, and never zero.
+        let bits = (int(b"Columns", 1).max(1) as u128)
+            .saturating_mul(int(b"Colors", 1).max(1) as u128)
+            .saturating_mul(int(b"BitsPerComponent", 8).max(1) as u128);
+        return Some(Predicted {
+            stage: i,
+            row: bits.div_ceil(8),
+            png: predictor != 2,
+        });
+    }
+    None
+}
+
 impl StreamDigests {
-    fn of(doc: &Document, dict: &crate::object::Dict, data: &[u8]) -> StreamDigests {
-        let decoded = doc.decode_stream(dict, data).ok();
+    /// A stream whose filter is not decoded here has no decoded digest;
+    /// data that does not decode, or a work limit reached, is an error
+    /// ([`decoded_for_check`]) — never a stream read as holding
+    /// nothing.
+    fn of(doc: &Document, dict: &crate::object::Dict, data: &[u8]) -> Result<StreamDigests, Error> {
+        let decoded = decoded_for_check(doc, dict, data)?;
         let blank = match &decoded {
             Some(d) => d.iter().all(|b| b.is_ascii_whitespace()),
             None => data.iter().all(|b| b.is_ascii_whitespace()),
         };
-        StreamDigests {
+        Ok(StreamDigests {
             stored: sha256(data),
             decoded: decoded.map(|d| sha256(&d)),
             blank,
-        }
+        })
     }
 
     fn each(&self) -> impl Iterator<Item = [u8; 32]> {
@@ -109,7 +288,7 @@ impl Index {
         for r in refs {
             let o = doc.resolve(r)?;
             if let Object::Stream { dict, data } = &o {
-                digests.insert(r, StreamDigests::of(doc, dict, data));
+                digests.insert(r, StreamDigests::of(doc, dict, data)?);
             }
             objects.push((r, o));
         }
@@ -239,7 +418,7 @@ fn used_digests(
         let d = match idx.and_then(|i| i.digests.get(r)) {
             Some(d) => *d,
             None => match doc.resolve(*r)? {
-                Object::Stream { dict, data } => StreamDigests::of(doc, &dict, &data),
+                Object::Stream { dict, data } => StreamDigests::of(doc, &dict, &data)?,
                 _ => continue,
             },
         };
@@ -501,7 +680,7 @@ fn non_interference(
                 let d = match idx.and_then(|x| x.digests.get(&r)) {
                     Some(d) => *d,
                     None => match doc.resolve(r)? {
-                        Object::Stream { dict, data } => StreamDigests::of(doc, &dict, &data),
+                        Object::Stream { dict, data } => StreamDigests::of(doc, &dict, &data)?,
                         _ => continue,
                     },
                 };

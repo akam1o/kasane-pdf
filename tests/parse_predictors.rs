@@ -349,12 +349,12 @@ fn decode_parms_null_entry() {
 
 /// Row-length mismatch: data not a multiple of stride.
 #[test]
-fn png_predictor_bad_row_length() {
-    // Columns=2,Colors=1 -> stride=3; data len 5 is not a multiple.
+fn png_predictor_short_last_row() {
+    // Columns=2,Colors=1 -> stride=3; data len 5 is not a multiple: the
+    // last row, cut short, is decoded as far as it goes (as readers do).
     let decoded = b"\x00\x01\x02\x00\x03";
     let pdf = pdf_with_flate(decoded, "<< /Predictor 15 /Colors 1 /Columns 2 >>");
-    let err = decode_contents(&pdf).unwrap_err();
-    assert!(matches!(err, Error::Parse(_)), "got: {err:?}");
+    assert_eq!(decode_contents(&pdf).unwrap(), b"\x01\x02\x03");
 }
 
 /// Invalid row filter byte (5+).
@@ -368,14 +368,50 @@ fn png_predictor_bad_row_filter() {
 
 /// Unsupported BitsPerComponent.
 #[test]
-fn unsupported_bits_per_component() {
-    let decoded = b"\x00\x01";
+fn png_predictor_bits_per_component_below_and_above_8() {
+    // The filters work on bytes, one byte the "pixel" below 8 bits:
+    // 4 bits, Columns 2 -> one byte a row; Sub adds nothing (one pixel
+    // byte), Up adds the row above.
+    let decoded = b"\x00\x12\x02\x01";
     let pdf = pdf_with_flate(
         decoded,
-        "<< /Predictor 15 /Colors 1 /BitsPerComponent 4 /Columns 1 >>",
+        "<< /Predictor 15 /Colors 1 /BitsPerComponent 4 /Columns 2 >>",
     );
+    assert_eq!(decode_contents(&pdf).unwrap(), b"\x12\x13");
+    // 16 bits, one colour: two bytes a pixel; Sub adds the pixel before.
+    let decoded = b"\x01\x01\x02\x00\x01";
+    let pdf = pdf_with_flate(
+        decoded,
+        "<< /Predictor 15 /Colors 1 /BitsPerComponent 16 /Columns 2 >>",
+    );
+    assert_eq!(decode_contents(&pdf).unwrap(), b"\x01\x02\x01\x03");
+}
+
+/// A colour count no image has stays unsupported.
+#[test]
+fn unsupported_colors() {
+    let decoded = b"\x00\x01";
+    let pdf = pdf_with_flate(decoded, "<< /Predictor 15 /Colors 33 /Columns 1 >>");
     let err = decode_contents(&pdf).unwrap_err();
     assert!(matches!(err, Error::Unsupported { .. }), "got: {err:?}");
+}
+
+/// TIFF predictor 2 below and above 8 bits per component: differences
+/// modulo 2^bpc, per component.
+#[test]
+fn tiff_predictor_bits_per_component() {
+    // 4 bits, 1 colour, Columns 4: samples 1, +1, +1, +15 -> 1 2 3 2.
+    let pdf = pdf_with_flate(
+        b"\x11\x1f",
+        "<< /Predictor 2 /Colors 1 /BitsPerComponent 4 /Columns 4 >>",
+    );
+    assert_eq!(decode_contents(&pdf).unwrap(), b"\x12\x32");
+    // 16 bits, 1 colour, Columns 2: 0x0102, +0x00ff -> 0x0201.
+    let pdf = pdf_with_flate(
+        b"\x01\x02\x00\xff",
+        "<< /Predictor 2 /Colors 1 /BitsPerComponent 16 /Columns 2 >>",
+    );
+    assert_eq!(decode_contents(&pdf).unwrap(), b"\x01\x02\x02\x01");
 }
 
 /// Unsupported predictor value (e.g. 9 is not a valid predictor).
@@ -495,4 +531,27 @@ fn failed_decode_consumes_budget_consistently() {
     // raised before decoding begins, so no bytes were charged.
     let err = doc.page_contents(&doc.pages()[1]).unwrap_err();
     assert!(matches!(err, Error::Unsupported { .. }), "got: {err:?}");
+}
+
+/// A /Columns no data can fill allocates nothing by it: the stream
+/// decodes (to what its data holds) or fails, the process lives.
+#[test]
+fn hostile_columns_allocate_nothing() {
+    for parms in [
+        "<< /Predictor 12 /Columns 35184372088832 /Colors 32 /BitsPerComponent 16 >>",
+        "<< /Predictor 12 /Columns 9223372036854775807 >>",
+        "<< /Predictor 2 /Columns 9223372036854775807 /BitsPerComponent 4 >>",
+    ] {
+        let pdf = pdf_with_flate(b"\x00\x01\x02\x03", parms);
+        let _ = decode_contents(&pdf);
+    }
+}
+
+/// TIFF predictor below 8 bits: the padding bits of a row read zero.
+#[test]
+fn tiff_predictor_clears_row_padding() {
+    // 1 bit, Columns 7: one byte a row, its last bit padding (set here).
+    let pdf = pdf_with_flate(b"\x81", "<< /Predictor 2 /BitsPerComponent 1 /Columns 7 >>");
+    // samples 1,0,0,0,0,0,0 differenced: 1,1,1,1,1,1,1 -> 0xFE
+    assert_eq!(decode_contents(&pdf).unwrap(), b"\xfe");
 }
