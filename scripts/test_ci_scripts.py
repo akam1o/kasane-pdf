@@ -44,6 +44,71 @@ GUARD = ROOT / ".github/workflows/pr-guard.yml"
 OTHERS = [p for p in sorted((ROOT / ".github/workflows").glob("*.yml")) if p not in (PR, GUARD)]
 
 
+class E2Fetch(unittest.TestCase):
+    """scripts/courier-reference/setup-e2.py fetch: a transient failure of
+    the archive snapshot is asked again (a few times, waiting); anything
+    else, or the last failure, fails the setup; what is fetched is still
+    checked against the lock."""
+
+    @classmethod
+    def setUpClass(cls):
+        sys.path.insert(0, str(ROOT / "scripts" / "courier-reference"))
+        cls.e2 = load("setup_e2", "scripts/courier-reference/setup-e2.py")
+
+    def opener(self, outcomes):
+        import email.message
+        import urllib.error
+
+        calls = []
+
+        def urlopen(req, timeout):
+            calls.append(req.full_url)
+            o = outcomes.pop(0)
+            if isinstance(o, int):
+                h = email.message.Message()
+                if o == 503:
+                    h["Retry-After"] = "7"
+                raise urllib.error.HTTPError(req.full_url, o, "x", h, None)
+            if isinstance(o, Exception):
+                raise o
+            return contextlib.nullcontext(io.BytesIO(o))
+
+        return urlopen, calls
+
+    def test_transient_failures_are_asked_again(self):
+        import urllib.error
+
+        urlopen, calls = self.opener([503, 502, urllib.error.URLError("reset"), b"deb"])
+        waits = []
+        self.assertEqual(self.e2.fetch("https://x/a.deb", sleep=waits.append, urlopen=urlopen), b"deb")
+        self.assertEqual(len(calls), 4)
+        self.assertEqual(waits, [7, 4, 8])  # Retry-After, then 2**(i+1)
+
+    def test_other_errors_and_the_last_failure_raise(self):
+        import urllib.error
+
+        urlopen, calls = self.opener([404])
+        with self.assertRaises(urllib.error.HTTPError):
+            self.e2.fetch("https://x/a.deb", sleep=lambda s: None, urlopen=urlopen)
+        self.assertEqual(len(calls), 1)
+        urlopen, calls = self.opener([503] * 5)
+        with self.assertRaises(urllib.error.HTTPError):
+            self.e2.fetch("https://x/a.deb", sleep=lambda s: None, urlopen=urlopen)
+        self.assertEqual(len(calls), 5)
+
+    def test_what_is_fetched_is_checked_against_the_lock(self):
+        lock = {"snapshot": "https://x"}
+        p = {"path": "pool/a.deb", "sha256": "0" * 64}
+        orig = self.e2.fetch
+        self.e2.fetch = lambda url: b"not the package"
+        try:
+            with self.assertRaises(SystemExit) as e:
+                self.e2.package(p, lock, None)
+            self.assertIn("is not the lock's", str(e.exception))
+        finally:
+            self.e2.fetch = orig
+
+
 class NightlyMeasurement(unittest.TestCase):
     """M1 in nightly.yml: the second witness and the numeric comparison
     run, with their options, in steps nothing switches off; no workflow

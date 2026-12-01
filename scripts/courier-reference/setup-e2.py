@@ -33,7 +33,7 @@ fontconfig configuration, fonts and caches are not written to.
 A package that cannot be had or is not its SHA-256, a file missing from
 it or not its own: exit 1, nothing usable left behind (no profile.json).
 """
-import argparse, hashlib, json, os, re, shutil, subprocess, sys, urllib.request
+import argparse, hashlib, http.client, json, os, re, shutil, subprocess, sys, time, urllib.error, urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -56,14 +56,39 @@ def sha(b):
     return hashlib.sha256(b).hexdigest()
 
 
+# Answers of a service that is up but momentarily unable to serve.
+TRANSIENT = (429, 500, 502, 503, 504)
+
+
+def fetch(url, tries=5, sleep=time.sleep, urlopen=urllib.request.urlopen):
+    """The body at `url`. The archive snapshot service sometimes fails a
+    request (5xx, a dropped or cut-short connection): wait (Retry-After,
+    else 2, 4, 8… s) and ask again, a few times. Any other error, or the
+    last attempt's, raises. What comes back is checked against the lock
+    by the caller, whichever attempt delivered it."""
+    req = urllib.request.Request(url, headers={"User-Agent": "kasane-pdf setup-e2"})
+    for i in range(tries):
+        try:
+            with urlopen(req, timeout=300) as r:
+                return r.read()
+        except urllib.error.HTTPError as e:
+            if e.code not in TRANSIENT or i == tries - 1:
+                raise
+            after = e.headers.get("Retry-After") if e.headers else None
+            sleep(min(int(after), 60) if after and after.isdigit() else 2 ** (i + 1))
+        except (urllib.error.URLError, TimeoutError, ConnectionError, http.client.IncompleteRead):
+            if i == tries - 1:
+                raise
+            sleep(2 ** (i + 1))
+
+
 def package(p, lock, cache):
     name = os.path.basename(p["path"])
     cached = os.path.join(cache, name) if cache else None
     if cached and os.path.exists(cached):
         data = open(cached, "rb").read()
     else:
-        req = urllib.request.Request(f"{lock['snapshot']}/{p['path']}", headers={"User-Agent": "kasane-pdf setup-e2"})
-        data = urllib.request.urlopen(req, timeout=300).read()
+        data = fetch(f"{lock['snapshot']}/{p['path']}")
         if cached:
             os.makedirs(cache, exist_ok=True)
             open(cached, "wb").write(data)
