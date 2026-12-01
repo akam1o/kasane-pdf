@@ -1691,8 +1691,18 @@ fn inline_image_end(
             ))
         }
         Some(b"FlateDecode") => {
-            // Try each delimited `EI`; accept the first whose preceding
-            // bytes decode as a complete zlib stream.
+            // The first of (at most 256) delimited `EI`s whose preceding
+            // bytes are a complete zlib stream. All start at `start`, and
+            // a zlib stream ends at one place: the data is inflated once,
+            // fed up to each candidate in turn, and the candidate the
+            // stream ends exactly at is the one — the same as inflating
+            // every candidate's bytes again, without doing so. What the
+            // inflate delivers counts against the operation's
+            // max_total_decoded_bytes (a refusal ends the parse).
+            let none =
+                || Error::Parse("inline image: no EI closes a complete FlateDecode stream".into());
+            let mut z = flate2::Decompress::new(true);
+            let mut out = vec![0u8; 16 * 1024];
             let mut from = start;
             let mut tries = 0usize;
             while let Some(i) = next_ei(input, from, start) {
@@ -1708,14 +1718,42 @@ fn inline_image_end(
                 } else {
                     i
                 };
-                if zlib_stream_complete(&input[start..end], limits) {
-                    return Ok((end, i + 2));
+                loop {
+                    let fed = start + z.total_in() as usize;
+                    let (in0, out0) = (z.total_in(), z.total_out());
+                    let status = z.decompress(
+                        &input[fed.min(end)..end],
+                        &mut out,
+                        flate2::FlushDecompress::None,
+                    );
+                    let delivered = z.total_out() - out0;
+                    doc.charge_decoded(delivered)?;
+                    if z.total_out() > limits.max_stream_bytes {
+                        return Err(none());
+                    }
+                    match status {
+                        // Broken data: no candidate's bytes are a stream.
+                        Err(_) => return Err(none()),
+                        Ok(flate2::Status::StreamEnd) => {
+                            // Ended (checksum read) exactly here, or before
+                            // this candidate — then before every later one.
+                            return if start + z.total_in() as usize == end {
+                                Ok((end, i + 2))
+                            } else {
+                                Err(none())
+                            };
+                        }
+                        Ok(_) => {
+                            if z.total_in() == in0 && delivered == 0 {
+                                // This candidate's bytes are used up.
+                                break;
+                            }
+                        }
+                    }
                 }
                 from = i + 2;
             }
-            Err(Error::Parse(
-                "inline image: no EI closes a complete FlateDecode stream".into(),
-            ))
+            Err(none())
         }
         _ => {
             let mut from = start;
@@ -1740,29 +1778,6 @@ fn inline_image_end(
             ))
         }
     }
-}
-
-/// `true` when `data` is one complete zlib stream (decodes to its end
-/// without error, within `max_stream_bytes`).
-fn zlib_stream_complete(data: &[u8], limits: &Limits) -> bool {
-    use std::io::Read;
-    let mut dec = flate2::read::ZlibDecoder::new(data);
-    let mut chunk = [0u8; 16 * 1024];
-    let mut total: u64 = 0;
-    loop {
-        match dec.read(&mut chunk) {
-            Ok(0) => break,
-            Ok(n) => {
-                total += n as u64;
-                if total > limits.max_stream_bytes {
-                    return false;
-                }
-            }
-            Err(_) => return false,
-        }
-    }
-    // Every input byte must have been consumed by the stream itself.
-    dec.total_in() == data.len() as u64
 }
 
 /// The operand count of an operator that the operand-count recovery
