@@ -1291,6 +1291,10 @@ impl Document {
     ///   with e.g. an unsupported image filter still parses and reports
     ///   pages normally.
     pub fn page_contents(&self, page: &Page) -> Result<Vec<Vec<u8>>, Error> {
+        // One page's content is one operation: its decodes get the
+        // whole decoded budget, which a caller's scope (a render, an
+        // audit) would instead share.
+        let _budget = self.decoded_budget_scope();
         let contents = match page.contents() {
             None => return Ok(Vec::new()),
             Some(c) => c.clone(),
@@ -1329,6 +1333,10 @@ impl Document {
     /// Parsing never returns a partial operation list: any error
     /// discards all operations parsed so far.
     pub fn page_operations(&self, page: &Page) -> Result<Vec<Operation>, Error> {
+        // One page's content is one operation: its decodes get the
+        // whole decoded budget, which a caller's scope (a render, an
+        // audit) would instead share.
+        let _budget = self.decoded_budget_scope();
         let contents = self.page_contents(page)?;
         {
             let mut warnings = Vec::new();
@@ -1369,6 +1377,10 @@ impl Document {
     /// report the raw token count separately from the operation
     /// count.
     pub fn page_operations_counted(&self, page: &Page) -> Result<(Vec<Operation>, usize), Error> {
+        // One page's content is one operation: its decodes get the
+        // whole decoded budget, which a caller's scope (a render, an
+        // audit) would instead share.
+        let _budget = self.decoded_budget_scope();
         let contents = self.page_contents(page)?;
         {
             let mut warnings = Vec::new();
@@ -1390,6 +1402,10 @@ impl Document {
     /// an `Unknown` op parsed. `inspect`'s `opstats` reports spec
     /// operator names, not grouped display labels.
     pub fn page_operations_named(&self, page: &Page) -> Result<crate::content::NamedOps, Error> {
+        // One page's content is one operation: its decodes get the
+        // whole decoded budget, which a caller's scope (a render, an
+        // audit) would instead share.
+        let _budget = self.decoded_budget_scope();
         let contents = self.page_contents(page)?;
         {
             let mut warnings = Vec::new();

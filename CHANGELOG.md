@@ -56,6 +56,16 @@ versions follow [Semantic Versioning](https://semver.org/).
   still counts as hidden. (#85)
 
 ### Fixed
+- `Document::page_contents`, `page_operations`, `page_operations_counted`
+  and `page_operations_named`: reading one page's content is one
+  operation for `max_total_decoded_bytes`, its parse (inline CCITT trial
+  decodes) included. Before, what such a call decoded stayed counted
+  until the next render, extraction or rewrite, so reading every page of
+  a document in turn could be refused partway through; and a page's
+  parse started from a fresh budget after its content was decoded.
+  `audit_residuals` and `uninspected_data` are each one operation too:
+  the pages they read share their budget. An audited page left out for
+  a limit is now reported with `limit: true`.
 - Redaction and region edits (`redact`, `remove_region`, `remove_regions`,
   `remove_regions_and_document_metadata`, `remove_image_region`): the
   image samples an edit decodes — soft masks edited with their image

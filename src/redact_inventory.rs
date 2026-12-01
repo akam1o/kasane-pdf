@@ -332,6 +332,8 @@ const PAGE_KEYS: &[&[u8]] = &[
 /// list the data it does not read. See the module documentation.
 pub fn uninspected_data(doc: &Document, limits: &Limits) -> Result<DataInventory, Error> {
     limits.validate()?;
+    // One operation: the walk of what the pages draw shares its budget.
+    let _budget = doc.decoded_budget_scope();
     let drawn = crate::redact::drawn_xobjects(doc, limits).ok();
     let mut w = Walk {
         doc,
