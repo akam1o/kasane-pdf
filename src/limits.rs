@@ -61,7 +61,8 @@ pub struct Limits {
     /// (inspection, edit and output rewrite) is one operation. And so do
     /// the rows each trial decode delivers when finding where an inline
     /// CCITT image ends, kept or discarded (the whole image must fit
-    /// before a trial). Default: 1 GiB.
+    /// before a trial), and the bytes the one inflate that finds where
+    /// an inline FlateDecode image ends delivers. Default: 1 GiB.
     pub max_total_decoded_bytes: u64,
     /// Maximum number of filters in a `/Filter` array. Default: 8.
     pub max_filter_chain: usize,

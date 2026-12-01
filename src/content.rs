@@ -1691,13 +1691,16 @@ fn inline_image_end(
             ))
         }
         Some(b"FlateDecode") => {
-            // Try each delimited `EI`; accept the first whose preceding
-            // bytes decode as a complete zlib stream.
+            // The first of (at most 256) delimited `EI`s whose preceding
+            // bytes are a complete zlib stream. All start at `start`, and
+            // a zlib stream ends at one place: the data is inflated once,
+            // up to the last candidate, and the candidate ending exactly
+            // there is the one — the same as inflating every candidate's
+            // bytes in turn, without doing so.
+            let mut candidates = Vec::new();
             let mut from = start;
-            let mut tries = 0usize;
             while let Some(i) = next_ei(input, from, start) {
-                tries += 1;
-                if tries > 256 {
+                if candidates.len() == 256 {
                     break;
                 }
                 // One whitespace byte separates data from EI; binary
@@ -1708,10 +1711,15 @@ fn inline_image_end(
                 } else {
                     i
                 };
-                if zlib_stream_complete(&input[start..end], limits) {
-                    return Ok((end, i + 2));
-                }
+                candidates.push((end, i));
                 from = i + 2;
+            }
+            if let Some(last) = candidates.iter().map(|c| c.0).max() {
+                if let Some(len) = zlib_stream_len(&input[start..last], limits, doc)? {
+                    if let Some(&(end, i)) = candidates.iter().find(|c| c.0 == start + len) {
+                        return Ok((end, i + 2));
+                    }
+                }
             }
             Err(Error::Parse(
                 "inline image: no EI closes a complete FlateDecode stream".into(),
@@ -1742,9 +1750,10 @@ fn inline_image_end(
     }
 }
 
-/// `true` when `data` is one complete zlib stream (decodes to its end
-/// without error, within `max_stream_bytes`).
-fn zlib_stream_complete(data: &[u8], limits: &Limits) -> bool {
+/// The length of the complete zlib stream `data` begins with: decoded
+/// to its end (and checksum) without error, within `max_stream_bytes`.
+/// `None` when it is not one (broken, too large, or cut short).
+fn zlib_stream_len(data: &[u8], limits: &Limits, doc: &Document) -> Result<Option<usize>, Error> {
     use std::io::Read;
     let mut dec = flate2::read::ZlibDecoder::new(data);
     let mut chunk = [0u8; 16 * 1024];
@@ -1753,16 +1762,20 @@ fn zlib_stream_complete(data: &[u8], limits: &Limits) -> bool {
         match dec.read(&mut chunk) {
             Ok(0) => break,
             Ok(n) => {
+                // What it delivers counts against the operation's
+                // max_total_decoded_bytes (a refusal ends the parse).
+                doc.charge_decoded(n as u64)?;
                 total += n as u64;
                 if total > limits.max_stream_bytes {
-                    return false;
+                    return Ok(None);
                 }
             }
-            Err(_) => return false,
+            Err(_) => return Ok(None),
         }
     }
-    // Every input byte must have been consumed by the stream itself.
-    dec.total_in() == data.len() as u64
+    // A complete stream: the decoder reached its end (and checksum)
+    // before the data ran out — `data` cut short of it is an error above.
+    Ok(Some(dec.total_in() as usize))
 }
 
 /// The operand count of an operator that the operand-count recovery

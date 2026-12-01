@@ -56,6 +56,12 @@ versions follow [Semantic Versioning](https://semver.org/).
   still counts as hidden. (#85)
 
 ### Fixed
+- Content parsing: where an inline FlateDecode image ends is found with
+  one inflate of its data instead of one per `EI` candidate (up to 256,
+  each of up to `max_stream_bytes`): the same end, without the repeated
+  work. What that inflate delivers counts against
+  `max_total_decoded_bytes`; a budget refusal ends the parse instead of
+  trying the next `EI`.
 - Redaction and region edits (`redact`, `remove_region`, `remove_regions`,
   `remove_regions_and_document_metadata`, `remove_image_region`): the
   image samples an edit decodes — soft masks edited with their image
