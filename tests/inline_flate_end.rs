@@ -280,3 +280,25 @@ fn at_most_256_candidates() {
         }
     }
 }
+
+#[test]
+fn output_pending_when_the_input_runs_out_still_ends_the_image() {
+    // More output than one read delivers is still owed when the bytes up
+    // to the EI are all fed: 64 KiB of zeros compressed, and stored
+    // blocks holding an EI, then 64 KiB more.
+    let big = zlib(&vec![0; 64 * 1024], flate2::Compression::best());
+    let (pdf, _) = page(&big, b" EI Q");
+    let (data, _) = image_data(&ops(&pdf, Limits::default()).unwrap());
+    assert_eq!(data, big);
+    let mut mixed = Vec::new();
+    {
+        let mut e = flate2::write::ZlibEncoder::new(&mut mixed, flate2::Compression::none());
+        e.write_all(b"ab EI cd").unwrap();
+        e.flush().unwrap();
+        e.write_all(&vec![0; 64 * 1024]).unwrap();
+        e.finish().unwrap();
+    }
+    let (pdf, _) = page(&mixed, b" EI Q");
+    let (data, _) = image_data(&ops(&pdf, Limits::default()).unwrap());
+    assert_eq!(data, mixed);
+}
