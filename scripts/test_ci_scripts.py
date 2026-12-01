@@ -84,6 +84,33 @@ class E2Fetch(unittest.TestCase):
         self.assertEqual(len(calls), 4)
         self.assertEqual(waits, [7, 4, 8])  # Retry-After, then 2**(i+1)
 
+    def test_dropped_timed_out_and_cut_short_connections_are_asked_again(self):
+        import http.client
+        import ssl
+
+        urlopen, calls = self.opener(
+            [http.client.IncompleteRead(b"x"), TimeoutError(), ssl.SSLEOFError(), b"deb"]
+        )
+        waits = []
+        self.assertEqual(self.e2.fetch("https://x/a.deb", sleep=waits.append, urlopen=urlopen), b"deb")
+        self.assertEqual(waits, [2, 4, 8])
+
+    def test_retry_after_is_capped(self):
+        import email.message
+        import urllib.error
+
+        def urlopen(req, timeout, n=[0]):
+            n[0] += 1
+            if n[0] == 1:
+                h = email.message.Message()
+                h["Retry-After"] = "600"
+                raise urllib.error.HTTPError(req.full_url, 503, "x", h, None)
+            return contextlib.nullcontext(io.BytesIO(b"deb"))
+
+        waits = []
+        self.assertEqual(self.e2.fetch("https://x/a.deb", sleep=waits.append, urlopen=urlopen), b"deb")
+        self.assertEqual(waits, [60])
+
     def test_other_errors_and_the_last_failure_raise(self):
         import urllib.error
 
@@ -93,6 +120,10 @@ class E2Fetch(unittest.TestCase):
         self.assertEqual(len(calls), 1)
         urlopen, calls = self.opener([503] * 5)
         with self.assertRaises(urllib.error.HTTPError):
+            self.e2.fetch("https://x/a.deb", sleep=lambda s: None, urlopen=urlopen)
+        self.assertEqual(len(calls), 5)
+        urlopen, calls = self.opener([urllib.error.URLError("reset")] * 5)
+        with self.assertRaises(urllib.error.URLError):
             self.e2.fetch("https://x/a.deb", sleep=lambda s: None, urlopen=urlopen)
         self.assertEqual(len(calls), 5)
 

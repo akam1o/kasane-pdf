@@ -33,7 +33,7 @@ fontconfig configuration, fonts and caches are not written to.
 A package that cannot be had or is not its SHA-256, a file missing from
 it or not its own: exit 1, nothing usable left behind (no profile.json).
 """
-import argparse, hashlib, http.client, json, os, re, shutil, subprocess, sys, time, urllib.error, urllib.request
+import argparse, hashlib, http.client, json, os, re, shutil, ssl, subprocess, sys, time, urllib.error, urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -76,7 +76,8 @@ def fetch(url, tries=5, sleep=time.sleep, urlopen=urllib.request.urlopen):
                 raise
             after = e.headers.get("Retry-After") if e.headers else None
             sleep(min(int(after), 60) if after and after.isdigit() else 2 ** (i + 1))
-        except (urllib.error.URLError, TimeoutError, ConnectionError, http.client.IncompleteRead):
+        except (urllib.error.URLError, TimeoutError, ConnectionError, ssl.SSLError,
+                http.client.HTTPException):
             if i == tries - 1:
                 raise
             sleep(2 ** (i + 1))
