@@ -265,3 +265,18 @@ fn the_same_end_as_trying_every_candidate() {
     }
     assert!(ends_white > 0, "no case ended in a whitespace byte");
 }
+
+#[test]
+fn at_most_256_candidates() {
+    // A stored block with `m` delimited EIs inside: the stream ends at
+    // candidate m + 1.
+    for (m, closes) in [(255, true), (256, false)] {
+        let zs = zlib(&b" EI ".repeat(m), flate2::Compression::none());
+        let (pdf, _) = page(&zs, b" EI Q");
+        let r = ops(&pdf, Limits::default());
+        assert_eq!(r.is_ok(), closes, "{m}: {r:?}");
+        if !closes {
+            assert!(matches!(r, Err(Error::Parse(_))), "{r:?}");
+        }
+    }
+}
