@@ -473,6 +473,22 @@
    "outcome": "refused",
    "renderers": {}
   },
+  "adv:q3h3-missing-checksum-attachment": {
+   "outcome": "refused",
+   "renderers": {}
+  },
+  "adv:q3h3-missing-checksum-catalog": {
+   "outcome": "refused",
+   "renderers": {}
+  },
+  "adv:q3h3-wrong-checksum-attachment": {
+   "outcome": "refused",
+   "renderers": {}
+  },
+  "adv:q3h3-wrong-checksum-catalog": {
+   "outcome": "refused",
+   "renderers": {}
+  },
   "adv:vph3-objstm": {
    "outcome": "refused",
    "renderers": {}

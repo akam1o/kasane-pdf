@@ -12,18 +12,32 @@ A security fix for `redact`; no public API change. Release notes:
 `docs/releases/v0.13.2.md`.
 
 ### Security
-- This version fixes a security issue in redaction. An advisory with the
-  details will be published once it is available on crates.io;
-  upgrading is recommended for every application that uses `redact`.
-  `redact` now returns a redaction only when its checks of the output
-  were complete: it refuses a document when a stream it checks cannot be
-  read the way readers read it (its data or its filters do not decode
-  here, or readers disagree on its bytes), or when a work limit
-  (`max_total_decoded_bytes`,
-  `max_reference_depth`) is reached while it checks. Each redaction
-  is one operation for `max_total_decoded_bytes`, and so is each check
-  of its re-parsed output. `Redaction::uninspected` reports a work limit
-  reached while it is taken as an error.
+- Copies the output checks could not see into (GHSA-q3h3-hrvx-wx5j,
+  Medium): `redact` checks that no copy of an edited page's original
+  content stream — nor, with `remove_javascript`, of a removed XFA
+  packet — remains anywhere in the output (the check of
+  GHSA-cjhc-76x8-crrq). A copy it did not read the way other readers
+  read it was compared by its stored bytes only, and the redaction
+  returned with the copy in the file. With the default options and
+  limits: a copy stored as a Flate stream whose checksum is wrong or
+  missing, under `/Crypt` or a filter name kasane does not know, with
+  its filter written `/F` or its parameters `/DP`, or with predictor
+  rows readers complete differently (qpdf or MuPDF read the original
+  from such copies). And any differently encoded copy when
+  `max_total_decoded_bytes` ran out while the output was checked (with
+  the default 1 GiB budget, a document whose checked content decodes to
+  more than about 1 GiB; lower budgets accordingly). 0.8.0–0.13.1;
+  0.6.0–0.7.0 keep such copies in any case. `redact` now returns a
+  redaction only when its checks of the output were complete: it
+  refuses a document when a stream it checks cannot be read the way
+  readers read it (its data or its filters do not decode here, or
+  readers disagree on its bytes), or when a work limit
+  (`max_total_decoded_bytes`, `max_reference_depth`) is reached while
+  it checks. Each redaction is one operation for
+  `max_total_decoded_bytes`, and so is each check of its re-parsed
+  output. `Redaction::uninspected` reports a work limit reached while
+  it is taken as an error (it listed drawn images as unused, with a
+  complete inventory).
 
 ### Fixed
 - Streams readers decode now decode here too, in every use (rendering,
