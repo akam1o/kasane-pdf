@@ -47,9 +47,12 @@ pub struct Limits {
     pub max_stream_bytes: u64,
     /// Maximum cumulative decoded bytes across all streams decoded by
     /// one *operation* on a [`Document`](crate::Document) — a page
-    /// render, a text extraction, a rewrite — plus the object streams
-    /// the document keeps cached; document-level lookups between
-    /// operations share the same budget. Guards against many small
+    /// render, a text extraction, a rewrite, a read of one page's
+    /// content (`page_contents`, `page_operations` and its forms, the
+    /// parse included), an `audit_residuals` or `uninspected_data` over
+    /// the whole document — plus the object streams the document keeps
+    /// cached; document-level lookups between operations (`resolve`,
+    /// `deref`) share the same budget. Guards against many small
     /// streams exhausting memory while letting every page of a long
     /// document be processed in turn. A font the operation already
     /// loaded (up to 64 MiB of them are kept, per set of limits) is not

@@ -332,7 +332,18 @@ const PAGE_KEYS: &[&[u8]] = &[
 /// list the data it does not read. See the module documentation.
 pub fn uninspected_data(doc: &Document, limits: &Limits) -> Result<DataInventory, Error> {
     limits.validate()?;
-    let drawn = crate::redact::drawn_xobjects(doc, limits).ok();
+    // One operation: the walk of what the pages draw shares its budget.
+    let _budget = doc.decoded_budget_scope();
+    // What the pages draw decides an image's or form's status. A work
+    // limit reached finding it is the inventory's error — never "nothing
+    // is drawn", which would classify drawn data as undrawn and still
+    // call the walk complete. Another failure (an unreadable page) leaves
+    // every image and form uninspected, as before.
+    let drawn = match crate::redact::drawn_xobjects(doc, limits) {
+        Ok(d) => Some(d),
+        Err(e @ Error::LimitExceeded { .. }) => return Err(e),
+        Err(_) => None,
+    };
     let mut w = Walk {
         doc,
         seen: HashSet::new(),
@@ -403,8 +414,11 @@ pub fn uninspected_data(doc: &Document, limits: &Limits) -> Result<DataInventory
             if w.seen.contains(&r) || w.streams.contains_key(&r) {
                 continue;
             }
+            // An object that does not resolve is not counted; a work
+            // limit reached resolving it is the inventory's error.
             let o = match doc.resolve(r) {
                 Ok(o) => o,
+                Err(e @ Error::LimitExceeded { .. }) => return Err(e),
                 Err(_) => continue,
             };
             if let Object::Stream { dict, .. } = &o {
