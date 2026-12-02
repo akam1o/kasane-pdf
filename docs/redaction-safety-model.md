@@ -227,7 +227,16 @@ property cannot be decided).
   except where the output still draws the same bytes (then it is
   reported in `elsewhere`). A removed XFA packet (0.10) is in no stream
   of the output, by stored or decoded digest, and no string holds
-  exactly its bytes, with no exception.
+  exactly its bytes, with no exception. A stream these checks read
+  that cannot be checked refuses the redaction (0.13.2): its data does
+  not decode (a wrong or missing zlib checksum, a cut stream), its
+  filter is one kasane does not decode (`/Crypt`, an unknown name), its
+  dictionary has `/F` or `/DP` (taken by some readers for `/Filter` and
+  `/DecodeParms`), or a predictor's rows do not end whole; and so does
+  a work limit reached while checking. A copy is never treated as
+  absent because it could not be read. Before an image-only filter
+  (DCT, JBIG2, CCITT, JPX), the bytes the filters before it give are
+  compared — the stored bytes when it comes first.
 - **G** — The output is one revision, has no object or cross-reference
   stream from the input, and every object is reachable from its
   trailer.

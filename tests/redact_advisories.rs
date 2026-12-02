@@ -2052,3 +2052,131 @@ fn ghsa_fqfv_inline_images_are_refused() {
         );
     }
 }
+
+// ---- GHSA-q3h3-hrvx-wx5j (0.8.0 – 0.13.1): a copy the output checks could not see into -----
+
+/// `data` as a zlib stream whose Adler-32 is wrong (`Some(true)`),
+/// missing (`Some(false)`) or right (`None`).
+fn zlib_checksum(data: &[u8], broken: Option<bool>) -> Vec<u8> {
+    use std::io::Write;
+    let mut z = Vec::new();
+    let mut e = flate2::write::ZlibEncoder::new(&mut z, flate2::Compression::default());
+    e.write_all(data).unwrap();
+    e.finish().unwrap();
+    match broken {
+        Some(true) => {
+            let n = z.len();
+            z[n - 1] ^= 0xff;
+        }
+        Some(false) => z.truncate(z.len() - 4),
+        None => {}
+    }
+    z
+}
+
+/// A copy of an edited page's original content kept where nothing draws
+/// it, as a Flate stream whose checksum is wrong or missing: it does not
+/// decode in kasane, other tools read it. Refused, with the default
+/// options and limits.
+#[test]
+fn ghsa_q3h3_a_copy_that_does_not_decode_is_refused() {
+    let secret_content = format!("BT /F1 12 Tf 70 100 Td (ORIGSECRET) Tj ET {KEPT}");
+    for (checksum, broken) in [("wrong-checksum", true), ("missing-checksum", false)] {
+        let z = zlib_checksum(secret_content.as_bytes(), Some(broken));
+        let mut copy =
+            format!("<< /Filter /FlateDecode /Length {} >>\nstream\n", z.len()).into_bytes();
+        copy.extend(&z);
+        copy.extend(b"\nendstream");
+        for (place, cat) in [
+            ("catalog", "/XPriv 40 0 R"),
+            (
+                "attachment",
+                "/Names << /EmbeddedFiles << /Names [(x) << /Type /Filespec /F (x) /EF << /F 40 0 R >> >>] >> >>",
+            ),
+        ] {
+            let name = format!("q3h3-{checksum}-{place}");
+            let pdf = page(secret_content.as_bytes(), "", cat, "", vec![(40, copy.clone())]);
+            let r = run(&pdf, &RedactOptions::new());
+            assert!(r.is_err(), "{name}: redacted with the copy kept");
+            dump(
+                &name,
+                "GHSA-q3h3-hrvx-wx5j",
+                REDACT_ARGS,
+                "safe-bytes:ORIGSECRET",
+                &pdf,
+            );
+        }
+    }
+}
+
+/// A copy in an encoding kasane decodes (ASCIIHex) of an edited page's
+/// original content, in a document of eight Flate pages, with the work
+/// budget of the redaction running out while the output is checked:
+/// never returned as redacted with the copy kept, at any budget. (An
+/// API-level property — the CLI sets no budget — judged by this test
+/// only.)
+#[test]
+fn ghsa_q3h3_a_copy_is_not_missed_when_the_budget_runs_out() {
+    let content = |i: u32| {
+        let mut c = format!("0 0 1 rg 10 10 20 20 re f % page-{i}-ORIGSECRET\n").into_bytes();
+        c.resize(2000, b' ');
+        c
+    };
+    let flate = |data: &[u8]| {
+        let z = zlib_checksum(data, None);
+        let mut o =
+            format!("<< /Filter /FlateDecode /Length {} >>\nstream\n", z.len()).into_bytes();
+        o.extend(&z);
+        o.extend(b"\nendstream");
+        o
+    };
+    let kids: Vec<String> = (0..8).map(|i| format!("{} 0 R", 3 + 2 * i)).collect();
+    let mut objs = vec![
+        (1, b"<< /Type /Catalog /Pages 2 0 R >>".to_vec()),
+        (
+            2,
+            format!("<< /Type /Pages /Kids [{}] /Count 8 >>", kids.join(" ")).into_bytes(),
+        ),
+    ];
+    for i in 0..8u32 {
+        let extra = if i == 7 { " /XPriv 99 0 R" } else { "" };
+        objs.push((
+            3 + 2 * i,
+            format!(
+                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Contents {} 0 R{extra} >>",
+                4 + 2 * i
+            )
+            .into_bytes(),
+        ));
+        objs.push((4 + 2 * i, flate(&content(i))));
+    }
+    let hex: String = content(0).iter().map(|b| format!("{b:02x}")).collect();
+    let mut copy = format!(
+        "<< /Filter /ASCIIHexDecode /Length {} >>\nstream\n",
+        hex.len() + 1
+    )
+    .into_bytes();
+    copy.extend(hex.as_bytes());
+    copy.extend(b">\nendstream");
+    objs.push((99, copy));
+    let pdf = build_pdf(&objs);
+    let marker: String = b"page-0-ORIGSECRET"
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    for n in (500..40_000).step_by(250) {
+        let l = Limits::default().with_max_total_decoded_bytes(n);
+        let d = Document::from_bytes_with_limits(&pdf, l.clone()).unwrap();
+        let whole = (0.0, 0.0, 100.0, 100.0);
+        if let Ok(r) = redact(
+            &d,
+            &[(0, vec![whole])],
+            &RedactOptions::new().with_limits(l),
+        ) {
+            assert!(
+                !contains(&r.output, marker.as_bytes()),
+                "budget {n}: redacted with the copy kept"
+            );
+        }
+    }
+}

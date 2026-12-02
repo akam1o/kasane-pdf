@@ -56,6 +56,15 @@ versions follow [Semantic Versioning](https://semver.org/).
   still counts as hidden. (#85)
 
 ### Fixed
+- `Document::page_contents`, `page_operations`, `page_operations_counted`
+  and `page_operations_named`: reading one page's content is one
+  operation for `max_total_decoded_bytes`, its parse (inline CCITT trial
+  decodes) included. Before, what such a call decoded stayed counted
+  until the next render, extraction or rewrite, so reading every page of
+  a document in turn could be refused partway through.
+  `audit_residuals` and `uninspected_data` are each one operation too:
+  the pages they read share their budget. An audited page left out for
+  a limit is now reported with `limit: true`.
 - Content parsing: where an inline FlateDecode image ends is found with
   one inflate of its data instead of one per `EI` candidate (up to 256,
   each of up to `max_stream_bytes`): the same end, without the repeated
@@ -108,6 +117,48 @@ versions follow [Semantic Versioning](https://semver.org/).
   and the output show counted the operations of every page against the
   one bound. Each page's operations now count on their own, as in the
   use walk of the verification; a page over the bound still refuses.
+
+## [0.13.2] - 2026-12-02
+
+A security fix for `redact`; no public API change. Release notes:
+`docs/releases/v0.13.2.md`.
+
+### Security
+- Copies the output checks could not see into (GHSA-q3h3-hrvx-wx5j,
+  Medium): `redact` checks that no copy of an edited page's original
+  content stream — nor, with `remove_javascript`, of a removed XFA
+  packet — remains anywhere in the output (the check of
+  GHSA-cjhc-76x8-crrq). A copy it did not read the way other readers
+  read it was compared by its stored bytes only, and the redaction
+  returned with the copy in the file. With the default options and
+  limits: a copy stored as a Flate stream whose checksum is wrong or
+  missing, under `/Crypt` or a filter name kasane does not know, with
+  its filter written `/F` or its parameters `/DP`, or with predictor
+  rows readers complete differently (qpdf or MuPDF read the original
+  from such copies). And any differently encoded copy when
+  `max_total_decoded_bytes` ran out while the output was checked (with
+  the default 1 GiB budget, a document whose checked content decodes to
+  more than about 1 GiB; lower budgets accordingly). 0.8.0–0.13.1;
+  0.6.0–0.7.0 keep such copies in any case. `redact` now returns a
+  redaction only when its checks of the output were complete: it
+  refuses a document when a stream it checks cannot be read the way
+  readers read it (its data or its filters do not decode here, or
+  readers disagree on its bytes), or when a work limit
+  (`max_total_decoded_bytes`, `max_reference_depth`) is reached while
+  it checks. Each redaction is one operation for
+  `max_total_decoded_bytes`, and so is each check of its re-parsed
+  output. `Redaction::uninspected` reports a work limit reached while
+  it is taken as an error (it listed drawn images as unused, with a
+  complete inventory).
+
+### Fixed
+- Streams readers decode now decode here too, in every use (rendering,
+  text extraction, redaction): Flate and LZW predictors at 1, 2, 4 and
+  16 bits per component and with up to 32 colours (TIFF predictor 2 and
+  the PNG predictors), a last predictor row cut short (decoded as far as
+  it goes), and an empty Flate stream (no content). They were errors.
+  The padding bits after a row of TIFF predictor samples below 8 bits
+  read zero, as readers read them.
 
 ## [0.13.1] - 2026-11-25
 
@@ -1667,7 +1718,8 @@ are possible between minor versions and are recorded here.
   1.1 and Adobe CMap resources under BSD-3-Clause (`NOTICE`,
   `docs/third-party.md`).
 
-[Unreleased]: https://github.com/akam1o/kasane-pdf/compare/v0.13.1...HEAD
+[Unreleased]: https://github.com/akam1o/kasane-pdf/compare/v0.13.2...HEAD
+[0.13.2]: https://github.com/akam1o/kasane-pdf/compare/v0.13.1...v0.13.2
 [0.13.1]: https://github.com/akam1o/kasane-pdf/compare/v0.13.0...v0.13.1
 [0.13.0]: https://github.com/akam1o/kasane-pdf/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/akam1o/kasane-pdf/releases/tag/v0.12.0
