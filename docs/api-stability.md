@@ -146,6 +146,19 @@ rustdoc JSON.
   (`Redaction` is `#[non_exhaustive]`).
 - CLI `redact --remove-usage-rights`.
 
+## 0.13.2 (security fix)
+
+- No signature changes (`cargo semver-checks` against 0.13.1).
+- Behaviour: `redact` returns a redaction only when its checks of the
+  output were complete: a document is refused (`Error::Unsupported`, or
+  `Error::LimitExceeded` for a work limit) when a stream the checks read
+  cannot be read the way readers read it, or when
+  `max_total_decoded_bytes` or `max_reference_depth` is reached while it
+  checks (GHSA-q3h3-hrvx-wx5j). Flate and LZW predictors at 1, 2, 4 and
+  16 bits and up to 32 colours, a short last predictor row and an empty
+  Flate stream now decode, in every use. A security fix, released as a
+  patch as earlier security fixes with behaviour changes were.
+
 ## 0.13.1 (security fix)
 
 - No signature changes (`cargo semver-checks` against 0.13.0).
