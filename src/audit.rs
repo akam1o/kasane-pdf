@@ -305,6 +305,9 @@ pub struct ResidualAudit {
 /// the audit itself cannot run (e.g. the catalog is unreadable).
 pub fn audit_residuals(doc: &Document, limits: &Limits) -> Result<ResidualAudit, Error> {
     limits.validate()?;
+    // The whole audit is one operation (its per-page content parses
+    // share its budget).
+    let _budget = doc.decoded_budget_scope();
     let mut a = Audit {
         doc,
         limits,
@@ -2188,7 +2191,7 @@ impl<'d> Audit<'d> {
                     self.out.incomplete.push(AuditIncomplete {
                         scope: format!("page {} content", p.index() + 1),
                         reason: format!("content parse failed: {}", e.kind()),
-                        limit: false,
+                        limit: matches!(e, Error::LimitExceeded { .. }),
                     });
                     continue;
                 }

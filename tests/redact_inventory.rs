@@ -132,7 +132,7 @@ fn uninspected_roles_are_listed_and_refused_on_request() {
             (36, stream_obj("", b"<body/>")),
             (
                 37,
-                stream_obj("/Type /EmbeddedFile /Filter /FlateDecode", b"x"),
+                stream_obj("/Type /EmbeddedFile /Filter /FlateDecode", &zlib(b"x")),
             ),
         ],
     );
@@ -155,7 +155,7 @@ fn uninspected_roles_are_listed_and_refused_on_request() {
         .find(|i| i.role == DataRole::EmbeddedFile)
         .unwrap();
     assert_eq!(ef.filters, vec!["FlateDecode".to_string()]);
-    assert_eq!(ef.stream_bytes, Some(1));
+    assert_eq!(ef.stream_bytes, Some(zlib(b"x").len() as u64));
     assert!(
         ef.via.starts_with("/Root/Names/EmbeddedFiles"),
         "{}",
@@ -512,4 +512,14 @@ fn devicen_attributes() {
     let d = Document::from_bytes(&pdf).unwrap();
     let inv = uninspected_data(&d, &Limits::default()).unwrap();
     assert_eq!(inv.uninspected, 0, "{:?}", inv.items);
+}
+
+/// `data` as a zlib stream.
+fn zlib(data: &[u8]) -> Vec<u8> {
+    use std::io::Write;
+    let mut z = Vec::new();
+    let mut e = flate2::write::ZlibEncoder::new(&mut z, flate2::Compression::default());
+    e.write_all(data).unwrap();
+    e.finish().unwrap();
+    z
 }

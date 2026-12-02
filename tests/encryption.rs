@@ -710,13 +710,18 @@ fn damaged_ciphertext_is_a_parse_error() {
             d[n - 17] ^= 0x55;
             d
         });
-        // IV only: empty plaintext, which Flate then refuses.
-        let iv_only = with_stream_data(name, 6, |d| d[..16].to_vec());
-        for pdf in [cut, flip, iv_only] {
+        for pdf in [cut, flip] {
             let doc = Document::open(&pdf, &OpenOptions::new().with_password("usr")).unwrap();
             let e = doc.page_contents(&doc.pages()[0]).unwrap_err();
             assert!(matches!(e, Error::Parse(_)), "{name}: {e:?}");
         }
+        // IV only: an empty plaintext, an empty Flate stream — no content.
+        let iv_only = with_stream_data(name, 6, |d| d[..16].to_vec());
+        let doc = Document::open(&iv_only, &OpenOptions::new().with_password("usr")).unwrap();
+        assert_eq!(
+            doc.page_contents(&doc.pages()[0]).unwrap(),
+            vec![Vec::<u8>::new()]
+        );
         // A truncated encrypted string (the /Info title) likewise.
         let short = edited(name, 2, "/Title <", "/Title <00");
         let doc = Document::open(&short, &OpenOptions::new().with_password("usr")).unwrap();

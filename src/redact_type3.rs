@@ -658,16 +658,28 @@ pub(crate) fn prune_type3(
     output: &[u8],
     limits: &Limits,
 ) -> Result<Option<Pruned>, Error> {
-    // Cheap exit: no Type 3 font in the input.
-    let any = input.xref_entries().any(|(r, _)| {
-        matches!(input.resolve(r), Ok(Object::Dict(d))
-            if d.get(b"Subtype".as_slice()).and_then(|s| s.as_name()) == Some(b"Type3"))
-    });
+    // Cheap exit: no Type 3 font in the input. An object that does not
+    // resolve is not one; a work limit reached resolving it is an error
+    // (never "no Type 3 font", which would skip the pruning and its check).
+    let mut any = false;
+    for (r, _) in input.xref_entries() {
+        match input.resolve(r) {
+            Ok(Object::Dict(d))
+                if d.get(b"Subtype".as_slice()).and_then(|s| s.as_name()) == Some(b"Type3") =>
+            {
+                any = true;
+                break;
+            }
+            Err(e @ Error::LimitExceeded { .. }) => return Err(e),
+            _ => {}
+        }
+    }
     if !any {
         return Ok(None);
     }
     let before = usage(input, limits)?;
     let out = Document::from_bytes_with_limits(output, limits.clone())?;
+    let _out_budget = out.decoded_budget_scope();
     let after = usage(&out, limits)?;
     let empty = BTreeSet::new();
     let refs: Vec<IndirectRef> = out

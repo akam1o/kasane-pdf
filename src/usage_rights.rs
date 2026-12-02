@@ -898,6 +898,7 @@ pub(crate) fn check_output(
             e.kind().as_str()
         ))
     })?;
+    let _out_budget = out.decoded_budget_scope();
     let s =
         scan(&out, limits).map_err(|_| residual("the output could not be searched completely"))?;
     if s.signature_like > 0 || s.byte_ranges > 0 {

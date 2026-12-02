@@ -389,6 +389,22 @@ pub fn redact(
     // One operation (inspection, edit, output rewrite): one decoded-bytes
     // budget, which nested scopes (the rewrite's) never reset.
     let _budget = doc.decoded_budget_scope();
+    // Backstop over every step on the input (usage rights, embedded
+    // fonts, the redaction itself): a budget that refused a read of it
+    // refuses the redaction.
+    let refusals = doc.budget_refusals();
+    let r = redact_steps(doc, specs, options);
+    if r.is_ok() && doc.budget_refusals() != refusals {
+        return Err(doc.last_refusal().expect("a refusal was counted"));
+    }
+    r
+}
+
+fn redact_steps(
+    doc: &Document,
+    specs: &[PageSpec],
+    options: &RedactOptions,
+) -> Result<Redaction, Error> {
     if options.usage_rights == crate::rewrite_policy::UsageRightsPolicy::Remove
         && names_usage_rights(doc)
     {
@@ -503,6 +519,7 @@ fn verify_against_signed_input(
     plan: &crate::usage_rights::Plan,
 ) -> Result<(), Error> {
     let out = Document::from_bytes_with_limits(output, limits.clone())?;
+    let _out_budget = out.decoded_budget_scope();
     crate::usage_rights::check_redacted(doc, &out, plan, limits)?;
     let idx = crate::redact_verify::Index::build(&out, limits)?;
     let graph = crate::redact_verify::RefGraph::build(&out, &idx, limits)?;
@@ -510,6 +527,9 @@ fn verify_against_signed_input(
     let edited: BTreeSet<usize> = specs.iter().map(|(p, _)| *p).collect();
     crate::redact_verify::check_use(doc, &out, &idx, &graph, &edited, limits)?;
     crate::redact_verify::check_removed_annotations(doc, &out, &idx, &graph, &edited)?;
+    if out.budget_refusals() != 0 {
+        return Err(out.last_refusal().expect("a refusal was counted"));
+    }
     Ok(())
 }
 
@@ -522,6 +542,9 @@ fn redact_doc(
     // The document redacted may be one made on the way (fonts embedded,
     // usage rights removed): the same one budget over its whole edit.
     let _budget = doc.decoded_budget_scope();
+    // Backstop: a document budget that refused a read anywhere in this
+    // redaction — a reader that then went on with "absent" — refuses it.
+    let refusals = doc.budget_refusals();
     let limits = &options.limits;
     let _fonts = doc.font_cache_scope();
     let info_present = doc.trailer().contains_key(b"Info".as_slice());
@@ -669,8 +692,13 @@ fn redact_doc(
     // edited originals: gone, or still drawn (reported).
     let mut originals = s.original_digests.clone();
     originals.extend(glyph_images);
-    let (out, residual, shown, idx) = verify(
-        &output,
+    // The output, re-parsed, is checked as one operation: one budget
+    // over every check below (a check that reads pages must not start
+    // the next from a fresh one).
+    let out = Document::from_bytes_with_limits(&output, limits.clone())?;
+    let _out_budget = out.decoded_budget_scope();
+    let (residual, shown, idx) = verify(
+        &out,
         specs,
         limits,
         &s.removed_shading_digests,
@@ -758,6 +786,12 @@ fn redact_doc(
         });
     }
 
+    if out.budget_refusals() != 0 {
+        return Err(out.last_refusal().expect("a refusal was counted"));
+    }
+    if doc.budget_refusals() != refusals {
+        return Err(doc.last_refusal().expect("a refusal was counted"));
+    }
     Ok(Redaction {
         output,
         fonts_embedded,
@@ -796,22 +830,21 @@ fn redact_doc(
 type Shown = BTreeSet<(usize, bool)>;
 
 fn verify(
-    output: &[u8],
+    out: &Document,
     specs: &[PageSpec],
     limits: &Limits,
     shadings: &[[u8; 32]],
     originals: &[[u8; 32]],
     removed_annots: &[[u8; 32]],
     session: crate::remove_region::SessionOptions,
-) -> Result<(Document, ResidualAudit, Shown, crate::redact_verify::Index), Error> {
+) -> Result<(ResidualAudit, Shown, crate::redact_verify::Index), Error> {
     let fail = |detail: String| Error::Unsupported {
         feature: "redaction output failed verification",
         detail,
     };
-    let out = Document::from_bytes_with_limits(output, limits.clone())?;
     // Every object, resolved once, with its stream digests: the checks
     // below and the invariants after them read this, not the file again.
-    let idx = crate::redact_verify::Index::build(&out, limits)?;
+    let idx = crate::redact_verify::Index::build(out, limits)?;
     if out.xref_section_offsets().len() != 1 {
         return Err(fail("the output has more than one revision".into()));
     }
@@ -831,7 +864,7 @@ fn verify(
         }
     }
     // The same rects find nothing left to remove.
-    let again = regions_edit_session_with(&out, specs, limits, SessionMode::Redact, session)?;
+    let again = regions_edit_session_with(out, specs, limits, SessionMode::Redact, session)?;
     if again.codes_removed_total
         + again.pixels_changed_total
         + again.paths_removed_total
@@ -864,7 +897,7 @@ fn verify(
         // output's pages hold is excused by identity, never by content
         // (two annotations alike are not the same annotation).
         let prints: HashSet<[u8; 32]> = removed_annots.iter().copied().collect();
-        let entries = crate::redact_verify::AnnotEntries::of(&out)?;
+        let entries = crate::redact_verify::AnnotEntries::of(out)?;
         for (r, o) in &idx.objects {
             if entries.find(*r, o, &|d| {
                 prints.contains(&crate::remove_region::annotation_print(d))
@@ -880,7 +913,7 @@ fn verify(
     let originals: HashSet<[u8; 32]> = originals.iter().copied().collect();
     let mut shown: BTreeSet<(usize, bool)> = BTreeSet::new();
     if !originals.is_empty() {
-        let drawn = drawn_xobjects(&out, limits)?;
+        let drawn = drawn_xobjects(out, limits)?;
         for (r, obj) in &idx.objects {
             let Object::Stream { dict, .. } = obj else {
                 continue;
@@ -929,7 +962,7 @@ fn verify(
                     _ => continue,
                 };
                 if resource(d)
-                    && gone.contains(&crate::redact_type3::content_digest(&out, whole, limits)?)
+                    && gone.contains(&crate::redact_type3::content_digest(out, whole, limits)?)
                 {
                     return Err(fail(format!(
                         "object {r} holds a removed shading or tiling pattern"
@@ -939,8 +972,8 @@ fn verify(
             }
         }
     }
-    let residual = audit_residuals(&out, limits)?;
-    Ok((out, residual, shown, idx))
+    let residual = audit_residuals(out, limits)?;
+    Ok((residual, shown, idx))
 }
 
 /// No stream of `out` holds an edited page's original content (stored or
@@ -1039,10 +1072,11 @@ fn verify_xfa_gone(
         while let Some(v) = stack.pop() {
             match v {
                 Object::Stream { dict, data } => {
+                    // A work limit reached decoding it is an error, not
+                    // a stream that cannot hold the packet.
                     let hit = gone.contains(&crate::remove_region::sha256(data))
-                        || out
-                            .decode_stream(dict, data)
-                            .is_ok_and(|d| gone.contains(&crate::remove_region::sha256(&d)));
+                        || crate::redact_verify::decoded_for_check(out, dict, data)?
+                            .is_some_and(|d| gone.contains(&crate::remove_region::sha256(&d)));
                     if hit {
                         return Err(fail(*r));
                     }

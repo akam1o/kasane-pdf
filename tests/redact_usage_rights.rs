@@ -585,3 +585,43 @@ fn the_search_budget_refuses() {
         SignatureRule::UsageRightsNotRemovable
     );
 }
+
+#[test]
+fn removing_usage_rights_is_monotone_in_both_budgets() {
+    // Over max_total_decoded_bytes and max_reference_depth: refused up
+    // to one budget and done from there on — each step's checks (the
+    // signed input's, the unsigned document's, the output's) within
+    // their budgets, none read as "absent" for the limit.
+    let b = ur3_doc(3);
+    for which in ["decoded", "references"] {
+        let ok = |n: u64| {
+            let l = match which {
+                "decoded" => Limits::default().with_max_total_decoded_bytes(n),
+                _ => Limits::default().with_max_reference_depth(n),
+            };
+            Document::from_bytes_with_limits(&b, l.clone())
+                .and_then(|d| redact(&d, &[(0, vec![RECT])], &remove().with_limits(l)))
+                .is_ok()
+        };
+        // Where it is first done (doubling), then every budget around
+        // and below that point.
+        let mut hi = 1u64;
+        while !ok(hi) {
+            hi *= 2;
+            assert!(hi < 1 << 32, "{which}: never done");
+        }
+        let step = (hi / 400).max(1);
+        let mut done_at = None;
+        for n in (1..hi * 2).step_by(step as usize) {
+            if ok(n) {
+                done_at.get_or_insert(n);
+            } else {
+                assert!(
+                    done_at.is_none(),
+                    "{which}: done at {done_at:?}, refused at {n}"
+                );
+            }
+        }
+        assert!(done_at.is_some(), "{which}");
+    }
+}

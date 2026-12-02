@@ -254,6 +254,7 @@ fn check_embedded(
     map: &crate::rewrite::ObjectMap,
 ) -> Result<(), Error> {
     let doc = Document::from_bytes_with_limits(bytes, limits.clone())?;
+    let _budget = doc.decoded_budget_scope();
     let mismatch = |detail: String| Error::Unsupported {
         feature: "embedding a substitute font",
         detail,

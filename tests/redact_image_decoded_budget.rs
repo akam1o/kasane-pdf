@@ -161,9 +161,11 @@ fn a_redaction_pays_its_image_decodes_too() {
     );
     let plain = page(&pad, &[(5, rgb_image())]);
     let masked = page(&pad, &[(5, img), (6, mask)]);
+    // Its 256 samples decoded by the edit, and its 256 bytes decoded
+    // again by the output check (the digests of what the page used).
     assert_eq!(
         threshold(&masked, &*redact_op(MEETS)) - threshold(&plain, &*redact_op(MEETS)),
-        256
+        512
     );
 }
 
