@@ -145,6 +145,8 @@ rustdoc JSON.
 - `Redaction::usage_rights_removed: Option<UsageRightsRemoval>`
   (`Redaction` is `#[non_exhaustive]`).
 - CLI `redact --remove-usage-rights`.
+- `RecoveryRule::NestedBeginTextResetsMatrices` (the enum is
+  `#[non_exhaustive]`; a recovery-mode behaviour only).
 
 ## 0.13.2 (security fix)
 

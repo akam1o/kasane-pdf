@@ -211,6 +211,11 @@ pub enum RecoveryRule {
     /// dictionary needs stays an error (the readers pad differently).
     /// Image redaction keeps refusing such an image.
     ImageSamplesReadAtDictionarySize,
+    /// A `BT` inside a text object (§9.4.1: text objects do not nest)
+    /// sets the text matrix and the text line matrix to the identity,
+    /// and the text object goes on until its `ET` — as Poppler, MuPDF
+    /// and pdf.js read it. Region redaction refuses such content.
+    NestedBeginTextResetsMatrices,
 }
 
 impl fmt::Display for RecoveryRule {
@@ -244,6 +249,9 @@ impl fmt::Display for RecoveryRule {
             }
             RecoveryRule::ImageSamplesReadAtDictionarySize => {
                 "image codestream of another size read as rows of the dictionary's size"
+            }
+            RecoveryRule::NestedBeginTextResetsMatrices => {
+                "BT inside a text object read as resetting the text matrices"
             }
         })
     }

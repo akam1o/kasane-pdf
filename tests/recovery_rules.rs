@@ -8,8 +8,8 @@ mod common;
 
 use common::{build_pdf, jbig2_8x2, stream_obj, unhex, JPEG_40X20};
 use kasane_pdf::{
-    render_page, Document, Error, Limits, OpenOptions, RecoveryRule, RenderOptions, RenderedPage,
-    Warning,
+    extract_text, render_page, Document, Error, Limits, OpenOptions, RecoveryRule, RenderOptions,
+    RenderedPage, TextOptions, Warning,
 };
 
 fn page(content: &[u8], page_extra: &str, extra: &[(u32, Vec<u8>)]) -> Vec<u8> {
@@ -1013,4 +1013,87 @@ fn degenerate_page_boxes_are_replaced_only_in_recovery() {
             "{boxes}"
         );
     }
+}
+
+/// A page drawing `content` with Helvetica as /F1.
+fn text_page(content: &[u8]) -> Vec<u8> {
+    build_pdf(&[
+        (1, b"<< /Type /Catalog /Pages 2 0 R >>".to_vec()),
+        (2, b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_vec()),
+        (
+            3,
+            b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] \
+              /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>"
+                .to_vec(),
+        ),
+        (4, stream_obj("", content)),
+        (
+            5,
+            b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_vec(),
+        ),
+    ])
+}
+
+fn nested_bt(rules: &[RecoveryRule]) -> usize {
+    rules
+        .iter()
+        .filter(|r| matches!(r, RecoveryRule::NestedBeginTextResetsMatrices))
+        .count()
+}
+
+#[test]
+fn nested_begin_text_resets_the_matrices_only_in_recovery() {
+    // The second BT comes before the first text object's ET. Poppler,
+    // MuPDF and pdf.js place "B" at 60 70 (the matrices reset), as
+    // after an ET; strict mode refuses the stream.
+    let nested = text_page(b"BT /F1 10 Tf 10 20 Td (A) Tj BT 60 70 Td (B) Tj ET");
+    let strict = Document::from_bytes(&nested).unwrap();
+    let e = strict.page_operations(&strict.pages()[0]).unwrap_err();
+    assert!(e.to_string().contains("nested BT without ET"), "{e}");
+    assert!(render(&strict).is_err());
+
+    let rec = Document::from_bytes_recovering(&nested).unwrap();
+    let t = extract_text(&rec, &rec.pages()[0], &TextOptions::default()).unwrap();
+    let at: Vec<(Option<String>, (f64, f64))> = t
+        .chars
+        .iter()
+        .map(|c| (c.unicode.clone(), c.origin))
+        .collect();
+    assert_eq!(
+        at,
+        vec![
+            (Some("A".into()), (10.0, 20.0)),
+            (Some("B".into()), (60.0, 70.0))
+        ]
+    );
+    render(&rec).unwrap();
+    assert_eq!(
+        nested_bt(&recovery_rules(&rec)),
+        2,
+        "extraction and render each record it"
+    );
+
+    // A conforming file is read the same in both modes, with no rule.
+    let ok = text_page(b"BT /F1 10 Tf 10 20 Td (A) Tj ET BT 60 70 Td (B) Tj ET");
+    let d = Document::from_bytes_recovering(&ok).unwrap();
+    render(&d).unwrap();
+    assert_eq!(nested_bt(&recovery_rules(&d)), 0);
+}
+
+#[test]
+fn a_nested_begin_text_keeps_one_text_clip() {
+    // Tr 7 glyphs before and after the nested BT build one clip, as
+    // Poppler and MuPDF draw it: the fill shows inside both glyphs. Two
+    // separate text objects would intersect their clips (nothing shown).
+    let glyph = |r: &RenderedPage, x: u32, y: u32| px(r, x, y) == (0, 0, 255);
+    let nested = text_page(
+        b"BT /F1 60 Tf 7 Tr 5 10 Td (I) Tj BT 50 10 Td (I) Tj ET 0 0 1 rg 0 0 100 100 re f",
+    );
+    let rec = Document::from_bytes_recovering(&nested).unwrap();
+    let r = render(&rec).unwrap();
+    let left = (0..r.width() / 2).any(|x| (0..r.height()).any(|y| glyph(&r, x, y)));
+    let right = (r.width() / 2..r.width()).any(|x| (0..r.height()).any(|y| glyph(&r, x, y)));
+    assert!(left && right, "both glyphs clip: left {left} right {right}");
+    // Above the glyphs the clip hides the fill.
+    assert_eq!(px(&r, r.width() / 2, 0), (255, 255, 255));
 }

@@ -7,6 +7,12 @@ versions follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- Recovery mode: a `BT` inside a text object (§9.4.1 forbids it) is
+  read as Poppler, MuPDF and pdf.js read it — the text and line
+  matrices reset, the text object goes on — and recorded as
+  `RecoveryRule::NestedBeginTextResetsMatrices`
+  (`docs/recovery-mode.md`, R8). Strict mode still refuses it; region
+  redaction refuses such content in recovery mode.
 - `redact`: image masks (`/ImageMask true`) meeting a rect are redacted
   instead of refused: a copy with the samples inside the rects set to
   the value that paints nothing (per `/Decode` `[0 1]` or `[1 0]`), the

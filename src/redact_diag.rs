@@ -4194,17 +4194,32 @@ fn image_mask(doc: &Document, dict: &crate::object::Dict) -> bool {
 /// Redaction: content whose literal strings hold an unescaped carriage
 /// return is refused — §7.3.4.2 reads one (alone or in CRLF) as a line
 /// feed, Poppler and pdf.js keep it, so the glyph codes and the
-/// positions after them depend on the reader.
+/// positions after them depend on the reader. So is content with a
+/// recovered `BT` inside a text object (R8).
 pub(crate) fn refuse_raw_cr(warnings: &[crate::Warning]) -> Result<(), Error> {
     for w in warnings {
-        if let crate::Warning::LiteralStringCarriageReturn { strings } = w {
-            return Err(Error::Unsupported {
-                feature: "redaction of content with an unescaped carriage return in a string",
-                detail: format!(
-                    "{strings} literal string(s) — readers differ on whether it is a line \
-                     feed (§7.3.4.2), and so on the codes shown and where"
-                ),
-            });
+        match w {
+            crate::Warning::LiteralStringCarriageReturn { strings } => {
+                return Err(Error::Unsupported {
+                    feature: "redaction of content with an unescaped carriage return in a string",
+                    detail: format!(
+                        "{strings} literal string(s) — readers differ on whether it is a line \
+                         feed (§7.3.4.2), and so on the codes shown and where"
+                    ),
+                });
+            }
+            // A recovered nested BT: the walk reads it as the readers
+            // do, but the output would carry a construct none writes.
+            crate::Warning::RecoveryApplied {
+                rule: crate::RecoveryRule::NestedBeginTextResetsMatrices,
+                ..
+            } => {
+                return Err(Error::Unsupported {
+                    feature: "redaction of content with a BT inside a text object",
+                    detail: "a recovered nested text object (§9.4.1)".into(),
+                });
+            }
+            _ => {}
         }
     }
     Ok(())
