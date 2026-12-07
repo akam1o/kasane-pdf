@@ -1042,6 +1042,78 @@ fn invalid_form_xobjects() {
     );
 }
 
+// ---- R8: a BT inside a text object ---------------------------------------
+
+#[test]
+fn nested_begin_text() {
+    // Recovery reads the nested BT as the readers do (the matrices
+    // reset, the text object goes on); the redaction refuses it, on
+    // the page or in a form, near the rect or far from it.
+    const RULE: &[RecoveryRule] = &[R::NestedBeginTextResetsMatrices];
+    const CAUSE: &str = "a BT inside a text object";
+    case(
+        "nested BT around the secret",
+        |v| {
+            page(&format!(
+                "BT /F1 10 Tf 10 50 Td (PUBLIC) Tj BT 80 100 Td ({}) Tj ET {KEPT}",
+                secret(v)
+            ))
+        },
+        strict(false, Refused("nested BT without ET")),
+        recovery(true, RULE, Refused(CAUSE)),
+    );
+    case(
+        "nested BT far from the rect",
+        |v| {
+            page(&format!(
+                "{} BT /F1 10 Tf 10 50 Td (PUBLIC) Tj {KEPT}",
+                shown(v)
+            ))
+        },
+        strict(false, Refused("nested BT without ET")),
+        recovery(true, RULE, Refused(CAUSE)),
+    );
+    case(
+        "nested BT inside a form",
+        form_page("/BBox [0 0 200 200]", |v| {
+            format!(
+                "BT /F1 10 Tf 10 50 Td (PUBLIC) Tj BT 80 100 Td ({}) Tj ET",
+                secret(v)
+            )
+        }),
+        strict(false, Refused("nested BT without ET")),
+        recovery(true, RULE, Refused(CAUSE)),
+    );
+    // In a tiling pattern's cell, painted far from the rect: the
+    // redaction walk does not read the cell; its use is undecided in
+    // both modes, as when it does not parse.
+    case(
+        "nested BT in a tiling pattern",
+        |v| {
+            let cell = format!(
+                "BT /F1 10 Tf 1 2 Td (PUB) Tj BT 3 4 Td ({}) Tj ET",
+                secret(v)
+            );
+            doc(
+                &format!("q /Pattern cs /P1 scn 0 0 40 40 re f Q {KEPT}"),
+                "/Pattern << /P1 32 0 R >>",
+                "",
+                true,
+                vec![(
+                    32,
+                    stream_obj(
+                        "/PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 40 40] \
+                         /XStep 40 /YStep 40 /Resources << /Font << /F1 20 0 R >> >>",
+                        cell.as_bytes(),
+                    ),
+                )],
+            )
+        },
+        strict(false, Refused("redaction output failed verification")),
+        recovery(true, RULE, Refused("redaction output failed verification")),
+    );
+}
+
 // ---- R3: functions and shadings ------------------------------------------
 
 fn shading_doc(shading: &str, content: String) -> Vec<u8> {

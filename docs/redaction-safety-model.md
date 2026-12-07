@@ -326,6 +326,8 @@ established by `tests/redact_recovery.rs` (R0 in
   - an undefined marked-content property;
   - an ignored soft mask;
   - an invalid `/Differences` entry in a font that stays in the output;
+  - a `BT` inside a text object (R8) on a page it edits or in what that
+    page draws (`redact`; the content editors write it as a `Tm`);
   - a padded encryption key (and every encrypted document: the writers
     do not encrypt).
 

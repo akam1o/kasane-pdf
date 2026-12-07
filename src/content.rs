@@ -1049,10 +1049,22 @@ impl<'a> ContentParser<'a> {
             b"BT" => {
                 self.expect_operands(0, n_operands, op, offset)?;
                 if self.in_text {
-                    return Err(Error::Structure("nested BT without ET".into()));
+                    if self.lenient {
+                        // Recovery rule: a BT inside a text object only
+                        // resets the text and line matrices; the text
+                        // object (and a clip its glyphs build) goes on.
+                        self.warnings.push(Warning::RecoveryApplied {
+                            rule: RecoveryRule::NestedBeginTextResetsMatrices,
+                            detail: format!("at byte {offset}"),
+                        });
+                        Operation::SetTextMatrix(Matrix::IDENTITY)
+                    } else {
+                        return Err(Error::Structure("nested BT without ET".into()));
+                    }
+                } else {
+                    self.in_text = true;
+                    Operation::BeginText
                 }
-                self.in_text = true;
-                Operation::BeginText
             }
             b"ET" => {
                 self.expect_operands(0, n_operands, op, offset)?;

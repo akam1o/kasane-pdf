@@ -1090,6 +1090,22 @@ impl Walk<'_> {
                 return Ok(None);
             }
         };
+        // A recovered nested BT (R8): strict mode does not parse this
+        // stream, so neither is it decided here.
+        if warnings.iter().any(|w| {
+            matches!(
+                w,
+                crate::Warning::RecoveryApplied {
+                    rule: crate::RecoveryRule::NestedBeginTextResetsMatrices,
+                    ..
+                }
+            )
+        }) {
+            self.undecided(format!(
+                "stream {r} has a BT inside a text object (recovery mode)"
+            ));
+            return Ok(None);
+        }
         Ok(Some(Frame {
             ops,
             res,

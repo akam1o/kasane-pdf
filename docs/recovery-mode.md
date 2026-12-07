@@ -35,6 +35,7 @@ together with its cases there (R0 in
 | `FunctionExtraInputsIgnored` (R3, v0.11) | a type 2 or 3 function whose `/Domain` gives more than one input | the first input used | as strict mode (see below) |
 | `ShadingOutputsTruncated` (R3, v0.11) | a shading function with more outputs than the colour space has components | the first outputs used | as strict mode (see below) |
 | `ImageSamplesReadAtDictionarySize` (R4, v0.11) | an image whose JBIG2 page or JPEG frame is not the dictionary's size | the samples read as rows of the dictionary's size | refused where the image meets a rect |
+| `NestedBeginTextResetsMatrices` (R8) | a `BT` inside a text object | the text and line matrices reset; the text object goes on | refused |
 
 ## R1 — operators with the wrong number of operands
 
@@ -242,3 +243,33 @@ recovered reading:
   producer may have meant.
 - The byte bound covers what grows with the frame. Buffers of a fixed
   size (metadata segments, decoder threads) are as in strict mode.
+
+## R8 — a `BT` inside a text object
+
+**The construct.** A `BT` before the `ET` of the text object it is in
+(§9.4.1: text objects do not nest), as in `BT … (A) Tj BT … (B) Tj ET`;
+often a `/Contents` array whose first part leaves its text object open.
+Strict mode refuses the content stream: `Error::Structure("nested BT
+without ET")`.
+
+**Readers agree.** Measured on synthetic pages with Poppler 26.10,
+MuPDF 1.28 and pdf.js 6.5: the nested `BT` sets the text matrix and the
+text line matrix to the identity, as any `BT` does, and nothing else.
+The text object goes on until the next `ET`: with a clipping text mode
+(`Tr` 4–7), the glyphs on both sides of the nested `BT` build one clip,
+applied at that `ET` (Poppler and MuPDF; the pdf.js set-up used here
+draws no text clip for a non-embedded font, so it could not be checked).
+
+**Recovery mode.** The nested `BT` is read as `1 0 0 1 0 0 Tm` within the
+open text object; `NestedBeginTextResetsMatrices` records its position.
+
+**Region redaction** (`redact`) refuses a page it edits whose content
+has a recovered nested `BT`, or anything it draws — a form, an
+annotation appearance, a soft-mask group or a Type 3 glyph; in a tiling
+pattern's cell its use is undecided, as when the cell does not parse in
+strict mode, and the output's verification fails. Pages not named are
+kept as they are, as in strict mode. The walk would read it as
+the readers do, but the output would carry a construct no writer
+produces. The content editors (`remove_region`, `remove_text`,
+`remove_image_region`), which are not redaction, write it as
+`1 0 0 1 0 0 Tm` in what the edited page draws.
