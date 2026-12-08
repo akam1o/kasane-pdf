@@ -62,6 +62,12 @@ versions follow [Semantic Versioning](https://semver.org/).
   still counts as hidden. (#85)
 
 ### Fixed
+- Content parsing: an `EI` straight after inline image data of a fixed
+  length (from `/W` `/H` `/BPC` and the colour space, or the DCT,
+  ASCIIHex or ASCII85 end marker) now ends the image instead of failing
+  the parse; white space is required after `ID` only (§8.9.7). The `EI`
+  must still be delimited after it. Redaction still refuses inline
+  images.
 - `Document::page_contents`, `page_operations`, `page_operations_counted`
   and `page_operations_named`: reading one page's content is one
   operation for `max_total_decoded_bytes`, its parse (inline CCITT trial

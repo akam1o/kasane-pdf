@@ -706,6 +706,120 @@ fn inline_image_is_delimited_by_its_computed_length() {
 }
 
 #[test]
+fn inline_image_ei_may_follow_data_of_a_fixed_length_directly() {
+    // The data's end is fixed (by /W /H /BPC, or by the filter's own end
+    // marker): an `EI` right after its last byte ends the image, and the
+    // parse resumes after it. §8.9.7 asks for white space after `ID`
+    // only.
+    let jpeg_end = b"\xff\xd8\xff\xd9";
+    let mut dct = b"q BI /W 1 /H 1 /BPC 8 /CS /G /F /DCT ID ".to_vec();
+    dct.extend_from_slice(jpeg_end);
+    dct.extend_from_slice(b"EI Q");
+    let cases: Vec<(Vec<u8>, &[u8], Option<Operation>)> = vec![
+        (
+            b"q BI /W 8 /H 2 /BPC 1 /IM true ID \xfc\xfcEI Q".to_vec(),
+            b"\xfc\xfc",
+            Some(Operation::RestoreState),
+        ),
+        (
+            b"BI /W 2 /H 1 /BPC 8 /CS /G ID abEI/F1 1 Tf".to_vec(),
+            b"ab",
+            Some(Operation::SetTextFont {
+                font: b"F1".to_vec(),
+                size: 1.0,
+            }),
+        ),
+        // The data's own last bytes are "EI".
+        (
+            b"q BI /W 2 /H 1 /BPC 8 /CS /G ID EIEI Q".to_vec(),
+            b"EI",
+            Some(Operation::RestoreState),
+        ),
+        (
+            b"q BI /W 1 /H 1 /BPC 8 /CS /G /F /AHx ID 7f>EI Q".to_vec(),
+            b"7f>",
+            Some(Operation::RestoreState),
+        ),
+        (
+            b"q BI /W 1 /H 1 /BPC 8 /CS /G /F /A85 ID z~>EI Q".to_vec(),
+            b"z~>",
+            Some(Operation::RestoreState),
+        ),
+        (dct, jpeg_end, Some(Operation::RestoreState)),
+        // `EI` ends the stream, or is followed by a delimiter.
+        (b"BI /W 2 /H 1 /BPC 8 /CS /G ID abEI".to_vec(), b"ab", None),
+        (
+            b"BI /W 2 /H 1 /BPC 8 /CS /G ID abEI[(x)] TJ".to_vec(),
+            b"ab",
+            Some(Operation::ShowTextAdjusted(vec![TJItem::Text(
+                b"x".to_vec(),
+            )])),
+        ),
+        (
+            b"BI /W 2 /H 1 /BPC 8 /CS /G ID abEI<78> Tj".to_vec(),
+            b"ab",
+            Some(Operation::ShowText(b"x".to_vec())),
+        ),
+        (
+            b"BI /W 2 /H 1 /BPC 8 /CS /G ID abEI(x) Tj".to_vec(),
+            b"ab",
+            Some(Operation::ShowText(b"x".to_vec())),
+        ),
+        (
+            b"BI /W 2 /H 1 /BPC 8 /CS /G ID abEI%c".to_vec(),
+            b"ab",
+            None,
+        ),
+    ];
+    for (stream, data, next) in cases {
+        let ops = ops_of(&stream).unwrap_or_else(|e| panic!("{e}: {stream:?}"));
+        let at = ops
+            .iter()
+            .position(|o| matches!(o, Operation::InlineImage { .. }))
+            .unwrap_or_else(|| panic!("{ops:?}"));
+        match &ops[at] {
+            Operation::InlineImage { data: d, .. } => assert_eq!(d, data, "{stream:?}"),
+            other => panic!("{other:?}"),
+        }
+        assert_eq!(ops.get(at + 1), next.as_ref(), "{stream:?}");
+        assert_eq!(ops.len(), at + 1 + usize::from(next.is_some()), "{ops:?}");
+    }
+}
+
+#[test]
+fn inline_image_ei_must_still_be_delimited_after() {
+    // An `EI` glued to the next token does not end the image.
+    let mut dct = b"BI /W 1 /H 1 /BPC 8 /CS /G /F /DCT ID \xff\xd8\xff\xd9".to_vec();
+    dct.extend_from_slice(b"EIx");
+    for stream in [
+        b"BI /W 2 /H 1 /BPC 8 /CS /G ID abEIx".to_vec(),
+        b"BI /W 1 /H 1 /BPC 8 /CS /G /F /AHx ID 7f>EIx".to_vec(),
+        b"BI /W 1 /H 1 /BPC 8 /CS /G /F /A85 ID z~>EIx".to_vec(),
+        dct,
+    ] {
+        let e = ops_of(&stream).unwrap_err();
+        assert!(
+            e.to_string().contains("does not end with EI"),
+            "{e}: {stream:?}"
+        );
+    }
+    // Data shorter than the fixed length: the image runs past the `EI`.
+    let e = ops_of(b"BI /W 3 /H 1 /BPC 8 /CS /G ID abEI Q").unwrap_err();
+    assert!(e.to_string().contains("does not end with EI"), "{e}");
+}
+
+#[test]
+fn inline_image_ei_is_unchanged_where_the_data_end_is_scanned_for() {
+    // An unknown length (a named colour space): the scan for a delimited
+    // `EI` is unchanged — one glued to the data is not the end.
+    let ops = ops_of(b"q BI /W 2 /H 1 /BPC 8 /CS /CS0 ID abEI xy EI Q").unwrap();
+    match &ops[1] {
+        Operation::InlineImage { data, .. } => assert_eq!(data, b"abEI xy"),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
 fn inline_image_flate_data_containing_ei_is_not_cut_short() {
     // Compressed bytes that contain a delimited " EI " must not end
     // the image: only a complete zlib stream before an EI counts.
