@@ -1466,25 +1466,23 @@ fn inline_dict_get<'a>(dict: &'a Dict, full: &[u8], abbr: &[u8]) -> Option<&'a O
 
 /// `true` when `input[i..]` is `EI` delimited on both sides.
 fn is_ei_at(input: &[u8], i: usize, start: usize) -> bool {
-    if i + 2 > input.len() || &input[i..i + 2] != b"EI" {
-        return false;
-    }
-    let before_ok = i == start || crate::lexer::is_white(input[i - 1]);
-    let after_ok = i + 2 == input.len()
-        || crate::lexer::is_white(input[i + 2])
-        || matches!(input[i + 2], b'/' | b'[' | b'<' | b'(' | b'%');
-    before_ok && after_ok
+    let before_ok = i == start || (i > 0 && crate::lexer::is_white(input[i - 1]));
+    before_ok && is_ei_delimited_after(input, i)
+}
+
+/// `true` when `input[i..]` is `EI` delimited on its right side.
+fn is_ei_delimited_after(input: &[u8], i: usize) -> bool {
+    i + 2 <= input.len()
+        && &input[i..i + 2] == b"EI"
+        && (i + 2 == input.len()
+            || crate::lexer::is_white(input[i + 2])
+            || matches!(input[i + 2], b'/' | b'[' | b'<' | b'(' | b'%'))
 }
 
 /// The first `EI` at or after `from` that is delimited on its right
 /// side only (the byte before it may be image data).
 fn next_ei_after_delimited(input: &[u8], from: usize) -> Option<usize> {
-    (from..input.len().saturating_sub(1)).find(|&i| {
-        &input[i..i + 2] == b"EI"
-            && (i + 2 == input.len()
-                || crate::lexer::is_white(input[i + 2])
-                || matches!(input[i + 2], b'/' | b'[' | b'<' | b'(' | b'%'))
-    })
+    (from..input.len().saturating_sub(1)).find(|&i| is_ei_delimited_after(input, i))
 }
 
 /// The first delimited `EI` at or after `from`.
@@ -1514,12 +1512,18 @@ fn inline_image_end(
         context: "inline image data",
     };
     let finish = |data_end: usize| -> Result<(usize, usize), Error> {
-        // Optional whitespace, then `EI`.
+        // Optional whitespace, then `EI`. Where the data's end is fixed
+        // (by the dictionary or the filter's end marker), an `EI` right
+        // after its last byte is that end too: no white space is needed
+        // before it (§8.9.7 asks for one after `ID` only). Poppler and
+        // MuPDF read it so; pdf.js too, except that it leaves the last
+        // row of an unfiltered image blank when such an `EI` ends the
+        // stream.
         let mut p = data_end;
         while p < input.len() && crate::lexer::is_white(input[p]) {
             p += 1;
         }
-        if is_ei_at(input, p, start) {
+        if is_ei_at(input, p, start) || (p == data_end && is_ei_delimited_after(input, p)) {
             Ok((data_end, p + 2))
         } else {
             Err(Error::Parse(format!(
