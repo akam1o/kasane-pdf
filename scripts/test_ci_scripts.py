@@ -131,13 +131,279 @@ class E2Fetch(unittest.TestCase):
         lock = {"snapshot": "https://x"}
         p = {"path": "pool/a.deb", "sha256": "0" * 64}
         orig = self.e2.fetch
-        self.e2.fetch = lambda url: b"not the package"
+        self.e2.fetch = lambda url, deadline=None: b"not the package"
         try:
             with self.assertRaises(SystemExit) as e:
                 self.e2.package(p, lock, None)
             self.assertIn("is not the lock's", str(e.exception))
         finally:
             self.e2.fetch = orig
+
+    def test_the_cache_is_checked_against_the_lock(self):
+        """A cached package is used only when it is the lock's; one that is
+        not is discarded and downloaded again (and a download that is not
+        the lock's is never cached); with nothing to download, it fails."""
+        import hashlib
+        import tempfile
+        import urllib.error
+
+        good = self.deb()
+        lock = {"snapshot": "https://x"}
+        p = {"path": "pool/a.deb", "sha256": hashlib.sha256(good).hexdigest()}
+        orig = self.e2.fetch
+        fetched = []
+        try:
+            with tempfile.TemporaryDirectory() as cache:
+                path = os.path.join(cache, "a.deb")
+                # A hit: no download.
+                open(path, "wb").write(good)
+                self.e2.fetch = lambda url, deadline=None: fetched.append(url) or good
+                self.assertIn("x/y", self.e2.package(p, lock, cache))
+                self.assertEqual(fetched, [])
+                # Damaged, truncated, missing: downloaded, checked, cached.
+                for bad in (good[:-1] + b"\0", good[:10], None):
+                    if bad is None:
+                        os.remove(path)
+                    else:
+                        open(path, "wb").write(bad)
+                    self.assertIn("x/y", self.e2.package(p, lock, cache))
+                    self.assertEqual(open(path, "rb").read(), good)
+                self.assertEqual(len(fetched), 3)
+                # Damaged and the download is not the lock's either: exit 1,
+                # nothing cached.
+                open(path, "wb").write(b"junk")
+                self.e2.fetch = lambda url, deadline=None: b"also junk"
+                with self.assertRaises(SystemExit):
+                    self.e2.package(p, lock, cache)
+                self.assertFalse(os.path.exists(path))
+                # Damaged and the snapshot unreachable: the error, not the file.
+                open(path, "wb").write(b"junk")
+
+                def down(url, deadline=None):
+                    raise urllib.error.URLError("down")
+                self.e2.fetch = down
+                with self.assertRaises(urllib.error.URLError):
+                    self.e2.package(p, lock, cache)
+        finally:
+            self.e2.fetch = orig
+
+    def deb(self):
+        """A minimal .deb (ar: debian-binary, control.tar.gz, data.tar.gz
+        holding x/y) that e2lib.deb_members reads."""
+        import tarfile
+
+        def tgz(members):
+            b = io.BytesIO()
+            with tarfile.open(fileobj=b, mode="w:gz") as t:
+                for name, body in members:
+                    i = tarfile.TarInfo(name)
+                    i.size = len(body)
+                    t.addfile(i, io.BytesIO(body))
+            return b.getvalue()
+
+        def ar(members):
+            out = b"!<arch>\n"
+            for name, body in members:
+                out += f"{name:<16}{0:<12}{0:<6}{0:<6}{100644:<8}{len(body):<10}`\n".encode() + body
+                if len(body) % 2:
+                    out += b"\n"
+            return out
+
+        return ar([("debian-binary", b"2.0\n"), ("control.tar.gz", tgz([("./control", b"x")])),
+                   ("data.tar.gz", tgz([("./x/y", b"z")]))])
+
+    def test_downloads_stop_at_the_deadline(self):
+        urlopen, calls = self.opener([503, 503, b"deb"])
+        t = [0.0]
+
+        def sleep(s):
+            t[0] += s
+        with self.assertRaises(SystemExit) as e:
+            self.e2.fetch("https://x/a.deb", sleep=sleep, urlopen=urlopen, deadline=10.0, clock=lambda: t[0])
+        self.assertIn("longer than", str(e.exception))
+        self.assertEqual(len(calls), 2)  # 503 (wait 7), 503 (wait 4): past 10 s, no third request
+        # No request may run past the deadline either.
+        timeouts = []
+
+        def urlopen(req, timeout):
+            timeouts.append(timeout)
+            return contextlib.nullcontext(io.BytesIO(b"deb"))
+        self.e2.fetch("https://x/a.deb", urlopen=urlopen, deadline=1000.0, clock=lambda: 900.0)
+        self.e2.fetch("https://x/a.deb", urlopen=urlopen)
+        self.assertEqual(timeouts, [100.0, 300])
+
+
+class SnapshotCopy(unittest.TestCase):
+    """The cmyk-policy job's copy of the archive snapshot
+    (scripts/ci-snapshot-mirror.py, ci-snapshot-apt.sh) and the pins'
+    check that apt reads the snapshot (scripts/ci-reference-pins.py)."""
+
+    SNAP = "20261130T000000Z"
+
+    @classmethod
+    def setUpClass(cls):
+        cls.mirror = load("snapshot_mirror", "scripts/ci-snapshot-mirror.py")
+        cls.pins = load("reference_pins", "scripts/ci-reference-pins.py")
+
+    def tree(self, tmp):
+        """apt's lists and archives after a run that read the snapshot."""
+        import hashlib
+
+        lists, debs = os.path.join(tmp, "lists"), os.path.join(tmp, "archives")
+        os.makedirs(lists)
+        os.makedirs(debs)
+        pre = f"snapshot.ubuntu.com_ubuntu_{self.SNAP}_dists_"
+        good = b"a package"
+        packages = (f"Package: a\nFilename: pool/main/a/a/a_2.0-1_amd64.deb\n"
+                    f"SHA256: {hashlib.sha256(good).hexdigest()}\n\n")
+        files = {pre + "resolute_InRelease": b"signed",
+                 pre + "resolute_main_binary-amd64_Packages": packages.encode(),
+                 # Not the snapshot's: never copied.
+                 "archive.ubuntu.com_ubuntu_dists_resolute_InRelease": b"current",
+                 "lock": b""}
+        for n, b in files.items():
+            open(os.path.join(lists, n), "wb").write(b)
+        # The archive name carries the epoch; the pool name does not.
+        open(os.path.join(debs, "a_1%3a2.0-1_amd64.deb"), "wb").write(good)
+        open(os.path.join(debs, "b_1.0_amd64.deb"), "wb").write(b"in no index")
+        return lists, debs
+
+    def pins_of(self, closure=None):
+        import hashlib
+        return {"apt_snapshot": self.SNAP,
+                "packages": [{"name": "a", "version": "1:2.0-1",
+                              "sha256": hashlib.sha256(b"a package").hexdigest()}],
+                "closure": closure or {}}
+
+    def inrelease(self, body=b"signed"):
+        import hashlib
+        return f"{hashlib.sha256(body).hexdigest()}  dists/resolute/InRelease\n"
+
+    def test_the_copy_is_written_only_when_it_can_serve_the_job(self):
+        import hashlib
+        with tempfile.TemporaryDirectory() as tmp:
+            lists, debs = self.tree(tmp)
+            out = os.path.join(tmp, "copy")
+            root = os.path.join(out, self.SNAP)
+
+            def build(pins, inrelease):
+                with contextlib.redirect_stdout(io.StringIO()) as o:
+                    rc = self.mirror.build(self.SNAP, out, (debs,), lists=lists, pins=pins, inrelease=inrelease)
+                return rc, o.getvalue()
+            self.assertEqual(build(self.pins_of(), self.inrelease())[0], 0)
+            self.assertTrue(os.path.isdir(root))
+            for pins, inrelease, why in [
+                # Another InRelease than the snapshot's recorded one.
+                (self.pins_of(), self.inrelease(b"another date"), "recorded"),
+                # An InRelease recorded but not in the copy.
+                (self.pins_of(), self.inrelease() + self.inrelease().replace("resolute/", "resolute-updates/"), "recorded"),
+                # A closure .deb the copy lacks (b's SHA-256 is in no index).
+                (self.pins_of({"b_1.0_amd64.deb": hashlib.sha256(b"in no index").hexdigest()}),
+                 self.inrelease(), "b_1.0_amd64.deb: pinned, not in the copy"),
+            ]:
+                rc, out_text = build(pins, inrelease)
+                self.assertEqual(rc, 1, why)
+                self.assertIn(why, out_text)
+                self.assertFalse(os.path.exists(root), why)
+            # The command line takes the pins and the recorded InRelease files.
+            pins_path, inrel_path = os.path.join(tmp, "pins.json"), os.path.join(tmp, "inrel")
+            open(pins_path, "w").write(json.dumps(self.pins_of()))
+            open(inrel_path, "w").write("")
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(self.mirror.main(["m", "build", pins_path, inrel_path, out]), 1)
+                self.assertEqual(self.mirror.main(["m", "build", "20261130T000000Z", out]), 2)
+
+    def test_the_repository_records_the_snapshots_inrelease_files(self):
+        text = (ROOT / "compat/cmyk-policy-snapshot-inrelease.sha256").read_text()
+        rows = [l.split("  ") for l in text.splitlines()]
+        self.assertEqual(sorted(r[1] for r in rows),
+                         sorted(f"dists/{s}/InRelease" for s in
+                          ("resolute", "resolute-backports", "resolute-security", "resolute-updates")))
+        import re
+        self.assertTrue(all(re.fullmatch(r"[0-9a-f]{64}", r[0]) for r in rows))
+
+    def test_the_job_keeps_the_debs_and_checks_the_copy(self):
+        text = (ROOT / "scripts/ci-snapshot-apt.sh").read_text()
+        # The image's docker-clean deletes the .debs the copy is built from.
+        self.assertLess(text.index("rm -f /etc/apt/apt.conf.d/docker-clean"), text.index("apt-get"))
+        warm = text[text.index("warm() {"):text.index("unwarm() {")]
+        self.assertIn('sha256sum --check --strict --quiet "$inrelease"', warm)
+        self.assertLess(warm.index("sha256sum"), warm.index("apt-get"))
+        self.assertIn("--download-only $want", warm)
+        # Exactly the pinned and closure .debs, or the service is read.
+        self.assertLess(warm.index('rm -f "$archives"/*.deb'), warm.index("--download-only $want"))
+        self.assertIn("if got != want:", warm)
+        self.assertNotIn("APT::Snapshot", warm)
+        stage = text[text.index("stage() {"):text.index("if warm; then")]
+        # What a warm run installs into the image as it was: not the
+        # versions of the current archive the cold run installed first.
+        self.assertLess(text.index("cp /var/lib/dpkg/status /tmp/kasane-dpkg-status-image"), text.index("apt-get"))
+        self.assertIn("-o Dir::State::status=/tmp/kasane-dpkg-status-image ca-certificates $base", stage)
+        self.assertNotIn("apt-get download", text)
+        self.assertGreater(stage.index('touch "$copy.staging/complete"'), stage.index('cp "$archives"/*.deb'))
+
+    def test_the_copy_holds_only_what_the_snapshot_indexes_list(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            lists, debs = self.tree(tmp)
+            out = os.path.join(tmp, "copy")
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(self.mirror.build(self.SNAP, out, (debs,), lists=lists), 0)
+            got = sorted(os.path.relpath(os.path.join(d, f), out) for d, _, fs in os.walk(out) for f in fs)
+            self.assertEqual(got, [f"{self.SNAP}/dists/resolute/InRelease",
+                                   f"{self.SNAP}/dists/resolute/main/binary-amd64/Packages",
+                                   f"{self.SNAP}/pool/main/a/a/a_2.0-1_amd64.deb"])
+            # No InRelease of that snapshot: nothing to copy, an error.
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(self.mirror.build("20991231T000000Z", out, (debs,), lists=lists), 1)
+                self.assertEqual(self.mirror.build("../x", out, (debs,), lists=lists), 1)
+
+    def runner(self, snapshot, targets, rc=0):
+        def run(argv, **kw):
+            if argv[0] == "apt-config":
+                out = f'APT::Snapshot "{snapshot}";\n' if snapshot else ""
+                return types.SimpleNamespace(returncode=0, stdout=out)
+            return types.SimpleNamespace(returncode=rc, stdout="".join(t + "\n" for t in targets))
+        return run
+
+    def test_apt_reads_the_snapshot_or_only_its_trusted_copy(self):
+        f, copy = self.pins.snapshot_in_force, f"copy:{self.pins.COPY}/{self.SNAP}/"
+        self.assertTrue(f(self.SNAP, run=self.runner(self.SNAP, [])))
+        self.assertTrue(f(self.SNAP, run=self.runner(None, [f"{copy} yes"] * 3)))
+        for snapshot, targets, rc in [
+            ("20261201T000000Z", [], 0),                            # another snapshot
+            (None, [], 0),                                          # nothing read
+            (None, [f"{copy} no"], 0),                              # unsigned
+            (None, [f"{copy} yes", "http://archive.ubuntu.com/ubuntu/ yes"], 0),  # the live archive too
+            (None, [f"copy:{self.pins.COPY}/20261201T000000Z/ yes"], 0),           # another snapshot's copy
+            (None, [f"copy:/tmp/x/{self.SNAP}/ yes"], 0),           # a copy elsewhere
+            (None, [f"{copy} yes"], 100),                           # apt failed
+        ]:
+            self.assertFalse(f(self.SNAP, run=self.runner(snapshot, targets, rc)), (snapshot, targets, rc))
+        self.assertFalse(f("", run=self.runner(None, [])))
+
+    def test_the_workflow_restores_and_saves_one_copy(self):
+        job = yaml.safe_load(PR.read_text())["jobs"]["cmyk-policy"]
+        steps = job["steps"]
+        uses = [st.get("uses", "") for st in steps]
+        restore = next(st for st in steps if st.get("uses", "").startswith("actions/cache/restore@"))
+        save = next(st for st in steps if st.get("uses", "").startswith("actions/cache/save@"))
+        self.assertEqual(restore["with"]["key"], save["with"]["key"])
+        self.assertNotIn("restore-keys", restore["with"])
+        self.assertEqual(save["if"], "success() && github.ref == 'refs/heads/main'")
+        copy = next(st for st in steps if st.get("id") == "copy")
+        self.assertEqual(copy["if"], "steps.base.outputs.path == 'service'")
+        # A copy not written leaves nothing to save.
+        self.assertGreater(copy["run"].index("rm -rf /var/cache/kasane-snapshot\n"), copy["run"].index("else"))
+        # Only from a complete staging of the base step's packages.
+        self.assertLess(copy["run"].index("kasane-snapshot.staging/complete"), copy["run"].index("ci-snapshot-mirror.py"))
+        self.assertIn("compat/cmyk-policy-snapshot-inrelease.sha256", restore["with"]["key"])
+        runs = [st.get("run", "") for st in steps]
+        # The copy is read before the pins, and the pins are checked whatever the source.
+        i_base = next(i for i, r in enumerate(runs) if "ci-snapshot-apt.sh" in r)
+        i_pins = next(i for i, r in enumerate(runs) if "ci-reference-pins.py install" in r)
+        self.assertLess(uses.index(restore["uses"]), i_base)
+        self.assertLess(i_base, i_pins)
+        self.assertNotIn("if", steps[i_pins])
 
 
 class NightlyMeasurement(unittest.TestCase):

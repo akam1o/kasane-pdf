@@ -220,9 +220,31 @@ unchanged.
   `mutool -v` that is not the pinned one fails). Not pinned:
   ca-certificates and its dependency openssl (installed first from the
   current archive, to reach the HTTPS snapshot service), the Rust toolchain (by action SHA) and
-  the runner. To re-record the pins: change the versions or the
+  the runner. When snapshot.ubuntu.com fails to answer, the job reads a
+  copy of what an earlier run on main read from it
+  (`scripts/ci-snapshot-mirror.py`, `scripts/ci-snapshot-apt.sh`;
+  actions/cache, saved from main only, one per pins file and workflow):
+  the snapshot's signed InRelease files, its package indexes and the
+  `.deb`s, read through apt's `copy:` method with the image's own
+  sources and keyring, so apt checks Ubuntu's signature, each index and
+  each `.deb` as it does for the service; the snapshot service is not
+  contacted, and ca-certificates comes from the snapshot then. The
+  copy's InRelease files must be the snapshot's, by the SHA-256s
+  recorded in `compat/cmyk-policy-snapshot-inrelease.sha256` (fetched
+  twice from the service, Ubuntu's signature checked with the image's
+  keyring), so a copy cannot carry another date's archive.
+  `ci-reference-pins.py` accepts only that copy of the pinned snapshot
+  (every index a trusted `copy:` of it) besides `APT::Snapshot`, and
+  checks the pins and the closure the same way. A copy that fails any
+  of this, or lacks a pinned package, is dropped and the service read
+  once; the step's log says which was read. A run writes and saves a
+  copy only when it holds those InRelease files and every pinned and
+  closure `.deb`; otherwise it warns and goes on. A saved copy is never
+  replaced (actions/cache): to drop one, delete it
+  (`gh cache delete KEY`) or change a file of its key. To re-record the pins: change the versions or the
   snapshot, run the job, and copy the `pin:` and `closure:` lines it
-  prints. `scripts/ci-cmyk-policy.py` runs the probe check,
+  prints (a new snapshot also needs its InRelease SHA-256s, checked with
+  `gpgv` against the image's keyring). `scripts/ci-cmyk-policy.py` runs the probe check,
   classifies public synthetic pages built to be in the scope (24), near
   misses (10) and excluded conditions (3), and checks that the scope
   found is the one planned; it measures the in-scope pages (the policy's

@@ -18,13 +18,15 @@ scripts/compat_env.py's fingerprint:
                  the positive controls, do change;
 - detected:      a font missing, a font of other content, a configuration
                  file changed (isolation-probe fails; the fingerprint
-                 differs), a package that is not its lock's (setup-e2.py
-                 fails and leaves no profile.json).
+                 differs), a cached package that is not its lock's
+                 (setup-e2.py does not use it: it says so, downloads the
+                 lock's again, and E2 is the same; a download that is not
+                 the lock's is refused — scripts/test_ci_scripts.py).
 --pollute-host writes system files (and removes them after): only on a
 throwaway machine — a CI runner, a container. Exit 1 when any case does
 not come out as stated.
 """
-import argparse, json, os, shutil, subprocess, sys
+import argparse, hashlib, json, os, shutil, subprocess, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
@@ -218,7 +220,7 @@ def main():
             open(p, "w").write(s.replace("</fontconfig>", f'\t<include ignore_missing="no">{target}</include>\n</fontconfig>'))
         rc, doc, f = broken(name.replace(" ", "-"), inc)
         case(name + ": detected", rc == 1 and f["profile"] == "unidentified", problems=doc.get("problems"))
-    # A package that is not its lock's.
+    # A cached package that is not its lock's: never used.
     cache = os.path.join(work, "bad-debs")
     shutil.rmtree(cache, ignore_errors=True)
     shutil.copytree(a.debs, cache)
@@ -228,7 +230,11 @@ def main():
     open(victim, "wb").write(data[:-1] + bytes([data[-1] ^ 1]))
     d = os.path.join(work, "bad-package")
     r = setup(d, cache)
-    case("a package not its lock's: refused", r.returncode != 0 and not os.path.exists(os.path.join(d, "profile.json")))
+    rc, doc = probe(d, os.path.join(work, "bad-package.json")) if r.returncode == 0 else (1, {})
+    case("a cached package not its lock's: not used",
+         r.returncode == 0 and f"cached {os.path.basename(victim)} is not the lock's" in r.stdout
+         and hashlib.sha256(open(victim, "rb").read()).hexdigest() == lock["packages"][0]["sha256"]
+         and rc == 0 and view(doc) == view(ref) and fingerprint(d) == fp)
 
     doc = {"cases": cases, "failed": bad, "polluted_host": bool(a.pollute_host),
            "fingerprint": {k: v for k, v in fp.items()}}

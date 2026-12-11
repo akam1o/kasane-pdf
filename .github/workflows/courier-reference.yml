@@ -57,8 +57,8 @@ jobs:
   # user and a polluted machine (rules in /etc/fonts/local.conf and the
   # template directory, a font in /usr/share/fonts, shared caches rebuilt)
   # change nothing of E2 while E0 and E1 do change; a font missing or of
-  # other content, a configuration changed, a package not the lock's are
-  # detected. Poppler traced with strace throughout.
+  # other content, a configuration changed are detected; a cached package
+  # not the lock's is not used. Poppler traced with strace throughout.
   isolation:
     name: E2 isolated from the machine (strace, pollution, negatives)
     runs-on: ubuntu-latest

@@ -13,7 +13,9 @@ A package whose version or SHA-256 differs from the pin, a dependency
 downloaded, a pin without a SHA-256, or a `mutool` of another version
 fails (exit 1): the job never runs with another reference than the
 pinned one. apt must read the archive at the pins' `apt_snapshot`
-(APT::Snapshot, set by the workflow before this): otherwise it fails too.
+(APT::Snapshot, set by the workflow before this), or only the cached copy
+of that snapshot (scripts/ci-snapshot-apt.sh: every index target a
+trusted `copy:` of COPY/apt_snapshot/): otherwise it fails too.
 """
 import glob
 import hashlib
@@ -24,6 +26,8 @@ import subprocess
 import sys
 
 ARCHIVES = "/var/cache/apt/archives"
+# The cached copy of the snapshot (pr.yml, scripts/ci-snapshot-apt.sh).
+COPY = "/var/cache/kasane-snapshot"
 
 
 def load(path):
@@ -49,19 +53,26 @@ def deb_of(name, version):
     return found[0] if len(found) == 1 else None
 
 
-def snapshot_in_force(want):
-    """apt's configured snapshot (APT::Snapshot), so that every download
-    reads the pinned moment of the archive."""
-    r = subprocess.run(["apt-config", "dump", "APT::Snapshot"], capture_output=True, text=True)
+def snapshot_in_force(want, run=subprocess.run):
+    """apt reads the pinned moment of the archive: its configured snapshot
+    (APT::Snapshot) is `want`, or every index it reads is a trusted
+    (signed) one of the cached copy of `want` — nothing else."""
+    r = run(["apt-config", "dump", "APT::Snapshot"], capture_output=True, text=True)
     m = re.search(r'APT::Snapshot "([^"]*)"', r.stdout or "")
-    return bool(m) and m.group(1) == want
+    if m and m.group(1) == want:
+        return True
+    if not want or not re.fullmatch(r"[0-9]{8}T[0-9]{6}Z", want):
+        return False
+    r = run(["apt-get", "indextargets", "--format", "$(REPO_URI) $(TRUSTED)"], capture_output=True, text=True)
+    rows = {l.strip() for l in (r.stdout or "").splitlines() if l.strip()}
+    return r.returncode == 0 and rows == {f"copy:{COPY}/{want}/ yes"}
 
 
 def install(pins_path):
     with open(pins_path) as fh:
         pins = json.load(fh)
     if not snapshot_in_force(pins.get("apt_snapshot")):
-        print(f"PIN MISMATCH: apt does not read the snapshot {pins.get('apt_snapshot')} (APT::Snapshot)")
+        print(f"PIN MISMATCH: apt does not read the snapshot {pins.get('apt_snapshot')} (APT::Snapshot or its cached copy)")
         return 1
     # A pin without a version (only while it is being recorded) takes the
     # archive's: the run prints it and fails.

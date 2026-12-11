@@ -9,7 +9,10 @@ fontconfig: no /etc/fonts, no user configuration, no shared cache.
 
 Every package is downloaded from the lock's snapshot of the Ubuntu
 archive (or read from CACHE_DIR) and checked against its SHA-256; every
-file taken from it against its own. Nothing is installed; the machine's
+file taken from it against its own. A file in CACHE_DIR that is not the
+lock's is discarded and downloaded again; only a download that is the
+lock's is written there. Downloads together may take FETCH_DEADLINE
+seconds at most. Nothing is installed; the machine's
 fontconfig configuration, fonts and caches are not written to.
 
     DIR/fonts/e1/      Nimbus Mono PS (fonts-urw-base35), as E1 has it
@@ -58,18 +61,24 @@ def sha(b):
 
 # Answers of a service that is up but momentarily unable to serve.
 TRANSIENT = (429, 500, 502, 503, 504)
+# Every download of one setup, retries and waits included (seconds).
+FETCH_DEADLINE = 1200
 
 
-def fetch(url, tries=5, sleep=time.sleep, urlopen=urllib.request.urlopen):
+def fetch(url, tries=5, sleep=time.sleep, urlopen=urllib.request.urlopen, deadline=None, clock=time.monotonic):
     """The body at `url`. The archive snapshot service sometimes fails a
     request (5xx, a dropped or cut-short connection): wait (Retry-After,
     else 2, 4, 8… s) and ask again, a few times. Any other error, or the
     last attempt's, raises. What comes back is checked against the lock
-    by the caller, whichever attempt delivered it."""
+    by the caller, whichever attempt delivered it. Past `deadline` (a
+    `clock` value) no attempt is started, and none runs past it: exit 1."""
     req = urllib.request.Request(url, headers={"User-Agent": "kasane-pdf setup-e2"})
     for i in range(tries):
+        if deadline is not None and clock() >= deadline:
+            raise SystemExit(f"setup-e2: downloads took longer than {FETCH_DEADLINE} s ({url})")
+        timeout = 300 if deadline is None else max(1, min(300, deadline - clock()))
         try:
-            with urlopen(req, timeout=300) as r:
+            with urlopen(req, timeout=timeout) as r:
                 return r.read()
         except urllib.error.HTTPError as e:
             if e.code not in TRANSIENT or i == tries - 1:
@@ -83,18 +92,24 @@ def fetch(url, tries=5, sleep=time.sleep, urlopen=urllib.request.urlopen):
             sleep(2 ** (i + 1))
 
 
-def package(p, lock, cache):
+def package(p, lock, cache, deadline=None):
     name = os.path.basename(p["path"])
     cached = os.path.join(cache, name) if cache else None
     if cached and os.path.exists(cached):
         data = open(cached, "rb").read()
-    else:
-        data = fetch(f"{lock['snapshot']}/{p['path']}")
-        if cached:
-            os.makedirs(cache, exist_ok=True)
-            open(cached, "wb").write(data)
+        if sha(data) == p["sha256"]:
+            print(f"setup-e2: {name} from the cache")
+            return dict(deb_members(data))
+        # Damaged or another file: never used; downloaded again.
+        print(f"setup-e2: cached {name} is not the lock's ({sha(data)}): downloading it")
+        os.remove(cached)
+    data = fetch(f"{lock['snapshot']}/{p['path']}", deadline=deadline)
     if sha(data) != p["sha256"]:
         raise SystemExit(f"setup-e2: {name} is not the lock's ({sha(data)})")
+    print(f"setup-e2: {name} downloaded from the snapshot")
+    if cached:
+        os.makedirs(cache, exist_ok=True)
+        open(cached, "wb").write(data)
     return dict(deb_members(data))
 
 
@@ -152,7 +167,8 @@ def main():
     for f in ("profile.json", "fonts.conf", "inputs.json"):
         if os.path.exists(os.path.join(root, f)):
             os.remove(os.path.join(root, f))
-    pkgs = {p["name"]: package(p, lock, a.debs) for p in lock["packages"]}
+    deadline = time.monotonic() + FETCH_DEADLINE
+    pkgs = {p["name"]: package(p, lock, a.debs, deadline) for p in lock["packages"]}
 
     def take(entry):
         body = pkgs[entry["package"]].get(entry["member"])
