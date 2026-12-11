@@ -884,8 +884,8 @@ fn missing_media_box() {
 
 #[test]
 fn page_tree_leaf_of_another_type() {
-    // Recovery reads the leaf as a page, as the readers do; the output
-    // would carry the node as it is, so the redaction refuses.
+    // Recovery reads the leaf as a page, as the readers do; the
+    // redaction refuses such a document.
     case(
         "page tree leaf with /Type /Leaf",
         |v| {
@@ -906,24 +906,38 @@ fn page_tree_leaf_of_another_type() {
         ),
     );
     // Also before the steps that write the input out and read it again
-    // (a rewrite writes the leaf as /Type /Page).
-    let mut pdf = doc(&format!("{} {KEPT}", shown(1)), "", "", true, vec![]);
-    let at = pdf
-        .windows(19)
-        .position(|w| w == b"/Type /Page /Parent")
-        .unwrap();
-    pdf[at + 6..at + 11].copy_from_slice(b"/Leaf");
-    let rec = Document::from_bytes_recovering(&pdf).unwrap();
-    for opts in [
-        RedactOptions::new().embed_substitute_fonts(true),
-        RedactOptions::new().with_usage_rights(kasane_pdf::UsageRightsPolicy::Remove),
-    ] {
-        let e = redact(&rec, &[(0, vec![RECT])], &opts).unwrap_err();
-        assert!(
-            e.to_string().contains("page tree leaf of another /Type"),
-            "{e}"
-        );
-    }
+    // (a rewrite writes the leaf as /Type /Page): the embedding of
+    // substitute fonts, which a non-embedded Helvetica calls for — the
+    // same page as /Type /Page goes through it.
+    let helvetica = |ty: &str| {
+        build_pdf(&[
+            (1, b"<< /Type /Catalog /Pages 2 0 R >>".to_vec()),
+            (2, b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_vec()),
+            (
+                3,
+                format!(
+                    "<< /Type /{ty} /Parent 2 0 R /MediaBox [0 0 200 200] \
+                     /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>"
+                )
+                .into_bytes(),
+            ),
+            (4, stream_obj("", format!("{} {KEPT}", shown(1)).as_bytes())),
+            (
+                5,
+                b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_vec(),
+            ),
+        ])
+    };
+    let opts = RedactOptions::new().embed_substitute_fonts(true);
+    let page = Document::from_bytes(&helvetica("Page")).unwrap();
+    let r = redact(&page, &[(0, vec![RECT])], &opts).unwrap();
+    assert!(r.fonts_embedded > 0);
+    let rec = Document::from_bytes_recovering(&helvetica("Leaf")).unwrap();
+    let e = redact(&rec, &[(0, vec![RECT])], &opts).unwrap_err();
+    assert!(
+        e.to_string().contains("page tree leaf of another /Type"),
+        "{e}"
+    );
 }
 
 // ---- 10. annotations ------------------------------------------------------

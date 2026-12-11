@@ -36,7 +36,7 @@ together with its cases there (R0 in
 | `ShadingOutputsTruncated` (R3, v0.11) | a shading function with more outputs than the colour space has components | the first outputs used | as strict mode (see below) |
 | `ImageSamplesReadAtDictionarySize` (R4, v0.11) | an image whose JBIG2 page or JPEG frame is not the dictionary's size | the samples read as rows of the dictionary's size | refused where the image meets a rect |
 | `NestedBeginTextResetsMatrices` (R8) | a `BT` inside a text object | the text and line matrices reset; the text object goes on | refused |
-| `PageWithOtherTypeRead` (R6, in part) | a page tree node without `/Kids` whose `/Type` is neither `/Page` nor `/Pages`, and whose `/Parent` is the node that lists it | a page, with what it inherits; written as `/Type /Page` | refused |
+| `PageWithOtherTypeRead` (R6, in part) | a page tree node without `/Kids` whose `/Type` is neither `/Page` nor `/Pages`, linked to the root by `/Parent` | a page, with what it inherits; written as `/Type /Page` | refused |
 
 ## R1 — operators with the wrong number of operands
 
@@ -292,12 +292,16 @@ its kid pages; Poppler and pdf.js draw them): it stays an error in
 both modes.
 
 **Recovery mode.** The node is read as a leaf page, inheriting as any
-page does, when it is an indirect object whose `/Parent` is the node
-that lists it (the readers inherit through `/Parent`; without it they
-differ); `PageWithOtherTypeRead` records the page number and the type.
-The page tree's limits (depth, node count) apply as before. The writers
-(`rewrite`, the content editors) write the node as what it was read
-as, `/Type /Page`, so their output opens in strict mode.
+page does, when it is an indirect object, every node from it up to the
+root names the node that lists it as `/Parent` (MuPDF and pdf.js
+inherit through `/Parent`, Poppler through `/Kids`: without the chain
+they differ), and the trailer does not name it (the catalog listed as a
+leaf would be written as a page, leaving no catalog);
+`PageWithOtherTypeRead` records the page number and the type.
+The page tree's limits (depth, node count) apply as before. `rewrite`
+and the content editors write the node as what it was read as, `/Type
+/Page`, so their output opens in strict mode; an incremental save
+leaves it as it is.
 
 **Region redaction** (`redact`) refuses such a document, before any of
 its steps writes the input out and reads it again. The

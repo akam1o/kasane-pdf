@@ -217,12 +217,14 @@ pub enum RecoveryRule {
     /// and pdf.js read it. Region redaction refuses such content.
     NestedBeginTextResetsMatrices,
     /// A page tree node without `/Kids` whose `/Type` is neither
-    /// `/Page` (Table 30 requires it) nor `/Pages`, and whose `/Parent`
-    /// is the node that lists it, is read as a page, with the attributes
-    /// it inherits — as Poppler, MuPDF and pdf.js read it. A node of
-    /// another type with `/Kids` or without that `/Parent` stays an
-    /// error (the readers differ). The writers write it as `/Type
-    /// /Page`; region redaction refuses such a document.
+    /// `/Page` (Table 30 requires it) nor `/Pages` is read as a page,
+    /// with the attributes it inherits — as Poppler, MuPDF and pdf.js
+    /// read it — when it is an indirect object linked to the root by
+    /// `/Parent` (each node naming the node that lists it) and not named
+    /// by the trailer. Otherwise it stays an error (the readers differ).
+    /// `rewrite` and the content editors write it as `/Type /Page`
+    /// (an incremental save leaves it as it is); region redaction
+    /// refuses such a document.
     PageWithOtherTypeRead,
 }
 
