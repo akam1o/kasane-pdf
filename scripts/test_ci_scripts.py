@@ -331,6 +331,8 @@ class SnapshotCopy(unittest.TestCase):
         self.assertLess(warm.index("sha256sum"), warm.index("apt-get"))
         self.assertIn("--download-only $want", warm)
         self.assertNotIn("APT::Snapshot", warm)
+        stage = text[text.index("stage() {"):text.index("if warm; then")]
+        self.assertGreater(stage.index('touch "$copy.staging/complete"'), stage.index('cp "$archives"/*.deb'))
 
     def test_the_copy_holds_only_what_the_snapshot_indexes_list(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -383,6 +385,8 @@ class SnapshotCopy(unittest.TestCase):
         copy = next(st for st in steps if st.get("id") == "copy")
         self.assertEqual(copy["if"], "steps.base.outputs.path == 'service'")
         self.assertIn('echo "written=true" >> "$GITHUB_OUTPUT"', copy["run"])
+        # Only from a complete staging of the base step's packages.
+        self.assertLess(copy["run"].index("kasane-snapshot.staging/complete"), copy["run"].index("ci-snapshot-mirror.py"))
         self.assertIn("compat/cmyk-policy-snapshot-inrelease.sha256", restore["with"]["key"])
         runs = [st.get("run", "") for st in steps]
         # The copy is read before the pins, and the pins are checked whatever the source.

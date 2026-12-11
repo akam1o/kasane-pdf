@@ -614,7 +614,8 @@ jobs:
         id: copy
         if: steps.base.outputs.path == 'service'
         run: |
-          if python3 scripts/ci-snapshot-mirror.py build compat/cmyk-policy-reference.json compat/cmyk-policy-snapshot-inrelease.sha256 /var/cache/kasane-snapshot /var/cache/kasane-snapshot.staging; then
+          if test -f /var/cache/kasane-snapshot.staging/complete &&
+             python3 scripts/ci-snapshot-mirror.py build compat/cmyk-policy-reference.json compat/cmyk-policy-snapshot-inrelease.sha256 /var/cache/kasane-snapshot /var/cache/kasane-snapshot.staging; then
             echo "written=true" >> "$GITHUB_OUTPUT"
           else
             echo "::warning::no copy of the archive snapshot is saved by this run"

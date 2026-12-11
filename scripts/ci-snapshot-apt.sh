@@ -19,7 +19,8 @@
 # (apt retries a failed request 3 times). The indexes are kept as
 # downloaded (uncompressed) and the .debs of this step, with the
 # snapshot's CA certificates and what they need, are kept in COPY.staging
-# for the copy a run on main saves (a failure there is only a warning).
+# for the copy a run on main saves (a failure there is only a warning,
+# and no `complete` mark: no copy is built).
 #
 # Prints "snapshot source: copy|service" and writes it to GITHUB_OUTPUT
 # (`path`) when that is set.
@@ -73,7 +74,8 @@ stage() {
     (cd "$archives" && apt-get download -o Acquire::Retries=3 $(cat /tmp/kasane-pkgs-ca)) || return 1
   fi
   rm -rf "$copy.staging" && mkdir -p "$copy.staging" &&
-    cp "$archives"/*.deb "$copy.staging"/
+    cp "$archives"/*.deb "$copy.staging"/ &&
+    touch "$copy.staging/complete"
 }
 
 if warm; then
