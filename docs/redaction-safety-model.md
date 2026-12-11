@@ -328,6 +328,9 @@ established by `tests/redact_recovery.rs` (R0 in
   - an invalid `/Differences` entry in a font that stays in the output;
   - a `BT` inside a text object (R8) on a page it edits or in what that
     page draws (`redact`; the content editors write it as a `Tm`);
+  - a template page (`/Type /Template`) in the page tree, read as a
+    page (R6, in part; refused before any step writes the input out,
+    as a rewrite writes it as `/Type /Page`);
   - a padded encryption key (and every encrypted document: the writers
     do not encrypt).
 

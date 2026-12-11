@@ -86,6 +86,8 @@ pub struct Page {
     rotate: i64,
     resources: Option<Object>,
     contents: Option<Object>,
+    /// Read as a page under `RecoveryRule::TemplateReadAsPage`.
+    template: bool,
 }
 
 impl Page {
@@ -106,7 +108,18 @@ impl Page {
             rotate,
             resources,
             contents,
+            template: false,
         }
+    }
+
+    pub(crate) fn mark_template(&mut self) {
+        self.template = true;
+    }
+
+    /// Whether the page object's `/Type` is `/Template`: read as a page
+    /// under `RecoveryRule::TemplateReadAsPage` (recovery mode only).
+    pub(crate) fn template(&self) -> bool {
+        self.template
     }
 
     /// Zero-based position in page order.

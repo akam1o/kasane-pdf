@@ -882,6 +882,69 @@ fn missing_media_box() {
     );
 }
 
+#[test]
+fn page_tree_template_leaf() {
+    // Recovery reads the leaf as a page, as the readers do; the
+    // redaction refuses such a document.
+    case(
+        "page tree leaf with /Type /Template",
+        |v| {
+            let mut objs = vec![
+                (1, b"<< /Type /Catalog /Pages 2 0 R >>".to_vec()),
+                (2, b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_vec()),
+                (
+                    3,
+                    b"<< /Type /Template /Parent 2 0 R /MediaBox [0 0 200 200] \
+                      /Resources << /Font << /F1 20 0 R >> >> /Contents 4 0 R >>"
+                        .to_vec(),
+                ),
+                (4, stream_obj("", format!("{} {KEPT}", shown(v)).as_bytes())),
+            ];
+            objs.extend(font_objs());
+            build_pdf(&objs)
+        },
+        no_open("unexpected /Type /Template"),
+        recovery(
+            true,
+            &[R::TemplateReadAsPage],
+            Refused("template page in the page tree"),
+        ),
+    );
+    // Also before the steps that write the input out and read it again
+    // (a rewrite writes the leaf as /Type /Page): the embedding of
+    // substitute fonts, which a non-embedded Helvetica calls for — the
+    // same page as /Type /Page goes through it.
+    let helvetica = |ty: &str| {
+        build_pdf(&[
+            (1, b"<< /Type /Catalog /Pages 2 0 R >>".to_vec()),
+            (2, b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_vec()),
+            (
+                3,
+                format!(
+                    "<< /Type /{ty} /Parent 2 0 R /MediaBox [0 0 200 200] \
+                     /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>"
+                )
+                .into_bytes(),
+            ),
+            (4, stream_obj("", format!("{} {KEPT}", shown(1)).as_bytes())),
+            (
+                5,
+                b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_vec(),
+            ),
+        ])
+    };
+    let opts = RedactOptions::new().embed_substitute_fonts(true);
+    let page = Document::from_bytes(&helvetica("Page")).unwrap();
+    let r = redact(&page, &[(0, vec![RECT])], &opts).unwrap();
+    assert!(r.fonts_embedded > 0);
+    let rec = Document::from_bytes_recovering(&helvetica("Template")).unwrap();
+    let e = redact(&rec, &[(0, vec![RECT])], &opts).unwrap_err();
+    assert!(
+        e.to_string().contains("template page in the page tree"),
+        "{e}"
+    );
+}
+
 // ---- 10. annotations ------------------------------------------------------
 
 #[test]

@@ -405,6 +405,15 @@ fn redact_steps(
     specs: &[PageSpec],
     options: &RedactOptions,
 ) -> Result<Redaction, Error> {
+    // Before any step that writes the input out and reads it again: the
+    // written page says `/Type /Page`, and what was recovered would no
+    // longer show.
+    if let Some(r) = doc.template_pages().first() {
+        return Err(Error::Unsupported {
+            feature: "redaction of a template page in the page tree (recovery mode)",
+            detail: format!("object {r}, /Type /Template, is read as a page"),
+        });
+    }
     if options.usage_rights == crate::rewrite_policy::UsageRightsPolicy::Remove
         && names_usage_rights(doc)
     {
