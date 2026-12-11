@@ -883,26 +883,31 @@ fn missing_media_box() {
 }
 
 #[test]
-fn page_tree_leaf_of_another_type() {
+fn page_tree_template_leaf() {
     // Recovery reads the leaf as a page, as the readers do; the
     // redaction refuses such a document.
     case(
-        "page tree leaf with /Type /Leaf",
+        "page tree leaf with /Type /Template",
         |v| {
-            let pdf = doc(&format!("{} {KEPT}", shown(v)), "", "", true, vec![]);
-            let at = pdf
-                .windows(19)
-                .position(|w| w == b"/Type /Page /Parent")
-                .unwrap();
-            let mut pdf = pdf;
-            pdf[at + 6..at + 11].copy_from_slice(b"/Leaf");
-            pdf
+            let mut objs = vec![
+                (1, b"<< /Type /Catalog /Pages 2 0 R >>".to_vec()),
+                (2, b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_vec()),
+                (
+                    3,
+                    b"<< /Type /Template /Parent 2 0 R /MediaBox [0 0 200 200] \
+                      /Resources << /Font << /F1 20 0 R >> >> /Contents 4 0 R >>"
+                        .to_vec(),
+                ),
+                (4, stream_obj("", format!("{} {KEPT}", shown(v)).as_bytes())),
+            ];
+            objs.extend(font_objs());
+            build_pdf(&objs)
         },
-        no_open("unexpected /Type /Leaf"),
+        no_open("unexpected /Type /Template"),
         recovery(
             true,
-            &[R::PageWithOtherTypeRead],
-            Refused("page tree leaf of another /Type"),
+            &[R::TemplateReadAsPage],
+            Refused("template page in the page tree"),
         ),
     );
     // Also before the steps that write the input out and read it again
@@ -932,10 +937,10 @@ fn page_tree_leaf_of_another_type() {
     let page = Document::from_bytes(&helvetica("Page")).unwrap();
     let r = redact(&page, &[(0, vec![RECT])], &opts).unwrap();
     assert!(r.fonts_embedded > 0);
-    let rec = Document::from_bytes_recovering(&helvetica("Leaf")).unwrap();
+    let rec = Document::from_bytes_recovering(&helvetica("Template")).unwrap();
     let e = redact(&rec, &[(0, vec![RECT])], &opts).unwrap_err();
     assert!(
-        e.to_string().contains("page tree leaf of another /Type"),
+        e.to_string().contains("template page in the page tree"),
         "{e}"
     );
 }

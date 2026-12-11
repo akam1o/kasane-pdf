@@ -1016,8 +1016,10 @@ fn degenerate_page_boxes_are_replaced_only_in_recovery() {
 }
 
 #[test]
-fn page_tree_leaf_of_another_type_is_a_page_only_in_recovery() {
-    // The second leaf says /Type /Template (Table 30 requires /Page).
+fn page_tree_template_leaf_is_a_page_only_in_recovery() {
+    // The second leaf says /Type /Template: a page object ISO 32000-2
+    // Table 31 keeps outside the page tree (Table 30 requires /Page in
+    // it).
     // Poppler, MuPDF and pdf.js count it as a page and draw it with its
     // own and its inherited attributes; strict mode refuses the tree.
     let two_with = |leaf_type: &str, rest: &str| {
@@ -1052,10 +1054,7 @@ fn page_tree_leaf_of_another_type_is_a_page_only_in_recovery() {
     );
     let rec = Document::from_bytes_recovering(&pdf).unwrap();
     assert_eq!(rec.page_count(), 2);
-    assert_eq!(
-        recovery_rules(&rec),
-        vec![RecoveryRule::PageWithOtherTypeRead]
-    );
+    assert_eq!(recovery_rules(&rec), vec![RecoveryRule::TemplateReadAsPage]);
     // The page inherits its parent's /MediaBox, and draws its content.
     let mb = rec.pages()[1].media_box();
     assert_eq!((mb.urx, mb.ury), (250.0, 120.0));
@@ -1087,7 +1086,7 @@ fn page_tree_leaf_of_another_type_is_a_page_only_in_recovery() {
         (
             2,
             b"<< /Type /Pages /Count 2 /MediaBox [0 0 250 120] /Kids [3 0 R \
-              << /Type /Foo /Parent 2 0 R /Contents 6 0 R >>] >>"
+              << /Type /Template /Parent 2 0 R /Contents 6 0 R >>] >>"
                 .to_vec(),
         ),
         (
@@ -1098,9 +1097,9 @@ fn page_tree_leaf_of_another_type_is_a_page_only_in_recovery() {
         (6, stream_obj("", b"0 0 1 rg 100 50 20 20 re f")),
     ]);
     for pdf in [
-        two("Foo", "/Kids [7 0 R] /Count 1"),
-        two_with("Foo", ""),
-        two_with("Foo", "/Parent 3 0 R"),
+        two("Template", "/Kids [7 0 R] /Count 1"),
+        two_with("Template", ""),
+        two_with("Template", "/Parent 3 0 R"),
         direct,
     ] {
         for d in [
@@ -1109,7 +1108,7 @@ fn page_tree_leaf_of_another_type_is_a_page_only_in_recovery() {
         ] {
             let e = d.unwrap_err();
             assert!(
-                matches!(e, Error::Structure(ref m) if m.contains("unexpected /Type /Foo")),
+                matches!(e, Error::Structure(ref m) if m.contains("unexpected /Type /Template")),
                 "{e:?}"
             );
         }
@@ -1147,7 +1146,7 @@ fn page_dict(doc: &Document, i: usize) -> kasane_pdf::Dict {
 }
 
 #[test]
-fn page_tree_leaf_of_another_type_inherits_and_is_written_as_a_page() {
+fn page_tree_template_leaf_inherits_and_is_written_as_a_page() {
     // Inherited /Rotate: the readers draw the leaf rotated (120 × 250).
     let pdf = build_pdf(&[
         (1, b"<< /Type /Catalog /Pages 2 0 R >>".to_vec()),
@@ -1225,8 +1224,8 @@ fn page_tree_leaf_of_another_type_inherits_and_is_written_as_a_page() {
 #[test]
 fn page_tree_leaves_the_readers_read_differently_stay_errors() {
     // The catalog listed as a leaf: written as a page, the file would
-    // have no catalog. A middle node without /Parent above the leaf:
-    // MuPDF and pdf.js do not inherit through it, Poppler does.
+    // have no catalog. A middle node without /Parent above a /Template
+    // leaf: MuPDF and pdf.js do not inherit through it, Poppler does.
     let catalog = build_pdf(&[
         (
             1,
@@ -1255,12 +1254,44 @@ fn page_tree_leaves_the_readers_read_differently_stay_errors() {
         ),
         (
             4,
-            b"<< /Type /Foo /Parent 8 0 R /Contents 5 0 R >>".to_vec(),
+            b"<< /Type /Template /Parent 8 0 R /Contents 5 0 R >>".to_vec(),
         ),
         (5, stream_obj("", b"1 0 0 rg 0 0 100 100 re f")),
         (8, b"<< /Type /Pages /Kids [4 0 R] /Count 1 >>".to_vec()),
     ]);
-    for (pdf, ty) in [(catalog, "Catalog"), (middle, "Foo")] {
+    // Any other type names an object with another role: an optional
+    // content group or membership dictionary listed as a leaf, read as a
+    // page and written as one, would no longer hide what it hides.
+    let ocg = tree_with_leaf("3 0 R 4 0 R", "OCG", "/Name (L) /Parent 2 0 R", &[]);
+    let ocmd = tree_with_leaf(
+        "3 0 R 4 0 R",
+        "OCMD",
+        "/OCGs [7 0 R] /P /AllOff /Parent 2 0 R",
+        &[(7, b"<< /Type /OCG /Name (M) >>".to_vec())],
+    );
+    let other = tree_with_leaf("3 0 R 4 0 R", "Foo", "/Parent 2 0 R", &[]);
+    // A /Template leaf the trailer also names (as /Info): not a page
+    // only, so not written as one.
+    let info = {
+        let pdf = tree_with_leaf("3 0 R 4 0 R", "Template", "/Parent 2 0 R", &[]);
+        let t = pdf
+            .windows(13)
+            .rposition(|w| w == b" /Root 1 0 R ")
+            .unwrap();
+        let mut out = pdf[..t].to_vec();
+        out.extend_from_slice(b" /Root 1 0 R /Info 4 0 R ");
+        // startxref is unchanged: the trailer comes after the table.
+        out.extend_from_slice(&pdf[t + 13..]);
+        out
+    };
+    for (pdf, ty) in [
+        (catalog, "Catalog"),
+        (middle, "Template"),
+        (ocg, "OCG"),
+        (ocmd, "OCMD"),
+        (other, "Foo"),
+        (info, "Template"),
+    ] {
         for d in [
             Document::from_bytes(&pdf),
             Document::from_bytes_recovering(&pdf),

@@ -86,8 +86,8 @@ pub struct Page {
     rotate: i64,
     resources: Option<Object>,
     contents: Option<Object>,
-    /// Read as a page under `RecoveryRule::PageWithOtherTypeRead`.
-    other_type: bool,
+    /// Read as a page under `RecoveryRule::TemplateReadAsPage`.
+    template: bool,
 }
 
 impl Page {
@@ -108,18 +108,18 @@ impl Page {
             rotate,
             resources,
             contents,
-            other_type: false,
+            template: false,
         }
     }
 
-    pub(crate) fn mark_other_type(&mut self) {
-        self.other_type = true;
+    pub(crate) fn mark_template(&mut self) {
+        self.template = true;
     }
 
-    /// Whether the page object's `/Type` is not `/Page`: read as a page
-    /// under `RecoveryRule::PageWithOtherTypeRead` (recovery mode only).
-    pub(crate) fn other_type(&self) -> bool {
-        self.other_type
+    /// Whether the page object's `/Type` is `/Template`: read as a page
+    /// under `RecoveryRule::TemplateReadAsPage` (recovery mode only).
+    pub(crate) fn template(&self) -> bool {
+        self.template
     }
 
     /// Zero-based position in page order.

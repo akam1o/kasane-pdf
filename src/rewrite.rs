@@ -294,10 +294,10 @@ fn rewrite_core(
     for (r, kind) in root_refs {
         c.walk(r, kind, 0, false)?;
     }
-    // A page read under `RecoveryRule::PageWithOtherTypeRead` is written
+    // A page read under `RecoveryRule::TemplateReadAsPage` is written
     // as what it was read as: `/Type /Page`, set on the body collected
     // for it (the caller's overlay body when there is one).
-    for r in doc.pages_of_another_type() {
+    for r in doc.template_pages() {
         if let Some(n) = c.map.get(&(r.number, r.generation)) {
             if let Some(Object::Dict(d)) = c.bodies.get_mut(n) {
                 d.insert(b"Type".to_vec(), Object::Name(b"Page".to_vec()));

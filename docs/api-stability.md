@@ -147,7 +147,7 @@ rustdoc JSON.
 - CLI `redact --remove-usage-rights`.
 - `RecoveryRule::NestedBeginTextResetsMatrices` (the enum is
   `#[non_exhaustive]`; a recovery-mode behaviour only).
-- `RecoveryRule::PageWithOtherTypeRead` (likewise).
+- `RecoveryRule::TemplateReadAsPage` (likewise).
 
 ## 0.13.2 (security fix)
 

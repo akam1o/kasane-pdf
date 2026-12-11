@@ -36,7 +36,7 @@ together with its cases there (R0 in
 | `ShadingOutputsTruncated` (R3, v0.11) | a shading function with more outputs than the colour space has components | the first outputs used | as strict mode (see below) |
 | `ImageSamplesReadAtDictionarySize` (R4, v0.11) | an image whose JBIG2 page or JPEG frame is not the dictionary's size | the samples read as rows of the dictionary's size | refused where the image meets a rect |
 | `NestedBeginTextResetsMatrices` (R8) | a `BT` inside a text object | the text and line matrices reset; the text object goes on | refused |
-| `PageWithOtherTypeRead` (R6, in part) | a page tree node without `/Kids` whose `/Type` is neither `/Page` nor `/Pages`, linked to the root by `/Parent` | a page, with what it inherits; written as `/Type /Page` | refused |
+| `TemplateReadAsPage` (R6, in part) | a page tree node without `/Kids` whose `/Type` is `/Template`, linked to the root by `/Parent`, not named by the trailer | a page, with what it inherits; written as `/Type /Page` | refused |
 
 ## R1 — operators with the wrong number of operands
 
@@ -275,33 +275,40 @@ produces. The content editors (`remove_region`, `remove_text`,
 `remove_image_region`), which are not redaction, write it as
 `1 0 0 1 0 0 Tm` in what the edited page draws.
 
-## R6 (in part) — a page tree leaf of another type
+## R6 (in part) — a template page in the page tree
 
 **The construct.** A node of the page tree without `/Kids` whose
-`/Type` is a name other than `/Page` (Table 30 requires `/Page`) or
-`/Pages` — `/Template`, for instance. Strict mode refuses the document:
+`/Type` is `/Template`: a page object as ISO 32000-2 Table 31 describes
+it, which that table keeps for invisible template pages outside the
+page tree (§12.7.7, named pages); in the tree, Table 30 requires
+`/Page`. Strict mode refuses the document:
 `Error::Structure("unexpected /Type /Template in page tree")`.
 
 **Readers agree.** Measured on synthetic files with Poppler 26.10,
 MuPDF 1.28 and pdf.js: such a node is a page. Each counts it, and draws
-it at its own `/MediaBox` or the one it inherits, with its content —
-the same size and the same drawing in all three (MuPDF reports a
-"non-page object in page tree" and reads it the same way). A node of
-another type *with* `/Kids` is read differently (MuPDF draws nothing of
-its kid pages; Poppler and pdf.js draw them): it stays an error in
-both modes.
+it at its own `/MediaBox` or the one it inherits (and its inherited
+`/Rotate` and `/Resources`), with its content — the same size and the
+same drawing in all three (MuPDF reports a "non-page object in page
+tree" and reads it the same way). Such a node *with* `/Kids` is read
+differently (MuPDF draws nothing of its kid pages; Poppler and pdf.js
+draw them), and so is one whose `/Parent` chain is broken: both stay
+errors.
 
 **Recovery mode.** The node is read as a leaf page, inheriting as any
 page does, when it is an indirect object, every node from it up to the
 root names the node that lists it as `/Parent` (MuPDF and pdf.js
-inherit through `/Parent`, Poppler through `/Kids`: without the chain
-they differ), and the trailer does not name it (the catalog listed as a
-leaf would be written as a page, leaving no catalog);
-`PageWithOtherTypeRead` records the page number and the type.
-The page tree's limits (depth, node count) apply as before. `rewrite`
-and the content editors write the node as what it was read as, `/Type
+inherit through `/Parent`, Poppler through `/Kids`), and the trailer
+does not name it; `TemplateReadAsPage` records the page number. The
+page tree's limits (depth, node count) apply as before. `rewrite` and
+the content editors write the node as what it was read as, `/Type
 /Page`, so their output opens in strict mode; an incremental save
 leaves it as it is.
+
+**Only `/Template`.** A leaf of any other type stays an error in both
+modes, though the readers draw it as a page too: its type names an
+object with another role (an optional content group listed in `/Kids`,
+say), and written as a page it would lose that role — content the
+input hides would show.
 
 **Region redaction** (`redact`) refuses such a document, before any of
 its steps writes the input out and reads it again. The

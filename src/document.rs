@@ -1558,14 +1558,14 @@ impl Document {
         Ok(())
     }
 
-    /// The page objects `RecoveryRule::PageWithOtherTypeRead` read as
+    /// The page objects `RecoveryRule::TemplateReadAsPage` read as
     /// pages (none in a strictly opened document), recorded while the
     /// page tree was read. `rewrite` writes them as `/Type /Page`;
     /// region redaction refuses such a document.
-    pub(crate) fn pages_of_another_type(&self) -> Vec<IndirectRef> {
+    pub(crate) fn template_pages(&self) -> Vec<IndirectRef> {
         self.pages
             .iter()
-            .filter(|p| p.other_type())
+            .filter(|p| p.template())
             .filter_map(|p| p.object_ref())
             .collect()
     }
@@ -1681,11 +1681,13 @@ impl Document {
         // Determine node kind. A node with a /Kids array is intermediate
         // even if /Type is missing or wrongly says /Page; otherwise it is
         // a leaf page. Any other /Type is a structural error — except, in
-        // recovery mode, on an indirect node without /Kids, linked by
-        // /Parent up to the root (every node naming the node that lists
-        // it), and not named by the trailer: read as a page, as the major
-        // readers read it. With /Kids, or without that /Parent chain —
-        // through which they inherit — they differ.
+        // recovery mode, /Template (a page object that ISO 32000-2 Table
+        // 31 keeps outside the page tree) on an indirect node without
+        // /Kids, linked by /Parent up to the root (every node naming the
+        // node that lists it), and not named by the trailer: read as a
+        // page, as the major readers read it. With /Kids, or without that
+        // /Parent chain — through which they inherit — they differ; any
+        // other type names an object with another role.
         let has_kids = node.contains_key(b"Kids".as_slice());
         let linked = node_ref.is_some()
             && linked_above
@@ -1698,23 +1700,24 @@ impl Document {
                 .values()
                 .any(|v| v.as_ref().is_some() && v.as_ref() == node_ref)
         };
-        let mut other_type = false;
+        let mut template = false;
         let type_name = node.get(b"Type".as_slice()).and_then(|o| o.as_name());
         let is_intermediate = match type_name {
             Some(t) if t == b"Pages" => true,
             Some(t) if t == b"Page" => has_kids,
             None => has_kids,
-            Some(other)
-                if self.lenient && !has_kids && depth > 0 && linked && !named_by_trailer() =>
+            Some(t)
+                if t == b"Template"
+                    && self.lenient
+                    && !has_kids
+                    && depth > 0
+                    && linked
+                    && !named_by_trailer() =>
             {
-                other_type = true;
+                template = true;
                 self.push_warning(crate::Warning::RecoveryApplied {
-                    rule: crate::RecoveryRule::PageWithOtherTypeRead,
-                    detail: format!(
-                        "page {}: /Type /{}",
-                        pages.len() + 1,
-                        String::from_utf8_lossy(other)
-                    ),
+                    rule: crate::RecoveryRule::TemplateReadAsPage,
+                    detail: format!("page {}: /Type /Template", pages.len() + 1),
                 });
                 false
             }
@@ -1838,8 +1841,8 @@ impl Document {
             attrs.resources.clone(),
             contents,
         ));
-        if other_type {
-            pages.last_mut().expect("just pushed").mark_other_type();
+        if template {
+            pages.last_mut().expect("just pushed").mark_template();
         }
         Ok(())
     }
