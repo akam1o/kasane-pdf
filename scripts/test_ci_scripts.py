@@ -222,6 +222,15 @@ class E2Fetch(unittest.TestCase):
             self.e2.fetch("https://x/a.deb", sleep=sleep, urlopen=urlopen, deadline=10.0, clock=lambda: t[0])
         self.assertIn("longer than", str(e.exception))
         self.assertEqual(len(calls), 2)  # 503 (wait 7), 503 (wait 4): past 10 s, no third request
+        # No request may run past the deadline either.
+        timeouts = []
+
+        def urlopen(req, timeout):
+            timeouts.append(timeout)
+            return contextlib.nullcontext(io.BytesIO(b"deb"))
+        self.e2.fetch("https://x/a.deb", urlopen=urlopen, deadline=1000.0, clock=lambda: 900.0)
+        self.e2.fetch("https://x/a.deb", urlopen=urlopen)
+        self.assertEqual(timeouts, [100.0, 300])
 
 
 class SnapshotCopy(unittest.TestCase):
@@ -258,6 +267,70 @@ class SnapshotCopy(unittest.TestCase):
         open(os.path.join(debs, "a_1%3a2.0-1_amd64.deb"), "wb").write(good)
         open(os.path.join(debs, "b_1.0_amd64.deb"), "wb").write(b"in no index")
         return lists, debs
+
+    def pins_of(self, closure=None):
+        import hashlib
+        return {"apt_snapshot": self.SNAP,
+                "packages": [{"name": "a", "version": "1:2.0-1",
+                              "sha256": hashlib.sha256(b"a package").hexdigest()}],
+                "closure": closure or {}}
+
+    def inrelease(self, body=b"signed"):
+        import hashlib
+        return f"{hashlib.sha256(body).hexdigest()}  dists/resolute/InRelease\n"
+
+    def test_the_copy_is_written_only_when_it_can_serve_the_job(self):
+        import hashlib
+        with tempfile.TemporaryDirectory() as tmp:
+            lists, debs = self.tree(tmp)
+            out = os.path.join(tmp, "copy")
+            root = os.path.join(out, self.SNAP)
+
+            def build(pins, inrelease):
+                with contextlib.redirect_stdout(io.StringIO()) as o:
+                    rc = self.mirror.build(self.SNAP, out, (debs,), lists=lists, pins=pins, inrelease=inrelease)
+                return rc, o.getvalue()
+            self.assertEqual(build(self.pins_of(), self.inrelease())[0], 0)
+            self.assertTrue(os.path.isdir(root))
+            for pins, inrelease, why in [
+                # Another InRelease than the snapshot's recorded one.
+                (self.pins_of(), self.inrelease(b"another date"), "recorded"),
+                # An InRelease recorded but not in the copy.
+                (self.pins_of(), self.inrelease() + self.inrelease().replace("resolute/", "resolute-updates/"), "recorded"),
+                # A closure .deb the copy lacks (b's SHA-256 is in no index).
+                (self.pins_of({"b_1.0_amd64.deb": hashlib.sha256(b"in no index").hexdigest()}),
+                 self.inrelease(), "b_1.0_amd64.deb: pinned, not in the copy"),
+            ]:
+                rc, out_text = build(pins, inrelease)
+                self.assertEqual(rc, 1, why)
+                self.assertIn(why, out_text)
+                self.assertFalse(os.path.exists(root), why)
+            # The command line takes the pins and the recorded InRelease files.
+            pins_path, inrel_path = os.path.join(tmp, "pins.json"), os.path.join(tmp, "inrel")
+            open(pins_path, "w").write(json.dumps(self.pins_of()))
+            open(inrel_path, "w").write("")
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(self.mirror.main(["m", "build", pins_path, inrel_path, out]), 1)
+                self.assertEqual(self.mirror.main(["m", "build", "20261130T000000Z", out]), 2)
+
+    def test_the_repository_records_the_snapshots_inrelease_files(self):
+        text = (ROOT / "compat/cmyk-policy-snapshot-inrelease.sha256").read_text()
+        rows = [l.split("  ") for l in text.splitlines()]
+        self.assertEqual(sorted(r[1] for r in rows),
+                         sorted(f"dists/{s}/InRelease" for s in
+                          ("resolute", "resolute-backports", "resolute-security", "resolute-updates")))
+        import re
+        self.assertTrue(all(re.fullmatch(r"[0-9a-f]{64}", r[0]) for r in rows))
+
+    def test_the_job_keeps_the_debs_and_checks_the_copy(self):
+        text = (ROOT / "scripts/ci-snapshot-apt.sh").read_text()
+        # The image's docker-clean deletes the .debs the copy is built from.
+        self.assertLess(text.index("rm -f /etc/apt/apt.conf.d/docker-clean"), text.index("apt-get"))
+        warm = text[text.index("warm() {"):text.index("unwarm() {")]
+        self.assertIn('sha256sum --check --strict --quiet "$inrelease"', warm)
+        self.assertLess(warm.index("sha256sum"), warm.index("apt-get"))
+        self.assertIn("--download-only $want", warm)
+        self.assertNotIn("APT::Snapshot", warm)
 
     def test_the_copy_holds_only_what_the_snapshot_indexes_list(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -306,7 +379,11 @@ class SnapshotCopy(unittest.TestCase):
         save = next(st for st in steps if st.get("uses", "").startswith("actions/cache/save@"))
         self.assertEqual(restore["with"]["key"], save["with"]["key"])
         self.assertNotIn("restore-keys", restore["with"])
-        self.assertEqual(save["if"], "success() && github.ref == 'refs/heads/main'")
+        self.assertEqual(save["if"], "success() && github.ref == 'refs/heads/main' && steps.copy.outputs.written == 'true'")
+        copy = next(st for st in steps if st.get("id") == "copy")
+        self.assertEqual(copy["if"], "steps.base.outputs.path == 'service'")
+        self.assertIn('echo "written=true" >> "$GITHUB_OUTPUT"', copy["run"])
+        self.assertIn("compat/cmyk-policy-snapshot-inrelease.sha256", restore["with"]["key"])
         runs = [st.get("run", "") for st in steps]
         # The copy is read before the pins, and the pins are checked whatever the source.
         i_base = next(i for i, r in enumerate(runs) if "ci-snapshot-apt.sh" in r)
@@ -518,6 +595,12 @@ class Workflows(unittest.TestCase):
             "a cache saved from any ref (`|| true`)": lambda wf: next(
                 st for st in wf["jobs"]["engine"]["steps"] if "rust-cache" in (st.get("uses") or ""))["with"].__setitem__(
                 "save-if", "${{ github.ref == 'refs/heads/main' || true }}"),
+            "the snapshot copy saved from any ref (`|| true`)": lambda wf: next(
+                st for st in wf["jobs"]["cmyk-policy"]["steps"] if "cache/save" in (st.get("uses") or "")).__setitem__(
+                "if", cw.MAIN_ONLY_SAVE + " && steps.copy.outputs.written == 'true' || true"),
+            "the snapshot copy saved without the main check": lambda wf: next(
+                st for st in wf["jobs"]["cmyk-policy"]["steps"] if "cache/save" in (st.get("uses") or "")).__setitem__(
+                "if", "success() && steps.copy.outputs.written == 'true'"),
         }
         new_job = {"name": "new check", "runs-on": "ubuntu-latest", "timeout-minutes": 5, "steps": [{"run": "true"}]}
 

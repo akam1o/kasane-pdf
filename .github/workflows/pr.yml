@@ -591,30 +591,40 @@ jobs:
       # earlier run on main (scripts/ci-snapshot-mirror.py): when
       # snapshot.ubuntu.com fails to answer, apt reads the copy instead —
       # checking Ubuntu's signature, the indexes and every .deb as it does
-      # for the service — and the pins below are checked as always. One
-      # copy per pins file, copy format and workflow; no other is restored.
+      # for the service, and the copy's InRelease files against the ones
+      # recorded for the snapshot — and the pins below are checked as
+      # always. One copy per pins file, copy format and workflow; no other
+      # is restored. A saved copy is never replaced: to drop one, delete
+      # it (gh cache delete KEY) or change a file of the key.
       - name: the archive snapshot, cached (checked by apt and the pins)
         id: snapshot-copy
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: /var/cache/kasane-snapshot
-          key: snapshot-copy-v1-${{ hashFiles('compat/cmyk-policy-reference.json', 'scripts/ci-snapshot-apt.sh', 'scripts/ci-snapshot-mirror.py', '.github/workflows/pr.yml') }}
+          key: snapshot-copy-v1-${{ hashFiles('compat/cmyk-policy-reference.json', 'compat/cmyk-policy-snapshot-inrelease.sha256', 'scripts/ci-snapshot-apt.sh', 'scripts/ci-snapshot-mirror.py', '.github/workflows/pr.yml') }}
       - name: base tools, from the archive as of the pinned snapshot
         id: base
-        run: sh scripts/ci-snapshot-apt.sh compat/cmyk-policy-reference.json /var/cache/kasane-snapshot "${{ steps.snapshot-copy.outputs.cache-hit }}"
+        run: sh scripts/ci-snapshot-apt.sh compat/cmyk-policy-reference.json compat/cmyk-policy-snapshot-inrelease.sha256 /var/cache/kasane-snapshot "${{ steps.snapshot-copy.outputs.cache-hit }}"
       - name: the pinned reference (versions and every .deb's SHA-256 checked before install)
         run: python3 scripts/ci-reference-pins.py install compat/cmyk-policy-reference.json
+      # Only a copy that holds the recorded InRelease files and every
+      # pinned and closure .deb is written; without it, nothing is saved
+      # and the job goes on.
       - name: the copy of the archive snapshot, for later runs
+        id: copy
         if: steps.base.outputs.path == 'service'
         run: |
-          snap=$(sed -n 's/.*"apt_snapshot": "\([0-9TZ]*\)".*/\1/p' compat/cmyk-policy-reference.json)
-          python3 scripts/ci-snapshot-mirror.py build "$snap" /var/cache/kasane-snapshot /var/cache/kasane-snapshot.staging
+          if python3 scripts/ci-snapshot-mirror.py build compat/cmyk-policy-reference.json compat/cmyk-policy-snapshot-inrelease.sha256 /var/cache/kasane-snapshot /var/cache/kasane-snapshot.staging; then
+            echo "written=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::no copy of the archive snapshot is saved by this run"
+          fi
       - name: the copy of the archive snapshot, saved (main only)
-        if: success() && github.ref == 'refs/heads/main'
+        if: success() && github.ref == 'refs/heads/main' && steps.copy.outputs.written == 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: /var/cache/kasane-snapshot
-          key: snapshot-copy-v1-${{ hashFiles('compat/cmyk-policy-reference.json', 'scripts/ci-snapshot-apt.sh', 'scripts/ci-snapshot-mirror.py', '.github/workflows/pr.yml') }}
+          key: snapshot-copy-v1-${{ hashFiles('compat/cmyk-policy-reference.json', 'compat/cmyk-policy-snapshot-inrelease.sha256', 'scripts/ci-snapshot-apt.sh', 'scripts/ci-snapshot-mirror.py', '.github/workflows/pr.yml') }}
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable branch, 2026-10-24
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:

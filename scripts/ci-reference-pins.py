@@ -72,7 +72,7 @@ def install(pins_path):
     with open(pins_path) as fh:
         pins = json.load(fh)
     if not snapshot_in_force(pins.get("apt_snapshot")):
-        print(f"PIN MISMATCH: apt does not read the snapshot {pins.get('apt_snapshot')} (APT::Snapshot)")
+        print(f"PIN MISMATCH: apt does not read the snapshot {pins.get('apt_snapshot')} (APT::Snapshot or its cached copy)")
         return 1
     # A pin without a version (only while it is being recorded) takes the
     # archive's: the run prints it and fails.

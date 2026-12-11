@@ -71,13 +71,14 @@ def fetch(url, tries=5, sleep=time.sleep, urlopen=urllib.request.urlopen, deadli
     else 2, 4, 8… s) and ask again, a few times. Any other error, or the
     last attempt's, raises. What comes back is checked against the lock
     by the caller, whichever attempt delivered it. Past `deadline` (a
-    `clock` value) no attempt is started: exit 1."""
+    `clock` value) no attempt is started, and none runs past it: exit 1."""
     req = urllib.request.Request(url, headers={"User-Agent": "kasane-pdf setup-e2"})
     for i in range(tries):
         if deadline is not None and clock() >= deadline:
             raise SystemExit(f"setup-e2: downloads took longer than {FETCH_DEADLINE} s ({url})")
+        timeout = 300 if deadline is None else max(1, min(300, deadline - clock()))
         try:
-            with urlopen(req, timeout=300) as r:
+            with urlopen(req, timeout=timeout) as r:
                 return r.read()
         except urllib.error.HTTPError as e:
             if e.code not in TRANSIENT or i == tries - 1:
