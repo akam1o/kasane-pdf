@@ -587,22 +587,34 @@ jobs:
     steps:
       # Without git in the image, the checkout is a download of the commit.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # A copy of what the job read from the archive snapshot, saved by an
+      # earlier run on main (scripts/ci-snapshot-mirror.py): when
+      # snapshot.ubuntu.com fails to answer, apt reads the copy instead —
+      # checking Ubuntu's signature, the indexes and every .deb as it does
+      # for the service — and the pins below are checked as always. One
+      # copy per pins file, copy format and workflow; no other is restored.
+      - name: the archive snapshot, cached (checked by apt and the pins)
+        id: snapshot-copy
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /var/cache/kasane-snapshot
+          key: snapshot-copy-v1-${{ hashFiles('compat/cmyk-policy-reference.json', 'scripts/ci-snapshot-apt.sh', 'scripts/ci-snapshot-mirror.py', '.github/workflows/pr.yml') }}
       - name: base tools, from the archive as of the pinned snapshot
-        run: |
-          snap=$(sed -n 's/.*"apt_snapshot": "\([0-9TZ]*\)".*/\1/p' compat/cmyk-policy-reference.json)
-          test -n "$snap"
-          # The snapshot service is HTTPS only: the CA certificates come
-          # first, from the current archive (apt's signed index).
-          apt-get update -o APT::Update::Error-Mode=any
-          apt-get install -y --no-install-recommends ca-certificates
-          # From here on every apt command reads the snapshot (indexes
-          # and .debs); any index that cannot be fetched fails the step.
-          echo "APT::Snapshot \"$snap\";" > /etc/apt/apt.conf.d/99kasane-snapshot
-          apt-get update -o APT::Update::Error-Mode=any
-          apt-get install -y --no-install-recommends curl git build-essential pkg-config python3
-          rm -f /var/cache/apt/archives/*.deb
+        id: base
+        run: sh scripts/ci-snapshot-apt.sh compat/cmyk-policy-reference.json /var/cache/kasane-snapshot "${{ steps.snapshot-copy.outputs.cache-hit }}"
       - name: the pinned reference (versions and every .deb's SHA-256 checked before install)
         run: python3 scripts/ci-reference-pins.py install compat/cmyk-policy-reference.json
+      - name: the copy of the archive snapshot, for later runs
+        if: steps.base.outputs.path == 'service'
+        run: |
+          snap=$(sed -n 's/.*"apt_snapshot": "\([0-9TZ]*\)".*/\1/p' compat/cmyk-policy-reference.json)
+          python3 scripts/ci-snapshot-mirror.py build "$snap" /var/cache/kasane-snapshot /var/cache/kasane-snapshot.staging
+      - name: the copy of the archive snapshot, saved (main only)
+        if: success() && github.ref == 'refs/heads/main'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /var/cache/kasane-snapshot
+          key: snapshot-copy-v1-${{ hashFiles('compat/cmyk-policy-reference.json', 'scripts/ci-snapshot-apt.sh', 'scripts/ci-snapshot-mirror.py', '.github/workflows/pr.yml') }}
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable branch, 2026-10-24
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:

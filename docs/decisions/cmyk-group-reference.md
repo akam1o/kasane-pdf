@@ -220,7 +220,20 @@ unchanged.
   `mutool -v` that is not the pinned one fails). Not pinned:
   ca-certificates and its dependency openssl (installed first from the
   current archive, to reach the HTTPS snapshot service), the Rust toolchain (by action SHA) and
-  the runner. To re-record the pins: change the versions or the
+  the runner. When snapshot.ubuntu.com fails to answer, the job reads a
+  copy of what an earlier run on main read from it
+  (`scripts/ci-snapshot-mirror.py`, `scripts/ci-snapshot-apt.sh`;
+  actions/cache, saved from main only, one per pins file and workflow):
+  the snapshot's signed InRelease files, its package indexes and the
+  `.deb`s, read through apt's `copy:` method with the image's own
+  sources and keyring, so apt checks Ubuntu's signature, each index and
+  each `.deb` as it does for the service; the snapshot service is not
+  contacted, and ca-certificates comes from the snapshot then.
+  `ci-reference-pins.py` accepts only that copy of the pinned snapshot
+  (every index a trusted `copy:` of it) besides `APT::Snapshot`, and
+  checks the pins and the closure the same way. A copy apt refuses
+  (missing, damaged, not what InRelease signs) is dropped and the
+  service read once; the step's log says which was read. To re-record the pins: change the versions or the
   snapshot, run the job, and copy the `pin:` and `closure:` lines it
   prints. `scripts/ci-cmyk-policy.py` runs the probe check,
   classifies public synthetic pages built to be in the scope (24), near

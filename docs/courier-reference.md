@@ -183,7 +183,11 @@ fontconfig:
   include and cache, E1's Courier rules first. The wrappers clear
   `FONTCONFIG_PATH`, `FONTCONFIG_SYSROOT` and the `XDG_*` variables and
   give the process an empty `HOME`. `e2-make-lock.py` writes the lock
-  from an inventory of a reference machine.
+  from an inventory of a reference machine. The nightly keeps the
+  packages in actions/cache (`--debs`, saved from main only, one set
+  per lock); a cached package that is not the lock's is discarded and
+  downloaded again, and the downloads of one setup stop after 20 minutes
+  (5 tries a file for a transient failure of the snapshot service).
 - `isolation-probe.py` checks what Poppler does, not what the wrapper
   sets: every font it matches (FC_DEBUG) is E2's, Courier is E2's Nimbus
   Mono PS, nothing outside E2 is opened (strace, Linux), and

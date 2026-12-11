@@ -82,13 +82,23 @@ jobs:
       # packages of scripts/courier-reference/e2-inputs.json alone, with
       # nothing of the runner's fontconfig (setup-e2.py); isolation-probe.py
       # fails unless Poppler, traced, uses only them.
+      # E2's packages, as downloaded from the lock's archive snapshot by an
+      # earlier run on main (the key is the lock: one set of packages per
+      # lock, no other). setup-e2.py checks each against the lock's
+      # SHA-256 whether it comes from here or not, and downloads again any
+      # that is missing or not the lock's (scripts/courier-reference).
+      - name: E2's packages, cached (checked against the lock)
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/kasane-pdf/e2-debs
+          key: e2-debs-v1-${{ runner.os }}-${{ hashFiles('scripts/courier-reference/e2-inputs.json') }}
       - name: reference fonts (E2 — E1 isolated from the runner; Poppler only)
         env:
           PROFILE: ${{ inputs.reference_profile || 'e2' }}
         run: |
           case "$PROFILE" in
             e2)
-              python3 scripts/courier-reference/setup-e2.py /tmp/ref
+              python3 scripts/courier-reference/setup-e2.py /tmp/ref --debs ~/.cache/kasane-pdf/e2-debs
               python3 scripts/courier-reference/probe.py /tmp/ref --json /tmp/ref-probe.json
               python3 scripts/courier-reference/isolation-probe.py /tmp/ref --json /tmp/ref-isolation.json
               echo "REFERENCE_BIN=/tmp/ref/bin" >> "$GITHUB_ENV" ;;
@@ -99,6 +109,12 @@ jobs:
             e0) echo "REFERENCE_BIN=" >> "$GITHUB_ENV" ;;
             *) echo "::error::unknown reference profile $PROFILE"; exit 1 ;;
           esac
+      - name: E2's packages, for later runs (main only)
+        if: success() && github.ref == 'refs/heads/main'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/kasane-pdf/e2-debs
+          key: e2-debs-v1-${{ runner.os }}-${{ hashFiles('scripts/courier-reference/e2-inputs.json') }}
       - name: CJK fallback assets (committed; verified against the lock)
         run: ./scripts/fetch-cjk-assets.sh --check
       - name: build runner (with cjk-fallback)
@@ -300,16 +316,32 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends qpdf poppler-utils poppler-data python3-pip \
             mupdf-tools python3-pil
+      # E2's packages, as downloaded from the lock's archive snapshot by an
+      # earlier run on main (the key is the lock: one set of packages per
+      # lock, no other). setup-e2.py checks each against the lock's
+      # SHA-256 whether it comes from here or not, and downloads again any
+      # that is missing or not the lock's (scripts/courier-reference).
+      - name: E2's packages, cached (checked against the lock)
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/kasane-pdf/e2-debs
+          key: e2-debs-v1-${{ runner.os }}-${{ hashFiles('scripts/courier-reference/e2-inputs.json') }}
       - name: the reference fonts (E2, or E1 when dispatched so)
         id: ref
         env:
           PROFILE: ${{ inputs.reference_profile || 'e2' }}
         run: |
           case "$PROFILE" in
-            e2) python3 scripts/courier-reference/setup-e2.py /tmp/ref ;;
+            e2) python3 scripts/courier-reference/setup-e2.py /tmp/ref --debs ~/.cache/kasane-pdf/e2-debs ;;
             e1) sh scripts/courier-reference/setup-e1.sh /tmp/ref ;;
             *) echo "::error::no reference diff for $PROFILE"; exit 1 ;;
           esac
+      - name: E2's packages, for later runs (main only)
+        if: success() && github.ref == 'refs/heads/main'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/kasane-pdf/e2-debs
+          key: e2-debs-v1-${{ runner.os }}-${{ hashFiles('scripts/courier-reference/e2-inputs.json') }}
       - name: fetch corpus from the private store
         id: fetch
         env:
