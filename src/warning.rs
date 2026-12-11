@@ -216,6 +216,14 @@ pub enum RecoveryRule {
     /// and the text object goes on until its `ET` — as Poppler, MuPDF
     /// and pdf.js read it. Region redaction refuses such content.
     NestedBeginTextResetsMatrices,
+    /// A page tree node without `/Kids` whose `/Type` is neither
+    /// `/Page` (Table 30 requires it) nor `/Pages`, and whose `/Parent`
+    /// is the node that lists it, is read as a page, with the attributes
+    /// it inherits — as Poppler, MuPDF and pdf.js read it. A node of
+    /// another type with `/Kids` or without that `/Parent` stays an
+    /// error (the readers differ). The writers write it as `/Type
+    /// /Page`; region redaction refuses such a document.
+    PageWithOtherTypeRead,
 }
 
 impl fmt::Display for RecoveryRule {
@@ -252,6 +260,9 @@ impl fmt::Display for RecoveryRule {
             }
             RecoveryRule::NestedBeginTextResetsMatrices => {
                 "BT inside a text object read as resetting the text matrices"
+            }
+            RecoveryRule::PageWithOtherTypeRead => {
+                "page tree node without /Kids and of another /Type read as a page"
             }
         })
     }

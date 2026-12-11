@@ -1558,6 +1558,26 @@ impl Document {
         Ok(())
     }
 
+    /// The page objects whose `/Type` is a name other than `/Page`: the
+    /// leaves `RecoveryRule::PageWithOtherTypeRead` read as pages (none
+    /// in a strictly opened document). The writers write them as
+    /// `/Type /Page`; region redaction refuses such a document.
+    pub(crate) fn pages_of_another_type(&self) -> Result<Vec<IndirectRef>, Error> {
+        let mut out = Vec::new();
+        for page in &self.pages {
+            let Some(r) = page.object_ref() else { continue };
+            if let Object::Dict(d) = self.resolve(r)? {
+                if d.get(b"Type".as_slice())
+                    .and_then(|t| t.as_name())
+                    .is_some_and(|t| t != b"Page")
+                {
+                    out.push(r);
+                }
+            }
+        }
+        Ok(out)
+    }
+
     fn load_pages(&mut self) -> Result<(), Error> {
         let pages_obj = self
             .catalog
@@ -1577,6 +1597,7 @@ impl Document {
         self.walk_page_tree(
             &dict,
             root_ref,
+            None,
             &InheritedAttrs::default(),
             0,
             &mut visited,
@@ -1603,6 +1624,7 @@ impl Document {
         &self,
         node: &Dict,
         node_ref: Option<IndirectRef>,
+        parent_ref: Option<IndirectRef>,
         inherited: &InheritedAttrs,
         depth: u32,
         visited: &mut HashSet<IndirectRef>,
@@ -1664,13 +1686,31 @@ impl Document {
 
         // Determine node kind. A node with a /Kids array is intermediate
         // even if /Type is missing or wrongly says /Page; otherwise it is
-        // a leaf page. Any other /Type is a structural error.
+        // a leaf page. Any other /Type is a structural error — except, in
+        // recovery mode, on a node without /Kids whose /Parent is the
+        // node that lists it, which is read as a page as the major
+        // readers read it (with /Kids, or without that /Parent — through
+        // which they inherit — they differ).
         let has_kids = node.contains_key(b"Kids".as_slice());
+        let names_its_parent = node_ref.is_some()
+            && parent_ref.is_some()
+            && node.get(b"Parent".as_slice()).and_then(|o| o.as_ref()) == parent_ref;
         let type_name = node.get(b"Type".as_slice()).and_then(|o| o.as_name());
         let is_intermediate = match type_name {
             Some(t) if t == b"Pages" => true,
             Some(t) if t == b"Page" => has_kids,
             None => has_kids,
+            Some(other) if self.lenient && !has_kids && names_its_parent => {
+                self.push_warning(crate::Warning::RecoveryApplied {
+                    rule: crate::RecoveryRule::PageWithOtherTypeRead,
+                    detail: format!(
+                        "page {}: /Type /{}",
+                        pages.len() + 1,
+                        String::from_utf8_lossy(other)
+                    ),
+                });
+                false
+            }
             Some(other) => {
                 return Err(Error::Structure(format!(
                     "unexpected /Type /{} in page tree",
@@ -1695,6 +1735,7 @@ impl Document {
                 self.walk_page_tree(
                     kid_dict,
                     kid.as_ref(),
+                    node_ref,
                     &attrs,
                     depth + 1,
                     visited,

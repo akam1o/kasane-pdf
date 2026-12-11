@@ -252,6 +252,20 @@ fn rewrite_core(
             owned_overlay.insert(key, Object::Dict(cat));
         }
     }
+    // A page read under `RecoveryRule::PageWithOtherTypeRead` is written
+    // as what it was read as: `/Type /Page` (from the caller's overlay
+    // body when there is one).
+    for r in doc.pages_of_another_type()? {
+        let key = (r.number, r.generation);
+        let body = match owned_overlay.get(&key).or_else(|| overlay.get(&key)) {
+            Some(o) => o.clone(),
+            None => doc.resolve(r)?,
+        };
+        if let Object::Dict(mut d) = body {
+            d.insert(b"Type".to_vec(), Object::Name(b"Page".to_vec()));
+            owned_overlay.insert(key, Object::Dict(d));
+        }
+    }
     let effective_overlay = if owned_overlay.is_empty() {
         overlay
     } else {

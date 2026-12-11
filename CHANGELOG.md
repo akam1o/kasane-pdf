@@ -7,6 +7,14 @@ versions follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- Recovery mode: a page tree node without `/Kids` whose `/Type` is
+  neither `/Page` (Table 30) nor `/Pages`, and whose `/Parent` is the
+  node that lists it, is read as a page, with the attributes it
+  inherits, as Poppler, MuPDF and pdf.js read it, and recorded as
+  `RecoveryRule::PageWithOtherTypeRead` (`docs/recovery-mode.md`, R6 in
+  part); `rewrite` writes it as `/Type /Page`. With `/Kids` it stays an
+  error; strict mode still refuses it; region redaction refuses such a
+  document.
 - Recovery mode: a `BT` inside a text object (§9.4.1 forbids it) is
   read as Poppler, MuPDF and pdf.js read it — the text and line
   matrices reset, the text object goes on — and recorded as

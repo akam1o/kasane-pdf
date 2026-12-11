@@ -882,6 +882,50 @@ fn missing_media_box() {
     );
 }
 
+#[test]
+fn page_tree_leaf_of_another_type() {
+    // Recovery reads the leaf as a page, as the readers do; the output
+    // would carry the node as it is, so the redaction refuses.
+    case(
+        "page tree leaf with /Type /Leaf",
+        |v| {
+            let pdf = doc(&format!("{} {KEPT}", shown(v)), "", "", true, vec![]);
+            let at = pdf
+                .windows(19)
+                .position(|w| w == b"/Type /Page /Parent")
+                .unwrap();
+            let mut pdf = pdf;
+            pdf[at + 6..at + 11].copy_from_slice(b"/Leaf");
+            pdf
+        },
+        no_open("unexpected /Type /Leaf"),
+        recovery(
+            true,
+            &[R::PageWithOtherTypeRead],
+            Refused("page tree leaf of another /Type"),
+        ),
+    );
+    // Also before the steps that write the input out and read it again
+    // (a rewrite writes the leaf as /Type /Page).
+    let mut pdf = doc(&format!("{} {KEPT}", shown(1)), "", "", true, vec![]);
+    let at = pdf
+        .windows(19)
+        .position(|w| w == b"/Type /Page /Parent")
+        .unwrap();
+    pdf[at + 6..at + 11].copy_from_slice(b"/Leaf");
+    let rec = Document::from_bytes_recovering(&pdf).unwrap();
+    for opts in [
+        RedactOptions::new().embed_substitute_fonts(true),
+        RedactOptions::new().with_usage_rights(kasane_pdf::UsageRightsPolicy::Remove),
+    ] {
+        let e = redact(&rec, &[(0, vec![RECT])], &opts).unwrap_err();
+        assert!(
+            e.to_string().contains("page tree leaf of another /Type"),
+            "{e}"
+        );
+    }
+}
+
 // ---- 10. annotations ------------------------------------------------------
 
 #[test]

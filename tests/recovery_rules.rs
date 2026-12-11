@@ -1015,6 +1015,107 @@ fn degenerate_page_boxes_are_replaced_only_in_recovery() {
     }
 }
 
+#[test]
+fn page_tree_leaf_of_another_type_is_a_page_only_in_recovery() {
+    // The second leaf says /Type /Template (Table 30 requires /Page).
+    // Poppler, MuPDF and pdf.js count it as a page and draw it with its
+    // own and its inherited attributes; strict mode refuses the tree.
+    let two_with = |leaf_type: &str, rest: &str| {
+        build_pdf(&[
+            (1, b"<< /Type /Catalog /Pages 2 0 R >>".to_vec()),
+            (
+                2,
+                b"<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 250 120] >>".to_vec(),
+            ),
+            (
+                3,
+                b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Contents 5 0 R >>".to_vec(),
+            ),
+            (
+                4,
+                format!("<< /Type /{leaf_type} {rest} /Contents 6 0 R >>").into_bytes(),
+            ),
+            (5, stream_obj("", b"1 0 0 rg 0 0 100 100 re f")),
+            (6, stream_obj("", b"0 0 1 rg 100 50 20 20 re f")),
+            (
+                7,
+                b"<< /Type /Page /Parent 4 0 R /Contents 5 0 R >>".to_vec(),
+            ),
+        ])
+    };
+    let two = |leaf_type: &str, kids: &str| two_with(leaf_type, &format!("/Parent 2 0 R {kids}"));
+    let pdf = two("Template", "");
+    let e = Document::from_bytes(&pdf).unwrap_err();
+    assert!(
+        matches!(e, Error::Structure(ref m) if m.contains("unexpected /Type /Template")),
+        "{e:?}"
+    );
+    let rec = Document::from_bytes_recovering(&pdf).unwrap();
+    assert_eq!(rec.page_count(), 2);
+    assert_eq!(
+        recovery_rules(&rec),
+        vec![RecoveryRule::PageWithOtherTypeRead]
+    );
+    // The page inherits its parent's /MediaBox, and draws its content.
+    let mb = rec.pages()[1].media_box();
+    assert_eq!((mb.urx, mb.ury), (250.0, 120.0));
+    let r = render_page(&rec, &rec.pages()[1], &RenderOptions::default()).unwrap();
+    assert_eq!((r.width(), r.height()), (250, 120));
+    assert_eq!(px(&r, 110, 60), (0, 0, 255));
+    assert_eq!(px(&r, 50, 60), (255, 255, 255));
+    // The first page is as in a conforming file.
+    assert_eq!(px(&render(&rec).unwrap(), 50, 50), (255, 0, 0));
+    // A rewrite writes the leaf as what it was read as, /Type /Page: the
+    // output opens strictly and draws the same.
+    let out = kasane_pdf::rewrite(&rec).unwrap();
+    let re = Document::from_bytes(&out).unwrap();
+    assert_eq!(re.page_count(), 2);
+    let r2 = render_page(&re, &re.pages()[1], &RenderOptions::default()).unwrap();
+    assert_eq!((r2.width(), r2.height()), (250, 120));
+    assert_eq!(px(&r2, 110, 60), (0, 0, 255));
+    assert!(re.take_warnings().is_empty());
+
+    // With /Kids the readers differ (MuPDF draws nothing of the kid);
+    // without a /Parent naming the node that lists it, MuPDF and pdf.js
+    // do not inherit the parent's attributes and Poppler does: an error
+    // in both modes.
+    // A kid written directly in /Kids (Table 29 requires indirect
+    // references) has no object a writer could write as a page: an
+    // error too.
+    let direct = build_pdf(&[
+        (1, b"<< /Type /Catalog /Pages 2 0 R >>".to_vec()),
+        (
+            2,
+            b"<< /Type /Pages /Count 2 /MediaBox [0 0 250 120] /Kids [3 0 R \
+              << /Type /Foo /Parent 2 0 R /Contents 6 0 R >>] >>"
+                .to_vec(),
+        ),
+        (
+            3,
+            b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Contents 5 0 R >>".to_vec(),
+        ),
+        (5, stream_obj("", b"1 0 0 rg 0 0 100 100 re f")),
+        (6, stream_obj("", b"0 0 1 rg 100 50 20 20 re f")),
+    ]);
+    for pdf in [
+        two("Foo", "/Kids [7 0 R] /Count 1"),
+        two_with("Foo", ""),
+        two_with("Foo", "/Parent 3 0 R"),
+        direct,
+    ] {
+        for d in [
+            Document::from_bytes(&pdf),
+            Document::from_bytes_recovering(&pdf),
+        ] {
+            let e = d.unwrap_err();
+            assert!(
+                matches!(e, Error::Structure(ref m) if m.contains("unexpected /Type /Foo")),
+                "{e:?}"
+            );
+        }
+    }
+}
+
 /// A page drawing `content` with Helvetica as /F1.
 fn text_page(content: &[u8]) -> Vec<u8> {
     build_pdf(&[

@@ -36,6 +36,7 @@ together with its cases there (R0 in
 | `ShadingOutputsTruncated` (R3, v0.11) | a shading function with more outputs than the colour space has components | the first outputs used | as strict mode (see below) |
 | `ImageSamplesReadAtDictionarySize` (R4, v0.11) | an image whose JBIG2 page or JPEG frame is not the dictionary's size | the samples read as rows of the dictionary's size | refused where the image meets a rect |
 | `NestedBeginTextResetsMatrices` (R8) | a `BT` inside a text object | the text and line matrices reset; the text object goes on | refused |
+| `PageWithOtherTypeRead` (R6, in part) | a page tree node without `/Kids` whose `/Type` is neither `/Page` nor `/Pages`, and whose `/Parent` is the node that lists it | a page, with what it inherits; written as `/Type /Page` | refused |
 
 ## R1 — operators with the wrong number of operands
 
@@ -273,3 +274,33 @@ the readers do, but the output would carry a construct no writer
 produces. The content editors (`remove_region`, `remove_text`,
 `remove_image_region`), which are not redaction, write it as
 `1 0 0 1 0 0 Tm` in what the edited page draws.
+
+## R6 (in part) — a page tree leaf of another type
+
+**The construct.** A node of the page tree without `/Kids` whose
+`/Type` is a name other than `/Page` (Table 30 requires `/Page`) or
+`/Pages` — `/Template`, for instance. Strict mode refuses the document:
+`Error::Structure("unexpected /Type /Template in page tree")`.
+
+**Readers agree.** Measured on synthetic files with Poppler 26.10,
+MuPDF 1.28 and pdf.js: such a node is a page. Each counts it, and draws
+it at its own `/MediaBox` or the one it inherits, with its content —
+the same size and the same drawing in all three (MuPDF reports a
+"non-page object in page tree" and reads it the same way). A node of
+another type *with* `/Kids` is read differently (MuPDF draws nothing of
+its kid pages; Poppler and pdf.js draw them): it stays an error in
+both modes.
+
+**Recovery mode.** The node is read as a leaf page, inheriting as any
+page does, when it is an indirect object whose `/Parent` is the node
+that lists it (the readers inherit through `/Parent`; without it they
+differ); `PageWithOtherTypeRead` records the page number and the type.
+The page tree's limits (depth, node count) apply as before. The writers
+(`rewrite`, the content editors) write the node as what it was read
+as, `/Type /Page`, so their output opens in strict mode.
+
+**Region redaction** (`redact`) refuses such a document, before any of
+its steps writes the input out and reads it again. The
+other page-tree damage examined with it (a cycle, a node without
+`/Kids`, a missing `/Root`, a page dictionary that does not parse) has
+no reading the major readers share, and stays an error.
