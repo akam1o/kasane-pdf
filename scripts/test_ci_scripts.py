@@ -381,10 +381,11 @@ class SnapshotCopy(unittest.TestCase):
         save = next(st for st in steps if st.get("uses", "").startswith("actions/cache/save@"))
         self.assertEqual(restore["with"]["key"], save["with"]["key"])
         self.assertNotIn("restore-keys", restore["with"])
-        self.assertEqual(save["if"], "success() && github.ref == 'refs/heads/main' && steps.copy.outputs.written == 'true'")
+        self.assertEqual(save["if"], "success() && github.ref == 'refs/heads/main'")
         copy = next(st for st in steps if st.get("id") == "copy")
         self.assertEqual(copy["if"], "steps.base.outputs.path == 'service'")
-        self.assertIn('echo "written=true" >> "$GITHUB_OUTPUT"', copy["run"])
+        # A copy not written leaves nothing to save.
+        self.assertGreater(copy["run"].index("rm -rf /var/cache/kasane-snapshot\n"), copy["run"].index("else"))
         # Only from a complete staging of the base step's packages.
         self.assertLess(copy["run"].index("kasane-snapshot.staging/complete"), copy["run"].index("ci-snapshot-mirror.py"))
         self.assertIn("compat/cmyk-policy-snapshot-inrelease.sha256", restore["with"]["key"])
@@ -599,12 +600,6 @@ class Workflows(unittest.TestCase):
             "a cache saved from any ref (`|| true`)": lambda wf: next(
                 st for st in wf["jobs"]["engine"]["steps"] if "rust-cache" in (st.get("uses") or ""))["with"].__setitem__(
                 "save-if", "${{ github.ref == 'refs/heads/main' || true }}"),
-            "the snapshot copy saved from any ref (`|| true`)": lambda wf: next(
-                st for st in wf["jobs"]["cmyk-policy"]["steps"] if "cache/save" in (st.get("uses") or "")).__setitem__(
-                "if", cw.MAIN_ONLY_SAVE + " && steps.copy.outputs.written == 'true' || true"),
-            "the snapshot copy saved without the main check": lambda wf: next(
-                st for st in wf["jobs"]["cmyk-policy"]["steps"] if "cache/save" in (st.get("uses") or "")).__setitem__(
-                "if", "success() && steps.copy.outputs.written == 'true'"),
         }
         new_job = {"name": "new check", "runs-on": "ubuntu-latest", "timeout-minutes": 5, "steps": [{"run": "true"}]}
 

@@ -608,20 +608,21 @@ jobs:
       - name: the pinned reference (versions and every .deb's SHA-256 checked before install)
         run: python3 scripts/ci-reference-pins.py install compat/cmyk-policy-reference.json
       # Only a copy that holds the recorded InRelease files and every
-      # pinned and closure .deb is written; without it, nothing is saved
-      # and the job goes on.
+      # pinned and closure .deb is written; without it, the directory is
+      # removed (actions/cache/save then saves nothing) and the job goes on.
       - name: the copy of the archive snapshot, for later runs
         id: copy
         if: steps.base.outputs.path == 'service'
         run: |
           if test -f /var/cache/kasane-snapshot.staging/complete &&
              python3 scripts/ci-snapshot-mirror.py build compat/cmyk-policy-reference.json compat/cmyk-policy-snapshot-inrelease.sha256 /var/cache/kasane-snapshot /var/cache/kasane-snapshot.staging; then
-            echo "written=true" >> "$GITHUB_OUTPUT"
+            echo "copy written"
           else
+            rm -rf /var/cache/kasane-snapshot
             echo "::warning::no copy of the archive snapshot is saved by this run"
           fi
       - name: the copy of the archive snapshot, saved (main only)
-        if: success() && github.ref == 'refs/heads/main' && steps.copy.outputs.written == 'true'
+        if: success() && github.ref == 'refs/heads/main'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: /var/cache/kasane-snapshot

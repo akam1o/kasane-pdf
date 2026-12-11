@@ -206,8 +206,9 @@ fontconfig:
   font in `/usr/share/fonts`, the shared caches rebuilt) change nothing
   of E2, while E0 and E1 change on the same machine (the positive
   controls); a font missing or of other content and a configuration
-  file changed are detected (probe and fingerprint), a package that is
-  not its lock's is refused.
+  file changed are detected (probe and fingerprint), a cached package
+  that is not its lock's is not used (downloaded again; E2 the same) and
+  a download that is not the lock's is refused (`setup-e2.py`'s tests).
 
 Measured on the runner (x86_64), one harness (`dc0869e`), A = the
 baseline's product (`f6ddcdd`, branch `eval/e2-a`, evaluation only), C =

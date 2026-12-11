@@ -400,9 +400,7 @@ def check_caches(path, wf):
         elif uses.startswith("actions/cache@"):
             problem(f"{path.name}:{jid}: actions/cache saves from any ref; use actions/cache/restore + a main-only save")
         elif uses.startswith("actions/cache/save@"):
-            cond = str(st.get("if", "")).strip()
-            # Further conditions may only narrow it.
-            if cond != MAIN_ONLY_SAVE and not (cond.startswith(MAIN_ONLY_SAVE + " && ") and "||" not in cond):
+            if str(st.get("if", "")).strip() != MAIN_ONLY_SAVE:
                 problem(f"{path.name}:{jid}: actions/cache/save must be guarded by `{MAIN_ONLY_SAVE}`")
 
 
