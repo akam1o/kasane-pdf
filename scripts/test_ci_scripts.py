@@ -330,8 +330,16 @@ class SnapshotCopy(unittest.TestCase):
         self.assertIn('sha256sum --check --strict --quiet "$inrelease"', warm)
         self.assertLess(warm.index("sha256sum"), warm.index("apt-get"))
         self.assertIn("--download-only $want", warm)
+        # Exactly the pinned and closure .debs, or the service is read.
+        self.assertLess(warm.index('rm -f "$archives"/*.deb'), warm.index("--download-only $want"))
+        self.assertIn("if got != want:", warm)
         self.assertNotIn("APT::Snapshot", warm)
         stage = text[text.index("stage() {"):text.index("if warm; then")]
+        # What a warm run installs into the image as it was: not the
+        # versions of the current archive the cold run installed first.
+        self.assertLess(text.index("cp /var/lib/dpkg/status /tmp/kasane-dpkg-status-image"), text.index("apt-get"))
+        self.assertIn("-o Dir::State::status=/tmp/kasane-dpkg-status-image ca-certificates $base", stage)
+        self.assertNotIn("apt-get download", text)
         self.assertGreater(stage.index('touch "$copy.staging/complete"'), stage.index('cp "$archives"/*.deb'))
 
     def test_the_copy_holds_only_what_the_snapshot_indexes_list(self):

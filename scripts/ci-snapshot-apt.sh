@@ -17,10 +17,12 @@
 # Cold: as before the copy existed — the CA certificates from the current
 # archive, then APT::Snapshot and everything from snapshot.ubuntu.com
 # (apt retries a failed request 3 times). The indexes are kept as
-# downloaded (uncompressed) and the .debs of this step, with the
-# snapshot's CA certificates and what they need, are kept in COPY.staging
-# for the copy a run on main saves (a failure there is only a warning,
-# and no `complete` mark: no copy is built).
+# downloaded (uncompressed), and what a warm run installs — the
+# snapshot's packages for the image as it was (its dpkg status, kept at
+# the start: the CA certificates of the current archive are not the
+# snapshot's) — is downloaded from the snapshot to COPY.staging for the
+# copy a run on main saves (a failure there is only a warning, and no
+# `complete` mark: no copy is built).
 #
 # Prints "snapshot source: copy|service" and writes it to GITHUB_OUTPUT
 # (`path`) when that is set.
@@ -35,6 +37,7 @@ archives=/var/cache/apt/archives
 # The image deletes every .deb after dpkg and apt update; the job keeps
 # them for the pins' check and the copy, and deletes them itself.
 rm -f /etc/apt/apt.conf.d/docker-clean
+cp /var/lib/dpkg/status /tmp/kasane-dpkg-status-image
 
 warm() {
   [ "$hit" = true ] && [ -d "$mirror/dists" ] || return 1
@@ -52,10 +55,20 @@ warm() {
   echo 'Acquire::By-Hash "no";' > /etc/apt/apt.conf.d/98kasane-snapshot-copy || return 1
   apt-get update -o APT::Update::Error-Mode=any || return 1
   apt-get install -y --no-install-recommends ca-certificates $base || return 1
-  # The pinned packages and what they need, from the copy, or the copy
-  # is not used (ci-reference-pins.py checks them after this).
+  # The pinned packages and what they need, from the copy, exactly the
+  # pinned and closure .debs (by SHA-256), or the copy is not used
+  # (ci-reference-pins.py checks them again after this).
   want=$(python3 -c 'import json, sys; print(" ".join(p["name"] + "=" + p["version"] for p in json.load(open(sys.argv[1]))["packages"]))' "$pins") || return 1
+  rm -f "$archives"/*.deb
   apt-get install -y --no-install-recommends --download-only $want || return 1
+  python3 -c '
+import glob, hashlib, json, sys
+p = json.load(open(sys.argv[1]))
+want = {x["sha256"] for x in p["packages"]} | set((p.get("closure") or {}).values())
+got = {hashlib.sha256(open(f, "rb").read()).hexdigest() for f in glob.glob(sys.argv[2] + "/*.deb")}
+if got != want:
+    print(f"::warning::the copy gives {len(got - want)} .debs not pinned and lacks {len(want - got)} pinned ones")
+    sys.exit(1)' "$pins" "$archives" || return 1
 }
 
 unwarm() {
@@ -68,11 +81,9 @@ unwarm() {
 }
 
 stage() {
-  # The snapshot's CA certificates and what they brought, for the copy
-  # (a warm run installs them from it).
-  if [ -s /tmp/kasane-pkgs-ca ]; then
-    (cd "$archives" && apt-get download -o Acquire::Retries=3 $(cat /tmp/kasane-pkgs-ca)) || return 1
-  fi
+  # What warm() installs from the copy, for the image as it was.
+  apt-get install -y --no-install-recommends --download-only -o Acquire::Retries=3 \
+    -o Dir::State::status=/tmp/kasane-dpkg-status-image ca-certificates $base || return 1
   rm -rf "$copy.staging" && mkdir -p "$copy.staging" &&
     cp "$archives"/*.deb "$copy.staging"/ &&
     touch "$copy.staging/complete"
@@ -86,9 +97,7 @@ else
   # The snapshot service is HTTPS only: the CA certificates come
   # first, from the current archive (apt's signed index).
   apt-get update -o APT::Update::Error-Mode=any
-  dpkg-query -W -f '${Package}\n' | sort > /tmp/kasane-pkgs-before
   apt-get install -y --no-install-recommends ca-certificates
-  dpkg-query -W -f '${Package}\n' | sort | comm -13 /tmp/kasane-pkgs-before - > /tmp/kasane-pkgs-ca
   rm -f "$archives"/*.deb
   # From here on every apt command reads the snapshot (indexes
   # and .debs); any index that cannot be fetched fails the step.
