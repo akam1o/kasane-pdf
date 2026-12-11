@@ -1017,9 +1017,9 @@ fn degenerate_page_boxes_are_replaced_only_in_recovery() {
 
 #[test]
 fn page_tree_template_leaf_is_a_page_only_in_recovery() {
-    // The second leaf says /Type /Template: a page object ISO 32000-2
-    // Table 31 keeps outside the page tree (Table 30 requires /Page in
-    // it).
+    // The second leaf says /Type /Template (Table 30 requires /Page;
+    // ISO 32000-2 Table 31 gives /Template to page objects kept outside
+    // the page tree).
     // Poppler, MuPDF and pdf.js count it as a page and draw it with its
     // own and its inherited attributes; strict mode refuses the tree.
     let two_with = |leaf_type: &str, rest: &str| {

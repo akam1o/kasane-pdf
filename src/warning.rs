@@ -217,8 +217,9 @@ pub enum RecoveryRule {
     /// and pdf.js read it. Region redaction refuses such content.
     NestedBeginTextResetsMatrices,
     /// A page tree node without `/Kids` whose `/Type` is `/Template` — a
-    /// page object kept outside the page tree (ISO 32000-2 Table 31;
-    /// Table 30 requires `/Page` in it) — is read as a page, with the
+    /// page object kept outside the page tree (Table 30 requires
+    /// `/Page`; ISO 32000-2 Table 31 also allows `/Template`, for named
+    /// pages, §12.7.7 there) — is read as a page, with the
     /// attributes it inherits, as Poppler, MuPDF and pdf.js read it,
     /// when it is an indirect object linked to the root by `/Parent`
     /// (each node naming the node that lists it) and not named by the

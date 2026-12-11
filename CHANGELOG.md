@@ -8,8 +8,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 - Recovery mode: a page tree node without `/Kids` whose `/Type` is
-  `/Template` (a page object ISO 32000-2 keeps outside the page tree;
-  Table 30 requires `/Page` in it), linked to the root by `/Parent` and
+  `/Template` (Table 30 requires `/Page`; ISO 32000-2 Table 31 also
+  allows `/Template`, for named pages kept outside the page tree), linked to the root by `/Parent` and
   not named by the trailer, is read as a page, with the attributes it
   inherits, as Poppler, MuPDF and pdf.js read it, and recorded as
   `RecoveryRule::TemplateReadAsPage` (`docs/recovery-mode.md`, R6 in

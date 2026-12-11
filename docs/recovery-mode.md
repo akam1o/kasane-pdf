@@ -278,10 +278,9 @@ produces. The content editors (`remove_region`, `remove_text`,
 ## R6 (in part) — a template page in the page tree
 
 **The construct.** A node of the page tree without `/Kids` whose
-`/Type` is `/Template`: a page object as ISO 32000-2 Table 31 describes
-it, which that table keeps for invisible template pages outside the
-page tree (§12.7.7, named pages); in the tree, Table 30 requires
-`/Page`. Strict mode refuses the document:
+`/Type` is `/Template`. Table 30 requires `/Page`; ISO 32000-2
+(Table 31, §12.7.7 there; §12.7.6 in ISO 32000-1) gives `/Template`
+to invisible template pages, page objects kept outside the page tree. Strict mode refuses the document:
 `Error::Structure("unexpected /Type /Template in page tree")`.
 
 **Readers agree.** Measured on synthetic files with Poppler 26.10,
