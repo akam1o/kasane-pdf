@@ -135,6 +135,25 @@ rustdoc JSON.
   class of input is refused with `max_pattern_tiles`, and `rewrite`
   carries `/OCProperties`.
 
+## Added in 0.15.0 (additive; behaviour changes)
+
+Additions only (`cargo semver-checks` against 0.14.0); behaviour that
+callers can observe changes, hence the minor version:
+- `Document::resolve` / `deref` follow a reference chain through an
+  object stream (a compressed object whose value is a reference), as
+  they follow a plain one: content, resources and annotations reached
+  through such a link are read — text extraction, rendering and
+  redaction see what it names, and `rewrite` writes the target;
+- `Edit::save_incremental` numbers the objects of squares on several
+  pages in page order (the bytes no longer vary between runs), and
+  passes by undefined references in an object stream's dictionary.
+
+The additions:
+- `Edit::save_incremental_checked()`: an incremental save that first
+  reads every object reachable from the trailer or from what the
+  session changed, and refuses when it cannot
+  (`docs/features/writer-guarantees.md`).
+
 ## Added in 0.14.0 (additive; behaviour changes)
 
 Additions only (`cargo semver-checks` against 0.13.2); behaviour that

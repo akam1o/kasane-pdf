@@ -6,6 +6,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-13
+
 ### Added
 - `Edit::save_incremental_checked()`: an incremental save that first
   reads every object reachable from the trailer or from what the
@@ -44,7 +46,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Documentation
 - `docs/features/writer-guarantees.md`: what `rewrite`,
-  `Edit::rewrite` and `Edit::save_incremental` guarantee when they
+  `Edit::rewrite`, `Edit::save_incremental` and
+  `Edit::save_incremental_checked` guarantee when they
   succeed, what they refuse and what they do not check (an incremental
   save does not read the objects it does not change), each guarantee
   with the tests behind it.
@@ -60,12 +63,13 @@ versions follow [Semantic Versioning](https://semver.org/).
 - `tests/edit_model.rs`: a seeded model test of edited writes —
   generated documents (shared resources, object streams, references to
   undefined numbers, other generations and reference chains, pages and
-  numbers in random order), squares and `/Info` added, both edit
+  numbers in random order), squares and `/Info` added, the three edit
   writers; checks that what the edit did not change keeps its meaning,
   that added annotations are on their page with their rectangle and
   appearance, that the output parses strictly and is deterministic, and
   that refusals are for reasons the input contains and could not have
-  been avoided. It found the two fixes above.
+  been avoided. It found the object-stream and numbering-order fixes
+  above.
 
 ## [0.14.0] - 2026-12-12
 
@@ -1827,7 +1831,8 @@ are possible between minor versions and are recorded here.
   1.1 and Adobe CMap resources under BSD-3-Clause (`NOTICE`,
   `docs/third-party.md`).
 
-[Unreleased]: https://github.com/akam1o/kasane-pdf/compare/v0.14.0...HEAD
+[Unreleased]: https://github.com/akam1o/kasane-pdf/compare/v0.15.0...HEAD
+[0.15.0]: https://github.com/akam1o/kasane-pdf/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/akam1o/kasane-pdf/compare/v0.13.2...v0.14.0
 [0.13.2]: https://github.com/akam1o/kasane-pdf/compare/v0.13.1...v0.13.2
 [0.13.1]: https://github.com/akam1o/kasane-pdf/compare/v0.13.0...v0.13.1

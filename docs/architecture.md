@@ -110,7 +110,8 @@ src/
                /DocMDP /P, /FieldMDP) and the incremental edit policy;
                no cryptographic verification
   edit.rs      Edit session: synthetic-object overlay for annotations,
-               field values and /Info; rewrite() or save_incremental()
+               field values and /Info; rewrite(), save_incremental()
+               or save_incremental_checked()
   serialize.rs op → bytes serialiser + BoundedWriter
   main.rs      kasane-pdf CLI (info, contents, operations, render,
                text, rewrite, annotate-rect, inspect,
