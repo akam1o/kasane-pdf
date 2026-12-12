@@ -6,11 +6,13 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-12
+
 ### Added
 - Recovery mode: a page tree node without `/Kids` whose `/Type` is
   `/Template` (Table 30 requires `/Page`; ISO 32000-2 Table 31 also
-  allows `/Template`, for named pages kept outside the page tree), linked to the root by `/Parent` and
-  not named by the trailer, is read as a page, with the attributes it
+  allows `/Template`, for named pages kept outside the page tree),
+  linked to the root by `/Parent` and not named by the trailer, is read as a page, with the attributes it
   inherits, as Poppler, MuPDF and pdf.js read it, and recorded as
   `RecoveryRule::TemplateReadAsPage` (`docs/recovery-mode.md`, R6 in
   part); `rewrite` writes it as `/Type /Page`. Any other type, or such
@@ -78,9 +80,9 @@ versions follow [Semantic Versioning](https://semver.org/).
   the edit's objects keep their own numbers; where it is read only after
   the edit gave out its number, the write is refused.
   `Edit::save_incremental` does the same for every reference the
-  document has read; an object it has not read is kept as it is, and an undefined
-  reference there to a number at or above `/Size` names the new
-  revision's object, as with any incremental update (§7.5.6).
+  document has read; an object it has not read is kept as it is, and
+  an undefined reference there to a number at or above `/Size` names
+  the new revision's object, as with any incremental update (§7.5.6).
 - Content parsing: an `EI` straight after inline image data of a fixed
   length (from `/W` `/H` `/BPC` and the colour space, or the DCT,
   ASCIIHex or ASCII85 end marker) now ends the image instead of failing
@@ -1749,7 +1751,8 @@ are possible between minor versions and are recorded here.
   1.1 and Adobe CMap resources under BSD-3-Clause (`NOTICE`,
   `docs/third-party.md`).
 
-[Unreleased]: https://github.com/akam1o/kasane-pdf/compare/v0.13.2...HEAD
+[Unreleased]: https://github.com/akam1o/kasane-pdf/compare/v0.14.0...HEAD
+[0.14.0]: https://github.com/akam1o/kasane-pdf/compare/v0.13.2...v0.14.0
 [0.13.2]: https://github.com/akam1o/kasane-pdf/compare/v0.13.1...v0.13.2
 [0.13.1]: https://github.com/akam1o/kasane-pdf/compare/v0.13.0...v0.13.1
 [0.13.0]: https://github.com/akam1o/kasane-pdf/compare/v0.12.0...v0.13.0
