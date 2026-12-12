@@ -71,6 +71,16 @@ versions follow [Semantic Versioning](https://semver.org/).
   still counts as hidden. (#85)
 
 ### Fixed
+- Writing an edited document (`Edit::rewrite`, the content editors,
+  `redact`): a reference in the input to an undefined object (§7.3.10,
+  null) could come to name an object the edit made, or make that object
+  null, depending on page order. Such a reference now stays null, and
+  the edit's objects keep their own numbers; where it is read only after
+  the edit gave out its number, the write is refused.
+  `Edit::save_incremental` does the same for every reference the
+  document has read; an object it has not read is kept as it is, and an undefined
+  reference there to a number at or above `/Size` names the new
+  revision's object, as with any incremental update (§7.5.6).
 - Content parsing: an `EI` straight after inline image data of a fixed
   length (from `/W` `/H` `/BPC` and the colour space, or the DCT,
   ASCIIHex or ASCII85 end marker) now ends the image instead of failing
