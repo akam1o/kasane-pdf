@@ -46,7 +46,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Documentation
 - `docs/features/writer-guarantees.md`: what `rewrite`,
-  `Edit::rewrite` and `Edit::save_incremental` guarantee when they
+  `Edit::rewrite`, `Edit::save_incremental` and
+  `Edit::save_incremental_checked` guarantee when they
   succeed, what they refuse and what they do not check (an incremental
   save does not read the objects it does not change), each guarantee
   with the tests behind it.
