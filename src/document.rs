@@ -818,10 +818,12 @@ impl Document {
 
     /// Resolve one indirect reference to a clone of its definition.
     ///
-    /// Chained references (`5 0 obj` containing `7 0 R`) are followed.
-    /// Bounded by `max_reference_depth` total resolutions and by cycle
-    /// detection on the chain itself. Free entries and absent objects
-    /// produce [`Error::MissingReference`].
+    /// Chained references (`5 0 obj` containing `7 0 R`) are followed,
+    /// whether a link is stored in an object stream or not. Bounded by
+    /// `max_reference_depth` total resolutions and by cycle detection on
+    /// the chain itself. A reference to an undefined object — a free
+    /// entry, no entry, or another generation — is the null object
+    /// (§7.3.10), recorded as [`crate::Warning::UndefinedReference`].
     pub fn resolve(&self, r: IndirectRef) -> Result<Object, Error> {
         self.resolve_inner(r, true, true)
     }
@@ -886,8 +888,16 @@ impl Document {
             self.ref_budget.set(self.ref_budget.get() - 1);
 
             if let Some((objstm_num, index)) = self.xref.compressed_location(current) {
-                // Type-2 entry: resolve via the object stream.
-                return self.resolve_compressed(current, objstm_num, index);
+                // Type-2 entry: resolve via the object stream; a member
+                // that is itself a reference is followed like any other
+                // link of the chain.
+                match self.resolve_compressed(current, objstm_num, index)? {
+                    Object::Ref(next) if follow_chain => {
+                        current = next;
+                        continue;
+                    }
+                    other => return Ok(other),
+                }
             }
 
             let Some(offset) = self.xref.offset_of(current) else {
