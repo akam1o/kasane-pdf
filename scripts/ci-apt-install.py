@@ -117,7 +117,8 @@ def install(packages, run=subprocess.run, paths=None, read=lambda p: open(p).rea
     for p in (d, f"{d}/sources.list.d", f"{d}/lists"):
         os.chmod(p, 0o755)
     sandbox = sandbox_user()
-    if sandbox is not None:
+    # Only root (the step runs under sudo) can hand the directory over.
+    if sandbox is not None and os.geteuid() == 0:
         os.chown(f"{d}/lists/partial", sandbox, 0)
         os.chmod(f"{d}/lists/partial", 0o700)
     open(f"{d}/none.list", "w").close()
