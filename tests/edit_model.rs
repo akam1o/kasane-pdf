@@ -24,15 +24,21 @@
 //! - an incremental save keeps the input bytes as a prefix.
 //!
 //! An edit that is not written must be refused for a reason the input
-//! contains (a reference of another generation that an incremental save
-//! would have to write, an undefined reference read only after its
-//! number was given out); the test counts them and requires most cases
-//! to be written.
+//! contains: for an incremental save, a reference of another generation
+//! in an object it changes; for either writer, an undefined reference
+//! read only after its number was given out — never one in an object
+//! the document had read before (the catalog, the page tree, the pages,
+//! the first edited page's `/Annots`), whose number the edit must have
+//! avoided. The test counts the refusals and requires most cases to be
+//! written.
 //!
 //! The documented limit of an incremental save — an object it does not
 //! read keeps an undefined reference to a number at or above `/Size`,
-//! which then names the new revision's object (§7.5.6) — is excluded by
-//! construction: incremental cases get no such reference.
+//! which then names the new revision's object if the save writes that
+//! number (§7.5.6) — is excluded by construction: incremental cases
+//! get no reference to `/Size` ..= `/Size + 3`, the numbers the save
+//! gives out. (References at the top of the number range stay: the
+//! save numbers upward from `/Size`.)
 //! `tests/edit_undefined_refs.rs` pins that behaviour.
 //!
 //! `KASANE_EDIT_MODEL_SEEDS` sets the number of seeds (default 300);
@@ -173,6 +179,8 @@ struct Case {
     squares: Vec<usize>,
     incremental: bool,
     info: bool,
+    /// The numbers the input defines (in use, free, or containers).
+    defined: std::collections::BTreeSet<u32>,
 }
 
 fn generate(seed: u64) -> Case {
@@ -208,6 +216,9 @@ fn generate(seed: u64) -> Case {
     } else {
         gaps.iter().copied().filter(|_| r.chance(1, 8)).collect()
     };
+    let mut known = defined.clone();
+    known.extend(free.iter().copied());
+    known.extend([size + 10, size + 11]);
     let target = |r: &mut Rng| -> String {
         // The top of the number range (where an edit numbers its
         // objects) only in crafted files: rarely.
@@ -396,6 +407,7 @@ fn generate(seed: u64) -> Case {
         squares,
         incremental,
         info,
+        defined: known,
     }
 }
 
@@ -470,15 +482,70 @@ fn annots(doc: &Document, page: usize) -> Vec<String> {
     }
 }
 
+/// The references in `o`, without following any.
+fn refs_in(o: &Object, out: &mut Vec<IndirectRef>) {
+    match o {
+        Object::Ref(r) => out.push(*r),
+        Object::Array(a) => a.iter().for_each(|x| refs_in(x, out)),
+        Object::Dict(d) | Object::Stream { dict: d, .. } => {
+            d.values().for_each(|x| refs_in(x, out))
+        }
+        _ => {}
+    }
+}
+
+/// The undefined numbers the document has read a reference to before
+/// the edit gives out its first number: in the catalog, the page tree
+/// and the pages (read when the document opens) and in the first edited
+/// page's `/Annots`.
+fn read_before_allocating(case: &Case) -> std::collections::BTreeSet<u32> {
+    let doc = Document::from_bytes(&case.pdf).unwrap();
+    let mut refs = Vec::new();
+    refs_in(&Object::Dict(doc.catalog().clone()), &mut refs);
+    if let Some(root) = doc.catalog().get(b"Pages".as_slice()) {
+        refs_in(&doc.deref(root).unwrap(), &mut refs);
+    }
+    for p in 0..doc.page_count() {
+        refs_in(
+            &doc.resolve(doc.pages()[p].object_ref().unwrap()).unwrap(),
+            &mut refs,
+        );
+    }
+    let first = *case.squares.iter().min().unwrap();
+    let page = doc
+        .resolve(doc.pages()[first].object_ref().unwrap())
+        .unwrap();
+    if let Some(a) = page.as_dict().unwrap().get(b"Annots".as_slice()) {
+        refs_in(&doc.deref(a).unwrap(), &mut refs);
+    }
+    refs.iter()
+        .map(|r| r.number)
+        .filter(|n| !case.defined.contains(n))
+        .collect()
+}
+
 /// Why an edit was not written, if it is a reason the input contains.
-fn expected_refusal(e: &kasane_pdf::Error) -> Option<&'static str> {
-    let m = e.to_string();
-    if m.contains("undefined object the input refers to") {
-        Some("late-read undefined reference")
-    } else if m.contains("generation") {
-        Some("reference of another generation")
-    } else {
-        None
+fn expected_refusal(seed: u64, case: &Case, e: &kasane_pdf::Error) -> Option<&'static str> {
+    let kasane_pdf::Error::Unsupported { feature, detail } = e else {
+        return None;
+    };
+    match *feature {
+        "incremental save with non-zero generation references" if case.incremental => {
+            Some("reference of another generation")
+        }
+        "write of an edit" => {
+            let n: u32 = detail
+                .strip_prefix("object number ")
+                .and_then(|d| d.split(' ').next())
+                .and_then(|n| n.parse().ok())
+                .unwrap_or_else(|| panic!("seed {seed}: {detail}"));
+            assert!(
+                !read_before_allocating(case).contains(&n),
+                "seed {seed}: {n} was read before the edit numbered its objects, yet refused: {detail}"
+            );
+            Some("late-read undefined reference")
+        }
+        _ => None,
     }
 }
 
@@ -486,8 +553,10 @@ fn check(seed: u64, stats: &mut std::collections::BTreeMap<&'static str, u64>) {
     let case = generate(seed);
     let input = Document::from_bytes(&case.pdf)
         .unwrap_or_else(|e| panic!("seed {seed}: input does not open: {e}"));
-    let write = || {
-        let mut e = input.edit().unwrap();
+    // Each write on a document that has read nothing but what opening
+    // it reads: the numbers an edit avoids depend on what was read.
+    let write = |doc: &Document| {
+        let mut e = doc.edit().unwrap();
         let rect = Rect {
             llx: 20.0,
             lly: 20.0,
@@ -508,9 +577,9 @@ fn check(seed: u64, stats: &mut std::collections::BTreeMap<&'static str, u64>) {
             e.rewrite()
         }
     };
-    let out = match write() {
+    let out = match write(&input) {
         Ok(o) => o,
-        Err(err) => match expected_refusal(&err) {
+        Err(err) => match expected_refusal(seed, &case, &err) {
             Some(why) => {
                 *stats.entry(why).or_default() += 1;
                 return;
@@ -525,8 +594,9 @@ fn check(seed: u64, stats: &mut std::collections::BTreeMap<&'static str, u64>) {
             "rewritten"
         })
         .or_default() += 1;
+    let again = Document::from_bytes(&case.pdf).unwrap();
     assert!(
-        write().is_ok_and(|again| again == out),
+        write(&again).is_ok_and(|again| again == out),
         "seed {seed}: the same edit gave other bytes"
     );
     if case.incremental {
@@ -541,7 +611,19 @@ fn check(seed: u64, stats: &mut std::collections::BTreeMap<&'static str, u64>) {
     let cat_in = of(&input, &Object::Dict(input.catalog().clone()));
     let cat_out = of(&output, &Object::Dict(output.catalog().clone()));
     assert_eq!(cat_out, cat_in, "seed {seed}: the catalog's graph changed");
+    let root = output
+        .catalog()
+        .get(b"Pages".as_slice())
+        .and_then(|o| o.as_ref());
     for p in 0..input.page_count() {
+        let page_ref = output.pages()[p].object_ref().unwrap();
+        let page = output.resolve(page_ref).unwrap();
+        let page = page.as_dict().unwrap();
+        assert_eq!(
+            page.get(b"Parent".as_slice()).and_then(|o| o.as_ref()),
+            root,
+            "seed {seed}: page {p}'s /Parent"
+        );
         let pin = of(&input, &Object::Ref(input.pages()[p].object_ref().unwrap()));
         let pout = of(
             &output,
@@ -560,9 +642,49 @@ fn check(seed: u64, stats: &mut std::collections::BTreeMap<&'static str, u64>) {
             ain[..],
             "seed {seed}: page {p}: the input's annotations changed"
         );
-        let square = format!("/Subtype {:?}", Object::Name(b"Square".to_vec()));
-        for a in &aout[ain.len()..] {
-            assert!(a.contains(&square), "seed {seed}: page {p}: {a}");
+        if added == 0 {
+            continue;
+        }
+        let elems = match output
+            .deref(page.get(b"Annots".as_slice()).unwrap())
+            .unwrap()
+        {
+            Object::Array(v) => v,
+            o => panic!("seed {seed}: page {p}: /Annots {o:?}"),
+        };
+        for a in &elems[ain.len()..] {
+            let a = output.deref(a).unwrap();
+            let a = a.as_dict().unwrap();
+            let get = |k: &[u8]| a.get(k).cloned();
+            assert_eq!(
+                get(b"Subtype"),
+                Some(Object::Name(b"Square".to_vec())),
+                "seed {seed}: page {p}"
+            );
+            assert_eq!(
+                get(b"P").and_then(|o| o.as_ref()),
+                Some(page_ref),
+                "seed {seed}: page {p}: /P"
+            );
+            let rect: Vec<f64> = match get(b"Rect") {
+                Some(Object::Array(v)) => v.iter().filter_map(|x| x.as_number()).collect(),
+                o => panic!("seed {seed}: page {p}: /Rect {o:?}"),
+            };
+            assert_eq!(
+                rect,
+                [20.0, 20.0, 80.0, 80.0],
+                "seed {seed}: page {p}: /Rect"
+            );
+            let n = get(b"AP")
+                .and_then(|ap| output.deref(&ap).ok())
+                .and_then(|ap| ap.as_dict().and_then(|d| d.get(b"N".as_slice()).cloned()));
+            assert!(
+                matches!(
+                    n.map(|n| output.deref(&n).unwrap()),
+                    Some(Object::Stream { .. })
+                ),
+                "seed {seed}: page {p}: /AP /N"
+            );
         }
     }
     if case.info {

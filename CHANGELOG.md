@@ -29,6 +29,13 @@ versions follow [Semantic Versioning](https://semver.org/).
   succeed, what they refuse and what they do not check (an incremental
   save does not read the objects it does not change), each guarantee
   with the tests behind it.
+- Corrected: a full rewrite refuses a signed `/Sig` field with
+  `Error::Unsupported` (`signed signature field`), not
+  `SignaturePolicy` — only `/Perms` and an XFA XML signature give that;
+  `Error::refusal_reason()` is `Signature` for both
+  (`rewriting.md`, `editing-incremental.md`). An incremental save of an
+  encrypted document is refused with `Unsupported`, not `Encrypted`
+  (`editing-incremental.md`).
 
 ### Testing and tooling (no library change)
 - `tests/edit_model.rs`: a seeded model test of edited writes —
@@ -36,8 +43,10 @@ versions follow [Semantic Versioning](https://semver.org/).
   undefined numbers, other generations and reference chains, pages and
   numbers in random order), squares and `/Info` added, both edit
   writers; checks that what the edit did not change keeps its meaning,
-  that the output parses strictly, is deterministic, and that refusals
-  are for reasons the input contains. It found the two fixes above.
+  that added annotations are on their page with their rectangle and
+  appearance, that the output parses strictly and is deterministic, and
+  that refusals are for reasons the input contains and could not have
+  been avoided. It found the two fixes above.
 
 ## [0.14.0] - 2026-12-12
 

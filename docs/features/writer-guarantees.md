@@ -1,9 +1,9 @@
 # What the writers guarantee
 
 kasane-pdf writes a PDF in three ways. This page states, for each, what
-the output is guaranteed to keep, what the writer checks before it
-writes, what it does not check, and when it refuses. A guarantee is
-listed only when a test asserts it; the test is named.
+the output is guaranteed to keep, when the writer refuses, and what it
+does not check. A guarantee is listed only when a test asserts it; the
+test is named.
 
 | Writer | Output | Used by |
 |---|---|---|
@@ -26,14 +26,15 @@ cross-reference format are not part of the meaning.
 
 | Guarantee | `rewrite` | `Edit::rewrite` | `save_incremental` | Tests |
 |---|---|---|---|---|
-| the output parses in strict mode | ✅ | ✅ | ✅ | `fuzz/fuzz_targets/rewrite_graph.rs`, `tests/edit_model.rs` |
-| no reference in the output is dangling | ✅ | ✅ | — ¹ | `rewrite_graph`, `tests/edit_model.rs` |
-| everything the edit did not change has the same meaning | ✅ (nothing changes) | ✅ | ✅ ¹ | `rewrite_graph`, `tests/edit_model.rs` |
-| a reference to an undefined object stays null; it never comes to name an object the edit made | ✅ | ✅ | ✅ for every object the session read ¹ | `tests/edit_undefined_refs.rs`, `tests/edit_model.rs` |
-| each page keeps its annotations, unchanged and in order; added annotations follow them | ✅ | ✅ | ✅ | `tests/edit_model.rs` |
+| the output parses in strict mode | ✅ | ✅ | ✅ | `tests/rewrite_roundtrip.rs`, `tests/edit_model.rs`, `rewrite_graph` ² |
+| no reference in the output is to an undefined object | ✅ | ✅ | — ¹ | `tests/rewrite_undefined.rs`, `tests/edit_model.rs`, `rewrite_graph` ² |
+| everything the edit did not change has the same meaning | ✅ (nothing changes) | ✅ | ✅ ¹ | `tests/edit_model.rs`, `rewrite_graph` ² |
+| a reference to an undefined object stays null, in the same array position or under the same key | ✅ | ✅ | ✅ for every object the `Document` read before the save ¹ | `tests/rewrite_undefined.rs`, `tests/edit_undefined_refs.rs`, `tests/edit_model.rs` |
+| an object the edit made never takes the number of an undefined object the input refers to | — | ✅ (or the write is refused, below) | ✅ for every object the `Document` read before the save ¹ | `tests/edit_undefined_refs.rs`, `tests/edit_model.rs` |
+| each page keeps its annotations, unchanged and in order; added ones follow, each with its `/Rect`, `/P` (the page) and appearance | ✅ (nothing added) | ✅ | ✅ | `tests/rewrite_roundtrip.rs`, `tests/edit_model.rs`, `rewrite_graph` ² |
 | the input bytes are a prefix of the output | — | — | ✅ | `tests/incremental_save.rs`, `tests/edit_model.rs` |
-| the same input and edits give the same bytes | ✅ | ✅ | ✅ (after 0.14.0) | `tests/rewrite_roundtrip.rs::rewrite_is_deterministic`, `tests/incremental_save.rs::the_same_edit_gives_the_same_bytes`, `tests/edit_model.rs` |
-| `/Info` set with `Edit::set_info` is the output's `/Info` | — | — | ✅ | `tests/incremental_save.rs`, `tests/edit_model.rs` |
+| `/Info` set with `Edit::set_info` is the output's `/Info` | — | ❌ not carried (see below) | ✅ | `tests/incremental_save.rs`, `tests/edit_model.rs` |
+| the same input, edits and reads of the `Document` before the write give the same bytes ³ | ✅ | ✅ | ✅ (Unreleased) | `tests/rewrite_roundtrip.rs::rewrite_is_deterministic`, `tests/incremental_save.rs::the_same_edit_gives_the_same_bytes`, `tests/edit_model.rs` |
 
 `tests/edit_model.rs` generates documents with shared resources and
 forms, pages in a random `/Kids` order, object numbers with gaps,
@@ -42,33 +43,57 @@ existing annotations (direct and indirect `/Annots`), reference chains
 entries and other generations, with a classic or a cross-reference
 stream; it adds squares to some pages and sets `/Info`, then checks the
 rows above for both edit writers (300 seeds in the suite;
-`KASANE_EDIT_MODEL_SEEDS` for more). Restoring the number allocation of
-0.13.2 makes it fail.
+`KASANE_EDIT_MODEL_SEEDS` for more). It accepts a refusal only for a
+reason the input contains (below), and refuses to accept one the edit
+could have avoided. Restoring the number allocation of 0.13.2 makes it
+fail.
 
 ¹ **What an incremental save does not read it does not check.** The
 appended revision holds only the changed and new objects; every other
-object stays in the input bytes as it was, and is not read. An
-undefined reference in such an object to a number at or above the
-input's `/Size` names the new revision's object of that number, as it
-would after any incremental update (§7.5.6). A file that refers to
-numbers it has not yet defined is unusual (the input does not define
-them, and `/Size` says it has none); use `Edit::rewrite()` when that
-must be excluded. `tests/edit_undefined_refs.rs` pins this behaviour;
-the model test excludes it by construction.
+object stays in the input bytes as it was. The save avoids the numbers
+of undefined objects referred to by every object the `Document` has
+read so far — when it opened, during the edit, and anything the caller
+read before. An object never read is not checked: an undefined
+reference there to a number at or above the input's `/Size` names the
+new revision's object if the save writes that number, as it would after
+any incremental update (§7.5.6). A file that refers to numbers it does
+not define and that `/Size` says it does not have is unusual; use
+`Edit::rewrite()` when that must be excluded.
+`tests/edit_undefined_refs.rs` pins this behaviour; the model test
+excludes it by construction (incremental cases get no reference to
+`/Size` ..= `/Size + 3`, the numbers the save gives out).
+
+² `fuzz/fuzz_targets/rewrite_graph.rs` asserts these rows for
+`rewrite` on generated object graphs (strict reparse, no dangling
+reference, the same catalog graph). It runs by hand
+([`../../fuzz/README.md`](../../fuzz/README.md)), not in CI; the tests
+named beside it run in CI.
+
+³ The numbers an edit avoids, and whether a late-read reference refuses
+the write, depend on what the `Document` has read: the same edit on a
+`Document` the caller has read more of may give other object numbers
+(never another meaning), or be written where it was refused.
 
 ## Refused, before anything is written
 
+A refusal writes nothing; there is no partial output.
+`Error::refusal_reason()` classifies the refusals below that come from
+the input's content.
+
 | Condition | Writers | Error |
 |---|---|---|
-| encrypted input (opened with its password) | all | `Unsupported` — the writers do not encrypt, and saving would drop or break the encryption |
-| a signature the change would break (§12.8) | `rewrite`, `Edit::rewrite`: any signature; `save_incremental`: a change the signature's permissions do not allow | `Error::SignaturePolicy` |
+| encrypted input (opened with its password) | all | `Unsupported` (`refusal_reason()` = `Encrypted`) — the writers do not encrypt, and saving would drop or break the encryption |
+| any signature | `rewrite`, `Edit::rewrite` | `SignaturePolicy` (`/Perms` `/DocMDP`, `/UR`, `/UR3`; an XFA packet with an XML signature) or `Unsupported` (a signed `/Sig` field, an XFA packet that cannot be checked); `refusal_reason()` = `Signature` for each — [`rewriting.md`](rewriting.md) |
+| a signature whose `/ByteRange` is not intact, a `/FieldMDP`, or a change the signatures' permissions do not allow | `save_incremental` | `SignaturePolicy` — checked first, so an encrypted signed file gives this — [`editing-incremental.md`](editing-incremental.md) |
 | a recovered document (`from_bytes_recovering`) | `save_incremental` | `Unsupported` — `/Prev` would point at damage |
+| no `startxref`, `/Size` missing or invalid, `/Root` not a reference | `save_incremental` | `Structure` |
 | a changed object refers to an object of another generation | `save_incremental` | `Unsupported` — the serialiser writes generation 0 |
 | an undefined reference read only after the edit gave out its number | `Edit::rewrite`, `save_incremental` | `Unsupported` |
-| a defined object that cannot be read (damaged body, missing object-stream member, reference cycle, a limit) | `rewrite`, `Edit::rewrite` | the read error |
-| structures outside the profile (`/RichMedia`, `/AA`, JavaScript, malformed `/OCProperties`, an XFA packet that cannot be checked, an unknown PDF version) | `rewrite`, `Edit::rewrite` | `Unsupported` |
-
-A refusal writes nothing; there is no partial output.
+| a defined object that cannot be read (damaged body, missing object-stream member, reference cycle, a limit) | `rewrite`, `Edit::rewrite`: any reachable object; `save_incremental`: the objects the edit reads | the read error |
+| catalog `/RichMedia` or `/AA`, an `/OpenAction` JavaScript action, a `/Names` `/JavaScript` tree | `rewrite`, `Edit::rewrite` | `Unsupported` — JavaScript in page or annotation actions is carried, not refused ([`rewriting.md`](rewriting.md)) |
+| malformed `/OCProperties`; a header or catalog `/Version` that is malformed or above 2.0 | `rewrite`, `Edit::rewrite` | `Unsupported` |
+| a named-destination tree that is cyclic, too deep or too large, or malformed | `rewrite`, `Edit::rewrite` | `CycleDetected` / `LimitExceeded` / `Structure` |
+| output or edit larger than the limits (`max_output_bytes`, `max_output_objects`, `max_edit_objects`); an offset too wide for the cross-reference format (10 digits in a table, 4 bytes in an incremental xref stream) | the writers that apply them | `LimitExceeded` |
 
 ## Not guaranteed
 
@@ -76,6 +101,9 @@ A refusal writes nothing; there is no partial output.
   not interpret it. An edit that changes content (the content editors,
   `redact`) has its own checks, described on its page.
 - **Unread objects in an incremental save** — see ¹ above.
+- **`Edit::set_info` with `Edit::rewrite()`.** The metadata is not
+  carried and no error is raised; use `remove_document_metadata` or the
+  rewrite overrides there.
 - **Removal.** Neither writer is a sanitizer: everything reachable is
   kept ([`rewriting.md`](rewriting.md)); an incremental save keeps
   every earlier byte, including removed annotations.
