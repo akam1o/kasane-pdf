@@ -8,17 +8,22 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 - `Edit::save_incremental_checked()`: an incremental save that first
-  reads every object reachable from the trailer, so that the new
-  revision's object numbers pass by every undefined object the document
-  refers to — `save_incremental` checks only the objects read so far,
-  and an unread undefined reference to a number at or above `/Size`
-  can name the new object (§7.5.6). It refuses, writing nothing, when
-  it cannot read everything: a reachable object that cannot be read,
-  or `max_output_objects` (objects read), `max_reference_depth` or the
-  decoded-byte budget. `save_incremental` is unchanged
+  reads every object reachable from the trailer or from what the
+  session changed (values the caller supplied included), so that the
+  new revision's object numbers pass by every undefined object the
+  document refers to — `save_incremental` checks only the objects read
+  so far, and an unread undefined reference to a number at or above
+  `/Size` can name the new object (§7.5.6). It refuses, writing
+  nothing, when it cannot read everything: a reachable object that
+  cannot be read, more distinct references than `max_output_objects`,
+  or `max_reference_depth`. `save_incremental` is unchanged
   (`docs/features/writer-guarantees.md`).
 
 ### Fixed
+- Incremental save: an undefined reference in the dictionary of an
+  object stream (`/Extends`) that the save read a member of is now
+  passed by like any other, instead of possibly naming the new
+  revision's object.
 - `Document::resolve` (and `deref`) follows a reference chain through
   an object stream: a compressed object whose value is a reference
   (`5 0 obj 7 0 R` stored in an `/ObjStm`) was returned as that bare

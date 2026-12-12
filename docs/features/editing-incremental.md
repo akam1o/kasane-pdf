@@ -53,7 +53,8 @@ verbatim** and appends a new revision after them:
 ### Checked incremental save
 
 `Edit::save_incremental_checked()` writes the same revision, after
-reading every object reachable from the trailer. An incremental save
+reading every object reachable from the trailer or from what the
+session changed (values the caller supplied included). An incremental save
 only checks the objects the document has read; one it never read can
 hold an undefined reference to a number the new revision then gives
 out (§7.5.6). The checked save reads them all first, so the new

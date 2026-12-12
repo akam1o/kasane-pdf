@@ -68,13 +68,16 @@ opens, refer to `/Size` ..= `/Size + 3`, the numbers the save gives
 out).
 
 `Edit::save_incremental_checked()` first reads every object reachable
-from the trailer (`/Root`, `/Info`, `/ID`, …), each once, following
-every reference including each link of a chain — as much as a full
-rewrite reads — and only then numbers the new objects, which pass by
-every undefined object any of them refers to. An object nothing refers
-to is not part of the document and is not read. If the walk cannot
-complete it refuses (below): the check either finishes or nothing is
-written.
+from the trailer (`/Root`, `/Info`, `/ID`, …) or from what the session
+changed — the values a caller passed to `set_info`,
+`set_annotation_entries` or `set_field_value` can refer to an object
+nothing else refers to — each once, following every reference including
+each link of a chain (a cycle is read once), as much as a full rewrite
+reads; and only then numbers the new objects, which pass by every
+undefined object any of them, or the dictionary of an object stream
+holding one of them, refers to. An object nothing refers to is not part
+of the document and is not read. If the walk cannot complete it refuses
+(below): the check either finishes or nothing is written.
 
 ² `fuzz/fuzz_targets/rewrite_graph.rs` asserts these rows for
 `rewrite` on generated object graphs (strict reparse, no dangling
@@ -104,8 +107,9 @@ the input's content.
 | no `startxref`, `/Size` missing or invalid, `/Root` not a reference | both incremental saves | `Structure` |
 | a changed object refers to an object of another generation | both incremental saves | `Unsupported` — the serialiser writes generation 0 |
 | an undefined reference read only after the edit gave out its number | `Edit::rewrite`, `save_incremental`; `save_incremental_checked` only for a number given out before the save (the `/Annots` copy `remove_annotation` or `set_annotation_entries` makes) | `Unsupported` |
-| a defined object that cannot be read (damaged body, missing object-stream member, reference cycle, a limit) | `rewrite`, `Edit::rewrite`, `save_incremental_checked`: any reachable object; `save_incremental`: the objects the edit reads | the read error |
-| the checked save's walk exceeds `max_output_objects` (objects read), `max_reference_depth` or the decoded-byte budget | `save_incremental_checked` | `LimitExceeded` |
+| a defined object that cannot be read (damaged body, missing object-stream member, a limit) | `rewrite`, `Edit::rewrite`, `save_incremental_checked`: any reachable object; `save_incremental`: the objects the edit reads | the read error |
+| a reference cycle (`7 0 obj 9 0 R`, `9 0 obj 7 0 R`) | `rewrite`, `Edit::rewrite` (a chain without an end cannot be written); not the incremental saves, which read each object once | `CycleDetected` |
+| the checked save's walk meets more distinct references than the edit's `max_output_objects`, or exhausts the document's `max_reference_depth` (a budget for the document's lifetime) | `save_incremental_checked` | `LimitExceeded` |
 | catalog `/RichMedia` or `/AA`, an `/OpenAction` JavaScript action, a `/Names` `/JavaScript` tree | `rewrite`, `Edit::rewrite` | `Unsupported` — JavaScript in page or annotation actions is carried, not refused ([`rewriting.md`](rewriting.md)) |
 | malformed `/OCProperties`; a header or catalog `/Version` that is malformed or above 2.0 | `rewrite`, `Edit::rewrite` | `Unsupported` |
 | a named-destination tree that is cyclic, too deep or too large, or malformed | `rewrite`, `Edit::rewrite` | `CycleDetected` / `LimitExceeded` / `Structure` |

@@ -50,30 +50,18 @@ pub(crate) fn write(
     limits: &Limits,
 ) -> Result<Vec<u8>, Error> {
     let _budget = doc.decoded_budget_scope();
-    appendable(doc)?;
+    let Appendable {
+        prev,
+        root,
+        old_size,
+    } = appendable(doc)?;
     let trailer = doc.latest_trailer();
     let merged = doc.trailer();
-    let prev = doc.startxref().ok_or_else(|| {
-        Error::Structure("document has no startxref to chain the new revision to".into())
-    })?;
-    let root = merged
-        .get(b"Root".as_slice())
-        .cloned()
-        .ok_or_else(|| Error::Structure("trailer has no /Root".into()))?;
-    if root.as_ref().is_none() {
-        return Err(Error::Structure("trailer /Root is not a reference".into()));
-    }
     let uses_xref_stream =
         trailer.get(b"Type".as_slice()).and_then(|o| o.as_name()) == Some(b"XRef");
     crate::rewrite::synthetic_numbers_unshared(doc, synth)?;
 
     // ---- object numbers --------------------------------------------
-    let old_size = merged
-        .get(b"Size".as_slice())
-        .and_then(|o| o.as_i64())
-        .filter(|s| *s > 0 && *s <= u32::MAX as i64)
-        .ok_or_else(|| Error::Structure("trailer /Size is missing or invalid".into()))?
-        as u32;
     let mut next = old_size;
     let mut fresh = move |doc: &Document| -> Result<u32, Error> {
         // A number an input object refers to without defining it would
@@ -277,9 +265,20 @@ fn runs(offsets: &BTreeMap<u32, (u64, u16)>) -> Vec<Vec<(u32, (u64, u16))>> {
     out
 }
 
-/// The refusals that depend on the document alone: a recovered
-/// document, an encrypted one.
-pub(crate) fn appendable(doc: &Document) -> Result<(), Error> {
+/// What a new revision is chained to.
+pub(crate) struct Appendable {
+    /// The previous `startxref`.
+    prev: u64,
+    /// The trailer's `/Root`.
+    root: Object,
+    /// The trailer's `/Size`.
+    old_size: u32,
+}
+
+/// The refusals that depend on the document alone — a recovered
+/// document, an encrypted one, a trailer a revision cannot be chained
+/// to — and what the revision is chained to.
+pub(crate) fn appendable(doc: &Document) -> Result<Appendable, Error> {
     if doc.recovery().is_some() {
         return Err(Error::Unsupported {
             feature: "incremental save of a recovered document",
@@ -288,20 +287,49 @@ pub(crate) fn appendable(doc: &Document) -> Result<(), Error> {
                 .into(),
         });
     }
-    if doc.trailer().contains_key(b"Encrypt".as_slice()) || doc.is_encrypted() {
+    let merged = doc.trailer();
+    if merged.contains_key(b"Encrypt".as_slice()) || doc.is_encrypted() {
         return Err(encrypted_write_refused());
     }
-    Ok(())
+    let prev = doc.startxref().ok_or_else(|| {
+        Error::Structure("document has no startxref to chain the new revision to".into())
+    })?;
+    let root = merged
+        .get(b"Root".as_slice())
+        .cloned()
+        .ok_or_else(|| Error::Structure("trailer has no /Root".into()))?;
+    if root.as_ref().is_none() {
+        return Err(Error::Structure("trailer /Root is not a reference".into()));
+    }
+    let old_size = merged
+        .get(b"Size".as_slice())
+        .and_then(|o| o.as_i64())
+        .filter(|s| *s > 0 && *s <= u32::MAX as i64)
+        .ok_or_else(|| Error::Structure("trailer /Size is missing or invalid".into()))?
+        as u32;
+    Ok(Appendable {
+        prev,
+        root,
+        old_size,
+    })
 }
 
 /// Read every object reachable from the trailer (`/Root`, `/Info`,
-/// `/ID` and any other entry but the cross-reference bookkeeping), each
-/// once, so that the document records every undefined object one of
-/// them refers to and the numbers given out afterwards pass by all of
-/// them. A defined object that cannot be read, or a walk the limits
-/// stop, refuses: the check either completes or the save does not
-/// happen.
-pub(crate) fn read_reachable(doc: &Document, limits: &Limits) -> Result<(), Error> {
+/// `/ID` and any other entry but the cross-reference bookkeeping) or
+/// from `edited` — the session's own objects and its `/Info`, which may
+/// hold references the caller supplied, to objects nothing else refers
+/// to — each once, so that the document records every undefined object
+/// one of them refers to and the numbers given out afterwards pass by
+/// all of them. References to the session's objects (`synth`) are not
+/// the input's. A defined object that cannot be read, or a walk the
+/// limits stop, refuses: the check either completes or the save does
+/// not happen.
+pub(crate) fn read_reachable<'a>(
+    doc: &Document,
+    edited: impl Iterator<Item = &'a Object>,
+    synth: &HashSet<(u32, u16)>,
+    limits: &Limits,
+) -> Result<(), Error> {
     let _budget = doc.decoded_budget_scope();
     let mut stack: Vec<Object> = doc
         .trailer()
@@ -309,6 +337,22 @@ pub(crate) fn read_reachable(doc: &Document, limits: &Limits) -> Result<(), Erro
         .filter(|(k, _)| !matches!(k.as_slice(), b"Prev" | b"XRefStm" | b"Size"))
         .map(|(_, v)| v.clone())
         .collect();
+    // The session's objects were not read from the file: their
+    // references to undefined objects are recorded here.
+    let mut given = Vec::new();
+    let mut pending: Vec<&Object> = edited.collect();
+    while let Some(o) = pending.pop() {
+        match o {
+            Object::Ref(r) if !synth.contains(&(r.number, r.generation)) => {
+                given.push(Object::Ref(*r));
+            }
+            Object::Array(a) => pending.extend(a),
+            Object::Dict(d) | Object::Stream { dict: d, .. } => pending.extend(d.values()),
+            _ => {}
+        }
+    }
+    doc.note_undefined_refs(&Object::Array(given.clone()));
+    stack.extend(given);
     let mut seen: HashSet<IndirectRef> = HashSet::new();
     while let Some(o) = stack.pop() {
         match o {

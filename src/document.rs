@@ -1014,6 +1014,8 @@ impl Document {
                     "stream {objstm_num} is not /Type /ObjStm"
                 )));
             }
+            // The container is read too (`/Extends`, say).
+            self.note_undefined_refs(&Object::Dict(dict.clone()));
             let decoded = self.decode_stream(dict, raw)?;
             let parsed = ObjectStream::parse(&decoded, dict, (want.number, index), &self.limits)?;
             self.note_raw_cr(parsed.raw_cr_strings);
@@ -1036,7 +1038,7 @@ impl Document {
 
     /// Record the undefined objects `obj` (read from the file) refers
     /// to: see `undefined_numbers`.
-    fn note_undefined_refs(&self, obj: &Object) {
+    pub(crate) fn note_undefined_refs(&self, obj: &Object) {
         // Only nested arrays and dictionaries wait on the stack; each
         // number is inserted on its own, so a reference repeated many
         // times costs nothing further.
