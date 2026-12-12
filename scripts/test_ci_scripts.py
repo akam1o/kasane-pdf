@@ -406,6 +406,145 @@ class SnapshotCopy(unittest.TestCase):
         self.assertNotIn("if", steps[i_pins])
 
 
+class AptInstall(unittest.TestCase):
+    """scripts/ci-apt-install.py: the Ubuntu archive's stanzas only, and
+    every failure fails (apt is replaced by a recording stand-in)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.m = load("apt_install", "scripts/ci-apt-install.py")
+
+    SOURCES = {
+        "ubuntu.sources": (
+            "## comment\n"
+            "Types: deb\n"
+            "URIs: mirror+file:/etc/apt/apt-mirrors.txt\n"
+            "Suites: resolute resolute-updates\n"
+            "  resolute-backports\n"
+            "Components: main universe restricted multiverse\n"
+            "Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg\n"
+            "\n"
+            "Types: deb\n"
+            "URIs: http://security.ubuntu.com/ubuntu/ http://other.example/ubuntu/\n"
+            "Suites: resolute-security\n"
+            "Components: main universe\n"
+            "Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg\n"
+            "\n"
+            "Types: deb-src\n"
+            "URIs: http://archive.ubuntu.com/ubuntu/\n"
+            "Suites: resolute\n"
+            "Components: main\n"
+            "Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg\n"
+            "\n"
+            "Enabled: no\n"
+            "Types: deb\n"
+            "URIs: http://archive.ubuntu.com/ubuntu/\n"
+            "Suites: resolute-proposed\n"
+            "Components: main\n"
+            "Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg\n"
+        ),
+        "sources.list": "# deb http://archive.ubuntu.com/ubuntu resolute main\n",
+        "extra.list": "deb http://example.invalid/ubuntu resolute main\n",
+        "microsoft-prod.sources": (
+            "Types: deb\n"
+            "URIs: https://packages.microsoft.com/ubuntu/26.04/prod\n"
+            "Suites: resolute\n"
+            "Components: main\n"
+            "Signed-By: /usr/share/keyrings/microsoft-prod.gpg\n"
+        ),
+    }
+
+    def read(self, p):
+        return self.SOURCES[os.path.basename(p)]
+
+    def test_only_the_archive_stanzas_are_kept_as_written(self):
+        kept, dropped = self.m.ubuntu_stanzas([p for p in self.SOURCES if p.endswith(".sources")], self.read)
+        self.assertEqual(len(kept), 2)
+        self.assertIn("URIs: mirror+file:/etc/apt/apt-mirrors.txt", kept[0])
+        self.assertIn("  resolute-backports", kept[0])
+        self.assertIn("URIs: http://security.ubuntu.com/ubuntu/ http://other.example/ubuntu/", kept[1])
+        self.assertTrue(all("Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg" in k for k in kept))
+        self.assertFalse(any("microsoft" in k or "deb-src" in k or "proposed" in k for k in kept))
+        self.assertEqual(len(dropped), 3)
+        self.assertEqual(self.m.field(kept[0].splitlines(), "Suites"),
+                         "resolute resolute-updates resolute-backports")
+
+    def runner(self, update=0, targets=None, install=0, status=None, calls=None, listing=0):
+        def run(argv, **kw):
+            calls.append(argv)
+            sub = argv[1] if argv[0] == "apt-get" else argv[0]
+            if sub == "update":
+                return types.SimpleNamespace(returncode=update, stdout="")
+            if sub == "indextargets":
+                return types.SimpleNamespace(returncode=listing, stdout="".join(t + "\n" for t in targets))
+            if sub == "install":
+                return types.SimpleNamespace(returncode=install, stdout="")
+            return types.SimpleNamespace(returncode=0, stdout=status)
+        return run
+
+    def install(self, **kw):
+        with tempfile.TemporaryDirectory() as d:
+            idx = os.path.join(d, "an-index")
+            open(idx, "w").close()
+            kw.setdefault("targets", [idx])
+            kw.setdefault("status", "qpdf ii 12.3.2-1 amd64\nstrace ii 6.19 amd64\n")
+            calls = []
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                rc = self.m.install(["qpdf", "strace"], run=self.runner(calls=calls, **kw),
+                                    paths=["ubuntu.sources", "microsoft-prod.sources"], read=self.read,
+                                    workdir=os.path.join(d, "w"), one_line=["sources.list", "extra.list"])
+            written = open(os.path.join(d, "w/sources.list.d/ubuntu.sources")).read()
+            return rc, calls, out.getvalue(), written
+
+    def test_success_reads_only_its_own_sources_and_indexes(self):
+        rc, calls, out, written = self.install()
+        self.assertEqual(rc, 0, out)
+        self.assertNotIn("microsoft", written)
+        update = next(c for c in calls if c[:2] == ["apt-get", "update"])
+        install = next(c for c in calls if c[:2] == ["apt-get", "install"])
+        self.assertIn("APT::Update::Error-Mode=any", update)
+        for c in (update, install):
+            opts = " ".join(c)
+            self.assertIn("Dir::Etc::SourceParts=", opts)
+            self.assertIn("Dir::State::Lists=", opts)
+            self.assertIn("Dir::Etc::SourceList=", opts)
+        self.assertEqual([o for o in update if o.startswith("Dir::")], [o for o in install if o.startswith("Dir::")])
+        self.assertIn("qpdf ii 12.3.2-1 amd64", out)
+        self.assertIn("Acquire::Retries=3", install)
+        # A one-line source is not read, and said so; a commented one is not mentioned.
+        self.assertIn("not read (one-line format): extra.list", out)
+        self.assertNotIn("sources.list\n", out)
+
+    def test_every_failure_fails(self):
+        for kw, why in [
+            ({"update": 100}, "apt-get update failed"),
+            ({"targets": ["/nonexistent/index"]}, "indexes not fetched"),
+            ({"targets": []}, "indexes not fetched"),
+            ({"listing": 100}, "indexes not fetched"),
+            ({"install": 100}, "apt-get install failed"),
+            ({"status": "qpdf ii 12.3.2-1 amd64\n"}, "not installed: strace"),
+            ({"status": "qpdf ii 12.3.2-1 amd64\nstrace rc 6.19 amd64\n"}, "not installed: strace"),
+        ]:
+            rc, calls, out, _ = self.install(**kw)
+            self.assertEqual(rc, 1, kw)
+            self.assertIn(why, out, kw)
+        # A failed update installs nothing.
+        rc, calls, out, _ = self.install(update=100)
+        self.assertFalse(any(c[:2] == ["apt-get", "install"] for c in calls))
+
+    def test_no_archive_stanza_fails(self):
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            rc = self.m.install(["qpdf"], run=lambda *a, **k: self.fail("apt run"),
+                                paths=["microsoft-prod.sources"], read=self.read, one_line=[])
+        self.assertEqual(rc, 1)
+        self.assertIn("no source signed with", out.getvalue())
+
+    def test_the_nightly_installs_through_it(self):
+        text = (ROOT / ".github/workflows/nightly.yml").read_text()
+        self.assertNotIn("apt-get", text)
+        self.assertGreaterEqual(text.count("sudo python3 scripts/ci-apt-install.py "), 4)
+
+
 class NightlyMeasurement(unittest.TestCase):
     """M1 in nightly.yml: the second witness and the numeric comparison
     run, with their options, in steps nothing switches off; no workflow
