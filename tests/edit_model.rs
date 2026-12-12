@@ -35,9 +35,9 @@
 //! The documented limit of an incremental save — an object it does not
 //! read keeps an undefined reference to a number at or above `/Size`,
 //! which then names the new revision's object if the save writes that
-//! number (§7.5.6) — is excluded by construction: incremental cases
-//! get no reference to `/Size` ..= `/Size + 3`, the numbers the save
-//! gives out. (References at the top of the number range stay: the
+//! number (§7.5.6) — is excluded by construction: in incremental cases
+//! only a page dictionary (read when the document opens) refers to
+//! `/Size` ..= `/Size + 3`, the numbers the save gives out. (References at the top of the number range stay: the
 //! save numbers upward from `/Size`.)
 //! `tests/edit_undefined_refs.rs` pins that behaviour.
 //!
@@ -219,12 +219,15 @@ fn generate(seed: u64) -> Case {
     let mut known = defined.clone();
     known.extend(free.iter().copied());
     known.extend([size + 10, size + 11]);
-    let target = |r: &mut Rng| -> String {
+    // `read`: the object holding the reference is read before the edit
+    // numbers its objects (a page dictionary), so even an incremental
+    // save must avoid the number.
+    let target = |r: &mut Rng, read: bool| -> String {
         // The top of the number range (where an edit numbers its
         // objects) only in crafted files: rarely.
         match r.below(40) {
             0 => format!("{} 0 R", u32::MAX as u64 - 1 - r.below(6)),
-            1..=4 if !incremental => format!("{} 0 R", size + r.below(4) as u32),
+            1..=4 if !incremental || read => format!("{} 0 R", size + r.below(4) as u32),
             5..=10 => format!("{} 0 R", gaps[r.below(gaps.len() as u64) as usize]),
             11..=14 => format!("{} 1 R", nums[r.below(nums.len() as u64) as usize]),
             _ => format!("{} 0 R", nums[r.below(nums.len() as u64) as usize]),
@@ -248,7 +251,7 @@ fn generate(seed: u64) -> Case {
             let n = 1 + r.below(4);
             let mut d = String::from("<<");
             for k in 0..n {
-                d.push_str(&format!(" /J{k} {}", target(&mut r)));
+                d.push_str(&format!(" /J{k} {}", target(&mut r, false)));
             }
             d.push_str(" >>");
             d
@@ -295,7 +298,7 @@ fn generate(seed: u64) -> Case {
         format!(
             "<< /XObject << /Fm {} 0 R >> /X {} >>",
             num(form),
-            target(&mut r)
+            target(&mut r, false)
         )
         .into_bytes(),
         false,
@@ -305,7 +308,7 @@ fn generate(seed: u64) -> Case {
         stream(
             &format!(
                 "/Type /XObject /Subtype /Form /BBox [0 0 50 50] /Extra {}",
-                target(&mut r)
+                target(&mut r, false)
             ),
             b"0 1 0 rg 0 0 50 50 re f",
         ),
@@ -316,7 +319,7 @@ fn generate(seed: u64) -> Case {
             annot(a),
             format!(
                 "<< /Type /Annot /Subtype /Text /Rect [0 0 10 10] /Z {} >>",
-                target(&mut r)
+                target(&mut r, false)
             )
             .into_bytes(),
             false,
@@ -343,7 +346,7 @@ fn generate(seed: u64) -> Case {
             extra.push_str(&format!(" /PieceInfo {}", pick_holder(&mut r)));
         }
         if r.chance(1, 3) {
-            extra.push_str(&format!(" /Y {}", target(&mut r)));
+            extra.push_str(&format!(" /Y {}", target(&mut r, true)));
         }
         // Existing annotations: defined ones, and references of every kind.
         if r.chance(1, 2) {
@@ -355,7 +358,7 @@ fn generate(seed: u64) -> Case {
                 }
             }
             if r.chance(1, 2) {
-                elems.push(target(&mut r));
+                elems.push(target(&mut r, false));
             }
             if !array_used && r.chance(1, 3) {
                 array_used = true;

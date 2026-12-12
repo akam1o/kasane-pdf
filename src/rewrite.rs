@@ -14,7 +14,8 @@
 //! such.
 //!
 //! Refusals (before any byte is written):
-//! * encrypted input — already rejected at [`Document::from_bytes`].
+//! * encrypted input (opened with its password) — the writer does not
+//!   encrypt.
 //! * `/Perms` `/DocMDP`/`/UR`/`/UR3` signature lock dictionaries and
 //!   `/AcroForm` signature fields that actually hold a `/V` — digital
 //!   signatures cannot survive a rewrite, so writing a file that

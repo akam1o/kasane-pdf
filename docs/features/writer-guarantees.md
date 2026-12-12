@@ -60,7 +60,8 @@ any incremental update (§7.5.6). A file that refers to numbers it does
 not define and that `/Size` says it does not have is unusual; use
 `Edit::rewrite()` when that must be excluded.
 `tests/edit_undefined_refs.rs` pins this behaviour; the model test
-excludes it by construction (incremental cases get no reference to
+excludes it by construction (in incremental cases only page
+dictionaries, which are read when the document opens, refer to
 `/Size` ..= `/Size + 3`, the numbers the save gives out).
 
 ² `fuzz/fuzz_targets/rewrite_graph.rs` asserts these rows for
@@ -102,8 +103,8 @@ the input's content.
   `redact`) has its own checks, described on its page.
 - **Unread objects in an incremental save** — see ¹ above.
 - **`Edit::set_info` with `Edit::rewrite()`.** The metadata is not
-  carried and no error is raised; use `remove_document_metadata` or the
-  rewrite overrides there.
+  carried and no error is raised. A full rewrite has no public way to
+  set `/Info`; `remove_document_metadata` removes it.
 - **Removal.** Neither writer is a sanitizer: everything reachable is
   kept ([`rewriting.md`](rewriting.md)); an incremental save keeps
   every earlier byte, including removed annotations.

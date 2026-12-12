@@ -51,8 +51,9 @@ verbatim** and appends a new revision after them:
 | form field value | `Edit::set_field_value("parent.child", value)` — `/V`; for a name value also `/AS` on the widgets whose `/AP /N` has that state (`/Off` otherwise); `/NeedAppearances true` | `FormFill` |
 
 The same session can also be written with `Edit::rewrite()`, in which
-case `set_info` is **not** carried (use `remove_document_metadata` /
-the rewrite overrides there).
+case `set_info` is **not** carried and no error is raised. A full
+rewrite has no public way to set `/Info`; `remove_document_metadata`
+removes it.
 
 ### Tests
 
