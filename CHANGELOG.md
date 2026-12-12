@@ -12,9 +12,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 - Recovery mode: a page tree node without `/Kids` whose `/Type` is
   `/Template` (Table 30 requires `/Page`; ISO 32000-2 Table 31 also
   allows `/Template`, for named pages kept outside the page tree),
-  linked to the root by `/Parent` and not named by the trailer, is read
-  as a page, with the attributes it
-  inherits, as Poppler, MuPDF and pdf.js read it, and recorded as
+  linked to the root by `/Parent` and not named by the trailer, is
+  read as a page, with the attributes it inherits, as Poppler, MuPDF
+  and pdf.js read it, and recorded as
   `RecoveryRule::TemplateReadAsPage` (`docs/recovery-mode.md`, R6 in
   part); `rewrite` writes it as `/Type /Page`. Any other type, or such
   a node with `/Kids`, stays an error; strict mode still refuses it;
@@ -77,8 +77,9 @@ versions follow [Semantic Versioning](https://semver.org/).
   reference budget refuses is a refusal (`LimitExceeded`); it was read
   as a zero advance. A work limit reached while scanning a tiling cell's
   resources for blend modes or reading a group's `/CS` fails the render
-  (it was read as an unreadable entry), and both passes of a DeviceCMYK
-  page count against every work budget (`docs/limitations.md`).
+  (it was read as an unreadable entry), and both passes of a page or
+  group blending in DeviceCMYK count against every work budget
+  (`docs/limitations.md`).
 
 ### Fixed
 - Rendering: an oversized DCT image drawn small under a colour key
