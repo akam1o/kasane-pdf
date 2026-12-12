@@ -1552,7 +1552,9 @@ fn signatures_follow_aliases_and_type_references_and_seed_value_roles() {
     let b = objstm_pdf(&plain, &[(20, "21 0 R")]);
     let l = lines(&b, "signatures");
     assert!(
-        l.iter().any(|x| x.starts_with("sig\tat=/Root/X->\t")),
+        // 20 is an object-stream alias of 21: resolved like a plain
+        // chain, the signature is at /Root/X itself.
+        l.iter().any(|x| x.starts_with("sig\tat=/Root/X\t")),
         "{l:#?}"
     );
     assert!(

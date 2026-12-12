@@ -876,9 +876,10 @@ impl<'a> Ctx<'a> {
                     w.unresolved += 1;
                     continue;
                 }
-                // An object-stream member that is itself a reference (an
-                // alias): the rewrite writes what it names, so the walk
-                // follows it as an edge of its own.
+                // A value that resolves to a bare reference: the walk
+                // follows it as an edge of its own. The library follows
+                // an object-stream alias itself (as it does a plain
+                // chain), so this is defensive.
                 Object::Ref(_) => {
                     queue.push_back((v, Some(node), "->".into(), is_sv));
                     continue;
