@@ -459,7 +459,8 @@ establish refuses.
    Anything else (`UsageRightsNotRemovable`) refuses.
 2. **No other signature.** A walk over the input's reachable graph,
    from the trailer `/Root` and `/Info` and every page, through every
-   reference with `deref_chain` (compressed reference values included),
+   reference with `deref_chain` (reference chains through object
+   streams included),
    bounded by the limits, finds no *signature-like* dictionary other
    than the removal targets. Signature-like means any of:
    - `/ByteRange` present;
@@ -833,7 +834,7 @@ whatever non-policy work adds. Planned figures:
 
 | threat | where | defence | residual risk |
 |---|---|---|---|
-| signature not seen (missed refusal) | D1 | signature-like rule over the whole reachable graph (not `/FT /Sig`, no handler-name list); `deref_chain` for compressed values; fail closed on limits, unreadable objects, incomplete walks; output check on a fresh parse; third-party re-read in the acceptance | a signature with none of the structural markers (`/ByteRange`, `/Type /Sig` or `/DocTimeStamp`, `/Contents` with `/Filter` or `/SubFilter`, `/Reference` with `/TransformMethod`, `/Cert` with `/Contents`) is not a PDF signature by ISO 32000 |
+| signature not seen (missed refusal) | D1 | signature-like rule over the whole reachable graph (not `/FT /Sig`, no handler-name list); `deref_chain` for chains through object streams; fail closed on limits, unreadable objects, incomplete walks; output check on a fresh parse; third-party re-read in the acceptance | a signature with none of the structural markers (`/ByteRange`, `/Type /Sig` or `/DocTimeStamp`, `/Contents` with `/Filter` or `/SubFilter`, `/Reference` with `/TransformMethod`, `/Cert` with `/Contents`) is not a PDF signature by ISO 32000 |
 | signature removed that was not a usage-rights one | D1 | targets must carry `/TransformMethod /UR*` only, and be reachable only from `/Perms`; DocMDP, `/FieldMDP`, `/DSS`, `/Legal` refuse | none known |
 | the user does not notice removal | D1 | `UsageRightsOutcome::Removed` in the return type, `#[must_use]` output, option name | a caller ignoring the report entirely |
 | a script carried unexpectedly | D2 | `Carry` only by explicit option; `Profile` reports what it carries; `RefuseScriptsAndExternal` for callers who need none | `Profile` carries below-catalog scripts as 0.4 did (documented, reported) |

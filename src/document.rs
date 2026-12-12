@@ -1934,6 +1934,72 @@ impl Drop for DecodedBudgetScope<'_> {
 mod tests {
     use super::*;
 
+    /// Catalog 1, pages 2 and page 3 plain; 10 (`11 0 R`) and 12
+    /// (`45 0 R`, undefined) in object stream 50; xref stream 51.
+    fn compressed_links() -> Vec<u8> {
+        let mut out = b"%PDF-1.7\n".to_vec();
+        let mut rows = Vec::new();
+        for (n, b) in [
+            (1, "<< /Type /Catalog /Pages 2 0 R >>"),
+            (2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>"),
+            (3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] >>"),
+            (11, "<< /K 1 >>"),
+        ] {
+            rows.push((n, 1u8, out.len() as u32, 0u16));
+            out.extend(format!("{n} 0 obj\n{b}\nendobj\n").as_bytes());
+        }
+        let body = "10 0 12 7 11 0 R 45 0 R";
+        rows.push((50, 1, out.len() as u32, 0));
+        out.extend(format!("50 0 obj\n<< /Type /ObjStm /N 2 /First 10 /Length {} >>\nstream\n{body}\nendstream\nendobj\n", body.len()).as_bytes());
+        rows.push((10, 2, 50, 0));
+        rows.push((12, 2, 50, 1));
+        let x = out.len();
+        rows.push((51, 1, x as u32, 0));
+        rows.sort();
+        let (mut index, mut data) = (String::new(), Vec::new());
+        for (n, t, f, g) in rows {
+            index.push_str(&format!("{n} 1 "));
+            data.push(t);
+            data.extend(f.to_be_bytes());
+            data.extend(g.to_be_bytes());
+        }
+        out.extend(
+            format!("51 0 obj\n<< /Type /XRef /W [1 4 2] /Index [{index}] /Size 52 /Root 1 0 R /Length {} >>\nstream\n", data.len()).as_bytes(),
+        );
+        out.extend(data);
+        out.extend(format!("\nendstream\nendobj\nstartxref\n{x}\n%%EOF\n").as_bytes());
+        out
+    }
+
+    #[test]
+    fn one_hop_resolution_returns_a_compressed_link_as_it_is() {
+        let doc = Document::from_bytes(&compressed_links()).unwrap();
+        let next = Object::Ref(IndirectRef::new(11, 0));
+        assert_eq!(doc.resolve_one_hop(IndirectRef::new(10, 0)).unwrap(), next);
+        assert_eq!(
+            doc.resolve_defined_one_hop(IndirectRef::new(10, 0))
+                .unwrap(),
+            next
+        );
+        assert!(doc
+            .resolve(IndirectRef::new(10, 0))
+            .unwrap()
+            .as_dict()
+            .is_some());
+    }
+
+    #[test]
+    fn a_compressed_link_to_an_undefined_object() {
+        // Null for `resolve` (§7.3.10); `resolve_defined` refuses it, as
+        // it refuses a plain link to an undefined object.
+        let doc = Document::from_bytes(&compressed_links()).unwrap();
+        assert_eq!(doc.resolve(IndirectRef::new(12, 0)).unwrap(), Object::Null);
+        assert!(matches!(
+            doc.resolve_defined(IndirectRef::new(12, 0)),
+            Err(Error::MissingReference { .. })
+        ));
+    }
+
     #[test]
     fn reset_work_drops_what_was_cached_since_the_mark() {
         // An object in an object stream decoded after the mark: its

@@ -736,9 +736,10 @@ fn signed_field_in(
 }
 
 /// `obj` with every reference followed. [`Document::deref`] follows a
-/// chain of indirect objects, but a compressed object whose value is a
-/// reference comes back as that reference; the refusal checks must see
-/// the object a reader would, so they follow it here too.
+/// chain of indirect objects, compressed links included (up to 0.14.0
+/// a compressed object whose value is a reference came back as that
+/// reference); the refusal checks keep this bounded loop so that they
+/// never see a bare reference where a reader sees the object.
 pub(crate) fn deref_chain(doc: &Document, obj: &Object) -> Result<Object, Error> {
     let mut o = doc.deref(obj)?;
     for _ in 0..MAX_REF_CHAIN {
