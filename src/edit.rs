@@ -100,7 +100,9 @@ impl<'a> Edit<'a> {
     ///
     /// Walks `next_synth` downward, skipping any number that is
     /// *reserved* — present in the input xref at any generation or
-    /// type (`Document::number_reserved`), already allocated as a
+    /// type (`Document::number_reserved`), referred to by an object
+    /// read from the input without being defined
+    /// (`Document::references_undefined`), already allocated as a
     /// synthetic, or replaced by an overlay body — so a synthetic ref
     /// can never alias a real or reserved input number. A candidate
     /// region is exhausted (input filled `SYNTH_TOP`…`0`) only in a
@@ -125,6 +127,7 @@ impl<'a> Edit<'a> {
                 });
             }
             let taken = self.doc.number_reserved(n)
+                || self.doc.references_undefined(n)
                 || self.synth_numbers.contains(&(n, 0))
                 || self.overlay.contains_key(&(n, 0));
             if !taken {
@@ -919,6 +922,37 @@ mod tests {
         .unwrap();
         e.alloc().unwrap();
         assert!(matches!(e.alloc(), Err(Error::LimitExceeded { .. })));
+    }
+
+    /// An edit object that shares its number with an undefined object an
+    /// input object refers to (read after the number was handed out)
+    /// is never written: both writers refuse.
+    #[test]
+    fn writers_refuse_an_edit_number_the_input_refers_to() {
+        let n = u32::MAX - 1;
+        let src = base_pdf(&[(4, 0, format!("[{n} 0 R]").as_bytes())]);
+        let d = doc(&src);
+        let mut e = Edit::new(&d, Limits::default()).unwrap();
+        let r = e.alloc().unwrap();
+        assert_eq!(r.number, n);
+        e.overlay.insert((n, 0), Object::Integer(1));
+        // Read only now: the reference to n is recorded after the fact.
+        d.resolve(IndirectRef::new(4, 0)).unwrap();
+        let limits = Limits::default();
+        for out in [
+            crate::incremental::write(&d, &e.overlay, &e.synth_numbers, None, &limits),
+            rewrite::rewrite_overlay(&d, &e.overlay, &e.synth_numbers, &limits),
+        ] {
+            let err = out.unwrap_err();
+            assert!(
+                err.to_string()
+                    .contains("undefined object the input refers to"),
+                "{err}"
+            );
+        }
+        // Read before: the allocator passes the number by.
+        let mut e = Edit::new(&d, Limits::default()).unwrap();
+        assert_eq!(e.alloc().unwrap().number, n - 1);
     }
 
     // --- generation mismatch / dangling-ref protection ---

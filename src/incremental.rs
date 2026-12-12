@@ -10,6 +10,10 @@
 //!   number and generation; every synthetic object under a fresh
 //!   number starting at the trailer's `/Size` (references between them
 //!   are translated at write time);
+//!   Fresh numbers pass by every undefined object an object the document
+//!   has read refers to; an object it has not read is kept as it is, and
+//!   an undefined reference there to a number at or above `/Size` names
+//!   the new object, as with any incremental update (§7.5.6).
 //! * an optional new `/Info` dictionary;
 //! * a classic `xref` table + `trailer` when the file's newest section
 //!   is a table, or a cross-reference *stream* (`/Type /XRef`, `/W
@@ -69,6 +73,7 @@ pub(crate) fn write(
     }
     let uses_xref_stream =
         trailer.get(b"Type".as_slice()).and_then(|o| o.as_name()) == Some(b"XRef");
+    crate::rewrite::synthetic_numbers_unshared(doc, synth)?;
 
     // ---- object numbers --------------------------------------------
     let old_size = merged
@@ -79,7 +84,9 @@ pub(crate) fn write(
         as u32;
     let mut next = old_size;
     let mut fresh = move |doc: &Document| -> Result<u32, Error> {
-        while doc.number_reserved(next) {
+        // A number an input object refers to without defining it would
+        // come to name the new object.
+        while doc.number_reserved(next) || doc.references_undefined(next) {
             next = next.checked_add(1).ok_or(Error::LimitExceeded {
                 limit: "object number",
                 max: u32::MAX as u64,

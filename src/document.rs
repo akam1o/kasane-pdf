@@ -84,6 +84,12 @@ pub struct Document {
     /// Literal strings parsed in objects that held an unescaped
     /// carriage return (read as a line feed; not every reader does).
     raw_cr_object_strings: std::cell::Cell<u64>,
+    /// Numbers of undefined objects (no cross-reference entry for the
+    /// number at all) that an object read from the file refers to —
+    /// null by §7.3.10. The writers never give a number of theirs to
+    /// one of these: a reference in the input must not come to name an
+    /// object an edit made. Only grows (not undone by `peek`).
+    undefined_numbers: std::cell::RefCell<HashSet<u32>>,
     /// The authenticated security handler of an encrypted document;
     /// every object read from the file is decrypted through it.
     crypt: Option<crate::crypt::Crypt>,
@@ -427,6 +433,7 @@ impl Document {
             warnings: std::cell::RefCell::new(Default::default()),
             font_cache_depth: std::cell::Cell::new(0),
             raw_cr_object_strings: std::cell::Cell::new(0),
+            undefined_numbers: std::cell::RefCell::new(HashSet::new()),
             recovery: None,
             lenient,
             limits,
@@ -434,6 +441,7 @@ impl Document {
         };
 
         doc.warnings.borrow_mut().extend(xref_warnings);
+        doc.note_undefined_refs(&Object::Dict(doc.xref.trailer.clone()));
         doc.install_crypt(password)?;
         doc.forget_pre_key_objects();
         doc.load_catalog()?;
@@ -501,11 +509,13 @@ impl Document {
             warnings: std::cell::RefCell::new(Default::default()),
             font_cache_depth: std::cell::Cell::new(0),
             raw_cr_object_strings: std::cell::Cell::new(0),
+            undefined_numbers: std::cell::RefCell::new(HashSet::new()),
             recovery: Some(report),
             lenient: true,
             limits,
             crypt: None,
         };
+        doc.note_undefined_refs(&Object::Dict(doc.xref.trailer.clone()));
         // A rebuilt table never bypasses authentication.
         doc.install_crypt(password)?;
         doc.forget_pre_key_objects();
@@ -926,6 +936,7 @@ impl Document {
                 Some(c) => c.decrypt_object(obj.object_ref, obj.object)?,
                 None => obj.object,
             };
+            self.note_undefined_refs(&object);
             match object {
                 Object::Ref(next) if follow_chain => current = next,
                 other => return Ok(other),
@@ -1002,12 +1013,47 @@ impl Document {
         }
         let cache = self.objstm_cache.borrow();
         let os = cache.get(&objstm_num).unwrap();
-        os.get(want.number).cloned().ok_or({
+        let obj = os.get(want.number).cloned().ok_or({
             Error::MissingReference(MissingReference {
                 reference: want,
                 context: "object stream member",
             })
-        })
+        })?;
+        drop(cache);
+        self.note_undefined_refs(&obj);
+        Ok(obj)
+    }
+
+    /// Record the undefined objects `obj` (read from the file) refers
+    /// to: see `undefined_numbers`.
+    fn note_undefined_refs(&self, obj: &Object) {
+        // Only nested arrays and dictionaries wait on the stack; each
+        // number is inserted on its own, so a reference repeated many
+        // times costs nothing further.
+        let mut numbers = self.undefined_numbers.borrow_mut();
+        let mut stack = vec![obj];
+        while let Some(o) = stack.pop() {
+            let items: Box<dyn Iterator<Item = &Object>> = match o {
+                Object::Array(a) => Box::new(a.iter()),
+                Object::Dict(d) | Object::Stream { dict: d, .. } => Box::new(d.values()),
+                other => Box::new(std::iter::once(other)),
+            };
+            for item in items {
+                match item {
+                    Object::Ref(r) if !self.xref.number_used(r.number) => {
+                        numbers.insert(r.number);
+                    }
+                    Object::Array(_) | Object::Dict(_) | Object::Stream { .. } => stack.push(item),
+                    _ => {}
+                }
+            }
+        }
+    }
+
+    /// Whether an object read so far refers to the undefined object
+    /// numbered `num` (see `undefined_numbers`).
+    pub(crate) fn references_undefined(&self, num: u32) -> bool {
+        self.undefined_numbers.borrow().contains(&num)
     }
 
     /// Resolve one level of indirection without following `Ref` chains

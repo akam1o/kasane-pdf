@@ -42,7 +42,14 @@
 //! indirect object whose body is `null`, so array positions, dictionary
 //! keys and shared targets are unchanged and the output has no dangling
 //! reference. Each is recorded on the document as
-//! [`crate::Warning::UndefinedReference`]. An object that is defined
+//! [`crate::Warning::UndefinedReference`]. An edit (`crate::Edit`, the
+//! content editors, redaction) never gives an object it makes the
+//! number of an undefined object the input refers to, so such a
+//! reference stays null whatever the order of the walk; where the
+//! reference is read only after the number was given, the write is
+//! refused. (An incremental save checks the references the edit has
+//! read; an object it has not read is kept as it is, see
+//! `crate::incremental`.) An object that is defined
 //! but cannot be read (damaged body, a compressed entry whose object
 //! stream lacks it, a reference cycle, a limit) is never turned into
 //! null: the rewrite fails with that error.
@@ -203,6 +210,32 @@ pub(crate) fn rewrite_mapped(
     )
 }
 
+/// An object an edit made must not share its number with an undefined
+/// object the input refers to (§7.3.10: that reference is null). The
+/// allocator avoids every such number read before it allocates; one read
+/// later (the walk reads the rest of the input) cannot be told apart from
+/// the edit's object in what the edit copied, so the write is refused.
+pub(crate) fn synthetic_numbers_unshared(
+    doc: &Document,
+    synth_numbers: &HashSet<(u32, u16)>,
+) -> Result<(), Error> {
+    match synth_numbers
+        .iter()
+        .map(|k| k.0)
+        .filter(|n| doc.references_undefined(*n))
+        .min()
+    {
+        None => Ok(()),
+        Some(n) => Err(Error::Unsupported {
+            feature: "write of an edit",
+            detail: format!(
+                "object number {n} is both an object the edit made and an undefined object \
+                 the input refers to"
+            ),
+        }),
+    }
+}
+
 fn rewrite_core(
     doc: &Document,
     overlay: &HashMap<(u32, u16), Object>,
@@ -294,6 +327,7 @@ fn rewrite_core(
     for (r, kind) in root_refs {
         c.walk(r, kind, 0, false)?;
     }
+    synthetic_numbers_unshared(doc, synth_numbers)?;
     // A page read under `RecoveryRule::TemplateReadAsPage` is written
     // as what it was read as: `/Type /Page`, set on the body collected
     // for it (the caller's overlay body when there is one).
