@@ -135,15 +135,16 @@ rustdoc JSON.
   class of input is refused with `max_pattern_tiles`, and `rewrite`
   carries `/OCProperties`.
 
-## 0.14.0 (additive; behaviour changes)
+## Added in 0.14.0 (additive; behaviour changes)
 
 Additions only (`cargo semver-checks` against 0.13.2); behaviour that
 callers can observe changes, hence the minor version:
 - `max_total_decoded_bytes` now also counts decoded image samples
   (rendering, region edits, redaction) and the inline-image trial
-  decodes, and a region edit or redaction is one budgeted operation: a
-  call that fits the default limits is unchanged, a document near the
-  limit may now be refused (`LimitExceeded`);
+  decodes (any content parse), a region edit or redaction is one
+  budgeted operation, and a `/Widths` read a budget refuses is a
+  refusal: documents near the limits may now be refused
+  (`LimitExceeded`); default limits are unchanged;
 - rendering: DeviceCMYK page and isolated groups blend in DeviceCMYK, a
   JPX `/SMaskInData 2` image and a colour-key mask beside a soft mask
   draw as Table 87 requires — their pixels change;
@@ -155,6 +156,7 @@ callers can observe changes, hence the minor version:
   after the edit gave out its number refuses the write;
 - recovery mode reads two more constructs (R8, R6 in part).
 
+The additions:
 - `RedactOptions::with_usage_rights(UsageRightsPolicy)`: default
   `Refuse` (the behaviour so far); `Remove` removes usage-rights
   signatures before redacting (`docs/features/redaction.md`,

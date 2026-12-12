@@ -159,7 +159,7 @@ are on the [roadmap](architecture.md#roadmap).
 - **Tiling patterns**: a fill with at most 64 tiles executes the cell
   once per tile, each clipped to its `/BBox` with anti-aliased edges,
   so content reaching a tile's edge shows faint seams there (as in
-  MuPDF). Denser fills use the periodic texture (CHANGELOG, Unreleased):
+  MuPDF). Denser fills use the periodic texture (0.13.0):
   inside it stroke adjustment (`/SA`) is not applied, and a line or
   glyph outline stroked with width 0 is one device pixel wide with bevel
   joins — on a diagonal a little more ink than the page's anti-aliased
