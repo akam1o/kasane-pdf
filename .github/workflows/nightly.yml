@@ -68,8 +68,9 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: external verifiers (qpdf, Poppler; MuPDF and Pillow for the second witness)
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends qpdf poppler-utils poppler-data python3-pip \
+          # From the Ubuntu archive only (the runner's other repositories
+          # are not read: scripts/ci-apt-install.py).
+          sudo python3 scripts/ci-apt-install.py qpdf poppler-utils poppler-data python3-pip \
             mupdf-tools python3-pil strace
       # Poppler's reference fonts: E1 — the runner's own, but Courier and
       # Courier New (only) drawn with Nimbus Mono PS, through a private
@@ -143,7 +144,7 @@ jobs:
         # only their projection (scripts/redact-results-projection.py —
         # ids, categories, counts) is compared and uploaded.
         run: |
-          sudo apt-get install -y --no-install-recommends mupdf-tools
+          sudo python3 scripts/ci-apt-install.py mupdf-tools
           cargo build --release --bin kasane-pdf
           k=target/release/kasane-pdf
           a="--redact-arg --embed-substitute-fonts --redact-arg --remove-annotations"
@@ -313,8 +314,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Poppler, as the corpus job installs it
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends qpdf poppler-utils poppler-data python3-pip \
+          sudo python3 scripts/ci-apt-install.py qpdf poppler-utils poppler-data python3-pip \
             mupdf-tools python3-pil
       # E2's packages, as downloaded from the lock's archive snapshot by an
       # earlier run on main (the key is the lock: one set of packages per
@@ -504,8 +504,7 @@ jobs:
           node-version: "22"
       - name: renderers (Poppler, MuPDF, qpdf from apt; pdf.js pinned in tools/pdfjs)
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends poppler-utils mupdf-tools qpdf
+          sudo python3 scripts/ci-apt-install.py poppler-utils mupdf-tools qpdf
           npm ci --no-audit --no-fund --prefix tools/pdfjs
       - name: published versions built before (each binary checked against its record)
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
