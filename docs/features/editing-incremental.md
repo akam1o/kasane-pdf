@@ -50,6 +50,21 @@ verbatim** and appends a new revision after them:
 | annotation delete | `Edit::remove_annotation(page, index)` | `Annotations` |
 | form field value | `Edit::set_field_value("parent.child", value)` — `/V`; for a name value also `/AS` on the widgets whose `/AP /N` has that state (`/Off` otherwise); `/NeedAppearances true` | `FormFill` |
 
+### Checked incremental save
+
+`Edit::save_incremental_checked()` writes the same revision, after
+reading every object reachable from the trailer or from what the
+session changed (values the caller supplied included). An incremental save
+only checks the objects the document has read; one it never read can
+hold an undefined reference to a number the new revision then gives
+out (§7.5.6). The checked save reads them all first, so the new
+numbers pass by every such reference; it costs about as much reading
+as a full rewrite, and refuses — writing nothing — when it cannot read
+everything (a reachable object that cannot be read, or the limits).
+What it guarantees and refuses:
+[`writer-guarantees.md`](writer-guarantees.md); tests:
+`tests/incremental_checked.rs`, `tests/edit_model.rs`.
+
 The same session can also be written with `Edit::rewrite()`, in which
 case `set_info` is **not** carried and no error is raised. A full
 rewrite has no public way to set `/Info`; `remove_document_metadata`

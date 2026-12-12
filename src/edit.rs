@@ -257,10 +257,50 @@ impl<'a> Edit<'a> {
     /// appended at all — anything a signature does not permit is
     /// refused before a byte is written. Metadata set with
     /// [`Edit::set_info`] becomes a new `/Info` object.
-    pub fn save_incremental(mut self) -> Result<Vec<u8>, Error> {
+    pub fn save_incremental(self) -> Result<Vec<u8>, Error> {
+        self.append(false)
+    }
+
+    /// [`Edit::save_incremental`], after reading every object reachable
+    /// from the trailer or from what the session changed (the values a
+    /// caller passed to `set_info`, `set_annotation_entries` or
+    /// `set_field_value` included): the new objects' numbers then pass by
+    /// every undefined object any of them refers to, so no reference in
+    /// the document comes to name one of them — where `save_incremental`
+    /// checks only the objects read so far (§7.5.6; see
+    /// `docs/features/writer-guarantees.md`). It reads as much as a full
+    /// rewrite does, each object once (a reference cycle is read once,
+    /// not refused), and refuses when it cannot read everything: a
+    /// defined object that cannot be read, more distinct references than
+    /// the edit's `max_output_objects`, or the document's
+    /// `max_reference_depth` (a budget for the document's lifetime, so
+    /// earlier reads count). An object the session numbered before this
+    /// call (the copy of a page's `/Annots` that
+    /// [`Edit::remove_annotation`] or [`Edit::set_annotation_entries`]
+    /// makes) keeps its number; if an undefined reference read here uses
+    /// that number, the save is refused, as with any late-read
+    /// reference. A reference the caller supplies to a number the session
+    /// itself gave out names that object, as in every writer. The
+    /// undefined numbers this reads stay recorded on the [`Document`],
+    /// so later edits of it avoid them too, even if this save refuses.
+    pub fn save_incremental_checked(self) -> Result<Vec<u8>, Error> {
+        self.append(true)
+    }
+
+    fn append(mut self, read_everything: bool) -> Result<Vec<u8>, Error> {
         let mut kinds = self.changes.clone();
         kinds.dedup();
         crate::signature::incremental_policy(self.doc, &kinds)?;
+        if read_everything {
+            crate::incremental::appendable(self.doc)?;
+            let info = self.info.clone().map(Object::Dict);
+            crate::incremental::read_reachable(
+                self.doc,
+                self.overlay.values().chain(info.as_ref()),
+                &self.synth_numbers,
+                &self.limits,
+            )?;
+        }
         self.commit()?;
         crate::incremental::write(
             self.doc,
