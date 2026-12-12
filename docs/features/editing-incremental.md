@@ -1,5 +1,8 @@
 # Incremental save and signed-document policy
 
+What each writer guarantees, and what an incremental save does not
+check: [`writer-guarantees.md`](writer-guarantees.md).
+
 ## Incremental save (ISO 32000-1 §7.5.6)
 
 `Edit::save_incremental()` is the second way out of an `Edit` session,

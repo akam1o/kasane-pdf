@@ -1,5 +1,8 @@
 # Full-rewrite output — support & guarantees
 
+The guarantees of all three writers side by side:
+[`writer-guarantees.md`](writer-guarantees.md).
+
 ## Rewrite output (ISO 32000-1 §7.5)
 
 `rewrite(&Document)` rebuilds a loaded document as a fresh
