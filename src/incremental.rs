@@ -13,7 +13,9 @@
 //!   Fresh numbers pass by every undefined object an object the document
 //!   has read refers to; an object it has not read is kept as it is, and
 //!   an undefined reference there to a number at or above `/Size` names
-//!   the new object, as with any incremental update (§7.5.6).
+//!   the new object, as with any incremental update (§7.5.6) — unless
+//!   [`crate::edit::Edit::save_incremental_checked`] first read every
+//!   reachable object ([`read_reachable`]).
 //! * an optional new `/Info` dictionary;
 //! * a classic `xref` table + `trailer` when the file's newest section
 //!   is a table, or a cross-reference *stream* (`/Type /XRef`, `/W
@@ -48,19 +50,9 @@ pub(crate) fn write(
     limits: &Limits,
 ) -> Result<Vec<u8>, Error> {
     let _budget = doc.decoded_budget_scope();
-    if doc.recovery().is_some() {
-        return Err(Error::Unsupported {
-            feature: "incremental save of a recovered document",
-            detail: "the cross-reference table was rebuilt by scanning; an appended revision \
-                     would point /Prev at damaged structure — use a full rewrite"
-                .into(),
-        });
-    }
+    appendable(doc)?;
     let trailer = doc.latest_trailer();
     let merged = doc.trailer();
-    if merged.contains_key(b"Encrypt".as_slice()) || doc.is_encrypted() {
-        return Err(encrypted_write_refused());
-    }
     let prev = doc.startxref().ok_or_else(|| {
         Error::Structure("document has no startxref to chain the new revision to".into())
     })?;
@@ -283,6 +275,62 @@ fn runs(offsets: &BTreeMap<u32, (u64, u16)>) -> Vec<Vec<(u32, (u64, u16))>> {
         }
     }
     out
+}
+
+/// The refusals that depend on the document alone: a recovered
+/// document, an encrypted one.
+pub(crate) fn appendable(doc: &Document) -> Result<(), Error> {
+    if doc.recovery().is_some() {
+        return Err(Error::Unsupported {
+            feature: "incremental save of a recovered document",
+            detail: "the cross-reference table was rebuilt by scanning; an appended revision \
+                     would point /Prev at damaged structure — use a full rewrite"
+                .into(),
+        });
+    }
+    if doc.trailer().contains_key(b"Encrypt".as_slice()) || doc.is_encrypted() {
+        return Err(encrypted_write_refused());
+    }
+    Ok(())
+}
+
+/// Read every object reachable from the trailer (`/Root`, `/Info`,
+/// `/ID` and any other entry but the cross-reference bookkeeping), each
+/// once, so that the document records every undefined object one of
+/// them refers to and the numbers given out afterwards pass by all of
+/// them. A defined object that cannot be read, or a walk the limits
+/// stop, refuses: the check either completes or the save does not
+/// happen.
+pub(crate) fn read_reachable(doc: &Document, limits: &Limits) -> Result<(), Error> {
+    let _budget = doc.decoded_budget_scope();
+    let mut stack: Vec<Object> = doc
+        .trailer()
+        .iter()
+        .filter(|(k, _)| !matches!(k.as_slice(), b"Prev" | b"XRefStm" | b"Size"))
+        .map(|(_, v)| v.clone())
+        .collect();
+    let mut seen: HashSet<IndirectRef> = HashSet::new();
+    while let Some(o) = stack.pop() {
+        match o {
+            Object::Ref(r) => {
+                if !seen.insert(r) {
+                    continue;
+                }
+                if seen.len() > limits.max_output_objects {
+                    return Err(Error::LimitExceeded {
+                        limit: "max_output_objects",
+                        max: limits.max_output_objects as u64,
+                    });
+                }
+                // One hop: every link of a chain is an object read.
+                stack.push(doc.resolve_one_hop(r)?);
+            }
+            Object::Array(a) => stack.extend(a),
+            Object::Dict(d) | Object::Stream { dict: d, .. } => stack.extend(d.into_values()),
+            _ => {}
+        }
+    }
+    Ok(())
 }
 
 /// References to objects with a non-zero generation cannot be written

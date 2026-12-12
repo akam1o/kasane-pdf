@@ -21,7 +21,9 @@
 //! - Full single-revision rewrite via [`rewrite`].
 //! - Incremental save via `Edit::save_incremental()` (original bytes
 //!   kept, a revision appended) for metadata, annotation and form-field
-//!   edits, gated by the signed-document policy in [`signature`].
+//!   edits, gated by the signed-document policy in [`signature`];
+//!   `Edit::save_incremental_checked()` first reads every reachable
+//!   object, so no undefined reference comes to name a new object.
 //! - `Document::edit()` sessions: `/Square` annotations plus the
 //!   experimental scoped `remove_*` editing family and
 //!   `diagnose_redaction`/`audit_residuals`.

@@ -93,7 +93,9 @@ file from the reachable object graph (streams verbatim). An `Edit`
 session adds `/Square` annotations, modifies or removes annotations,
 sets form-field values and `/Info` entries, and can be written either
 as a full rewrite or as an **incremental update** that keeps the
-original bytes verbatim and appends a revision (`save_incremental`).
+original bytes verbatim and appends a revision (`save_incremental`;
+`save_incremental_checked` first reads the whole document so that no
+reference in it can come to name a new object).
 Signed documents are detected; edits a signer did not permit are
 refused (see Limitations). `rewrite_with` takes explicit policies for
 executable content and usage-rights signatures and reports what it

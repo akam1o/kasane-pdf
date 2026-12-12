@@ -1,5 +1,5 @@
 //! Model-based tests for writing an edited document (`Edit::rewrite`,
-//! `Edit::save_incremental`).
+//! `Edit::save_incremental`, `Edit::save_incremental_checked`).
 //!
 //! A seeded generator builds documents whose meaning the test can
 //! compare before and after an edit: several pages in a random `/Kids`
@@ -35,11 +35,15 @@
 //! The documented limit of an incremental save — an object it does not
 //! read keeps an undefined reference to a number at or above `/Size`,
 //! which then names the new revision's object if the save writes that
-//! number (§7.5.6) — is excluded by construction: in incremental cases
-//! only a page dictionary (read when the document opens) refers to
-//! `/Size` ..= `/Size + 3`, the numbers the save gives out. (References at the top of the number range stay: the
-//! save numbers upward from `/Size`.)
-//! `tests/edit_undefined_refs.rs` pins that behaviour.
+//! number (§7.5.6) — is excluded by construction: in unchecked
+//! incremental cases only a page dictionary (read when the document
+//! opens) refers to `/Size` ..= `/Size + 3`, the numbers the save gives
+//! out. (References at the top of the number range stay: the save
+//! numbers upward from `/Size`.) `tests/edit_undefined_refs.rs` pins
+//! that behaviour. A checked incremental save reads every reachable
+//! object first, so its cases get such references anywhere, and it must
+//! never refuse for a late-read reference (`add_square` numbers its
+//! objects after the check).
 //!
 //! `KASANE_EDIT_MODEL_SEEDS` sets the number of seeds (default 300);
 //! `KASANE_EDIT_MODEL_ONLY` runs one seed.
@@ -178,6 +182,8 @@ struct Case {
     pdf: Vec<u8>,
     squares: Vec<usize>,
     incremental: bool,
+    /// Saved with `save_incremental_checked` (an incremental case).
+    checked: bool,
     info: bool,
     /// The numbers the input defines (in use, free, or containers).
     defined: std::collections::BTreeSet<u32>,
@@ -186,6 +192,8 @@ struct Case {
 fn generate(seed: u64) -> Case {
     let mut r = Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
     let incremental = r.chance(1, 2);
+    // From its own stream, so that the other choices stay as they were.
+    let checked = incremental && Rng((seed ^ 0xC4EC_4ED5_A7E1_0001) | 1).chance(1, 2);
     let objstm = r.chance(1, 3);
     let pages = 1 + r.below(4) as usize;
     // Logical objects: 0 catalog, 1 page root, pages, their contents,
@@ -227,7 +235,7 @@ fn generate(seed: u64) -> Case {
         // objects) only in crafted files: rarely.
         match r.below(40) {
             0 => format!("{} 0 R", u32::MAX as u64 - 1 - r.below(6)),
-            1..=4 if !incremental || read => format!("{} 0 R", size + r.below(4) as u32),
+            1..=4 if !incremental || checked || read => format!("{} 0 R", size + r.below(4) as u32),
             5..=10 => format!("{} 0 R", gaps[r.below(gaps.len() as u64) as usize]),
             11..=14 => format!("{} 1 R", nums[r.below(nums.len() as u64) as usize]),
             _ => format!("{} 0 R", nums[r.below(nums.len() as u64) as usize]),
@@ -409,6 +417,7 @@ fn generate(seed: u64) -> Case {
         pdf,
         squares,
         incremental,
+        checked,
         info,
         defined: known,
     }
@@ -536,6 +545,9 @@ fn expected_refusal(seed: u64, case: &Case, e: &kasane_pdf::Error) -> Option<&'s
         "incremental save with non-zero generation references" if case.incremental => {
             Some("reference of another generation")
         }
+        "write of an edit" if case.checked => {
+            panic!("seed {seed}: a checked save refused a late-read reference: {detail}")
+        }
         "write of an edit" => {
             let n: u32 = detail
                 .strip_prefix("object number ")
@@ -574,7 +586,9 @@ fn check(seed: u64, stats: &mut std::collections::BTreeMap<&'static str, u64>) {
             d.insert(b"Title".to_vec(), Object::String(b"edited".to_vec()));
             e.set_info(d).unwrap();
         }
-        if case.incremental {
+        if case.checked {
+            e.save_incremental_checked()
+        } else if case.incremental {
             e.save_incremental()
         } else {
             e.rewrite()
@@ -591,7 +605,9 @@ fn check(seed: u64, stats: &mut std::collections::BTreeMap<&'static str, u64>) {
         },
     };
     *stats
-        .entry(if case.incremental {
+        .entry(if case.checked {
+            "written incrementally, checked"
+        } else if case.incremental {
             "written incrementally"
         } else {
             "rewritten"
@@ -735,14 +751,16 @@ fn edited_documents_keep_what_the_edit_did_not_change() {
         check(seed, &mut stats);
     }
     eprintln!("edit model, {seeds} seeds: {stats:?}");
-    let written = stats.get("written incrementally").copied().unwrap_or(0)
-        + stats.get("rewritten").copied().unwrap_or(0);
+    let n = |k: &str| stats.get(k).copied().unwrap_or(0);
+    let written = n("written incrementally") + n("written incrementally, checked") + n("rewritten");
     assert!(
         written * 10 >= seeds * 7,
         "too few cases written: {stats:?}"
     );
     assert!(
-        stats.get("written incrementally").copied().unwrap_or(0) > 0
-            && stats.get("rewritten").copied().unwrap_or(0) > 0
+        n("written incrementally") > 0
+            && n("written incrementally, checked") > 0
+            && n("rewritten") > 0,
+        "{stats:?}"
     );
 }
