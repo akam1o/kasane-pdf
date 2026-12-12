@@ -95,15 +95,17 @@ def options(d):
     ]
 
 
-def install(packages, run=subprocess.run, paths=None, read=lambda p: open(p).read(), workdir=None):
+def install(packages, run=subprocess.run, paths=None, read=lambda p: open(p).read(), workdir=None,
+            one_line=None):
     paths = glob.glob(os.path.join(SOURCES, "*.sources")) if paths is None else paths
+    if one_line is None:
+        one_line = [p for pattern in ONE_LINE for p in glob.glob(pattern)]
     kept, dropped = ubuntu_stanzas(paths, read)
     for d in dropped:
         print(f"ci-apt-install: not read: {d}")
-    for pattern in ONE_LINE:
-        for p in glob.glob(pattern):
-            if any(l.strip() and not l.lstrip().startswith("#") for l in read(p).splitlines()):
-                print(f"ci-apt-install: not read (one-line format): {p}")
+    for p in one_line:
+        if any(l.strip() and not l.lstrip().startswith("#") for l in read(p).splitlines()):
+            print(f"ci-apt-install: not read (one-line format): {p}")
     if not kept:
         print(f"ci-apt-install: no source signed with {KEYRING} in {SOURCES}")
         return 1
@@ -129,6 +131,7 @@ def install(packages, run=subprocess.run, paths=None, read=lambda p: open(p).rea
         return 1
     # Every index those stanzas name was fetched (and verified).
     t = run(["apt-get", "indextargets", *opts, "--format", "$(FILENAME)"], capture_output=True, text=True)
+    # (a failed listing fails too, below)
     files = [l for l in (t.stdout or "").splitlines() if l.strip()]
     missing = [f for f in files if not os.path.exists(f)]
     if t.returncode != 0 or not files or missing:

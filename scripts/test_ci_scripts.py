@@ -443,6 +443,8 @@ class AptInstall(unittest.TestCase):
             "Components: main\n"
             "Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg\n"
         ),
+        "sources.list": "# deb http://archive.ubuntu.com/ubuntu resolute main\n",
+        "extra.list": "deb http://example.invalid/ubuntu resolute main\n",
         "microsoft-prod.sources": (
             "Types: deb\n"
             "URIs: https://packages.microsoft.com/ubuntu/26.04/prod\n"
@@ -456,7 +458,7 @@ class AptInstall(unittest.TestCase):
         return self.SOURCES[os.path.basename(p)]
 
     def test_only_the_archive_stanzas_are_kept_as_written(self):
-        kept, dropped = self.m.ubuntu_stanzas(list(self.SOURCES), self.read)
+        kept, dropped = self.m.ubuntu_stanzas([p for p in self.SOURCES if p.endswith(".sources")], self.read)
         self.assertEqual(len(kept), 2)
         self.assertIn("URIs: mirror+file:/etc/apt/apt-mirrors.txt", kept[0])
         self.assertIn("  resolute-backports", kept[0])
@@ -467,14 +469,14 @@ class AptInstall(unittest.TestCase):
         self.assertEqual(self.m.field(kept[0].splitlines(), "Suites"),
                          "resolute resolute-updates resolute-backports")
 
-    def runner(self, update=0, targets=None, install=0, status=None, calls=None):
+    def runner(self, update=0, targets=None, install=0, status=None, calls=None, listing=0):
         def run(argv, **kw):
             calls.append(argv)
             sub = argv[1] if argv[0] == "apt-get" else argv[0]
             if sub == "update":
                 return types.SimpleNamespace(returncode=update, stdout="")
             if sub == "indextargets":
-                return types.SimpleNamespace(returncode=0, stdout="".join(t + "\n" for t in targets))
+                return types.SimpleNamespace(returncode=listing, stdout="".join(t + "\n" for t in targets))
             if sub == "install":
                 return types.SimpleNamespace(returncode=install, stdout="")
             return types.SimpleNamespace(returncode=0, stdout=status)
@@ -489,7 +491,8 @@ class AptInstall(unittest.TestCase):
             calls = []
             with contextlib.redirect_stdout(io.StringIO()) as out:
                 rc = self.m.install(["qpdf", "strace"], run=self.runner(calls=calls, **kw),
-                                    paths=list(self.SOURCES), read=self.read, workdir=os.path.join(d, "w"))
+                                    paths=["ubuntu.sources", "microsoft-prod.sources"], read=self.read,
+                                    workdir=os.path.join(d, "w"), one_line=["sources.list", "extra.list"])
             written = open(os.path.join(d, "w/sources.list.d/ubuntu.sources")).read()
             return rc, calls, out.getvalue(), written
 
@@ -507,12 +510,17 @@ class AptInstall(unittest.TestCase):
             self.assertIn("Dir::Etc::SourceList=", opts)
         self.assertEqual([o for o in update if o.startswith("Dir::")], [o for o in install if o.startswith("Dir::")])
         self.assertIn("qpdf ii 12.3.2-1 amd64", out)
+        self.assertIn("Acquire::Retries=3", install)
+        # A one-line source is not read, and said so; a commented one is not mentioned.
+        self.assertIn("not read (one-line format): extra.list", out)
+        self.assertNotIn("sources.list\n", out)
 
     def test_every_failure_fails(self):
         for kw, why in [
             ({"update": 100}, "apt-get update failed"),
             ({"targets": ["/nonexistent/index"]}, "indexes not fetched"),
             ({"targets": []}, "indexes not fetched"),
+            ({"listing": 100}, "indexes not fetched"),
             ({"install": 100}, "apt-get install failed"),
             ({"status": "qpdf ii 12.3.2-1 amd64\n"}, "not installed: strace"),
             ({"status": "qpdf ii 12.3.2-1 amd64\nstrace rc 6.19 amd64\n"}, "not installed: strace"),
@@ -527,7 +535,7 @@ class AptInstall(unittest.TestCase):
     def test_no_archive_stanza_fails(self):
         with contextlib.redirect_stdout(io.StringIO()) as out:
             rc = self.m.install(["qpdf"], run=lambda *a, **k: self.fail("apt run"),
-                                paths=["microsoft-prod.sources"], read=self.read)
+                                paths=["microsoft-prod.sources"], read=self.read, one_line=[])
         self.assertEqual(rc, 1)
         self.assertIn("no source signed with", out.getvalue())
 
