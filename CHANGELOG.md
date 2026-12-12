@@ -18,6 +18,10 @@ versions follow [Semantic Versioning](https://semver.org/).
   with the same cycle detection and one reference-budget resolution per
   link; redaction's output check now digests what such a link names,
   as its inspection does.
+- `Edit::save_incremental` numbered the new objects of squares added
+  to several pages in an order that changed from run to run, so the
+  same edit could give different bytes; they are now numbered in page
+  order.
 
 ## [0.14.0] - 2026-12-12
 

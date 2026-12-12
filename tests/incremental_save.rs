@@ -439,3 +439,51 @@ fn signature_policy_gates_incremental_saves() {
 fn doc_bytes(v: &[u8]) -> &[u8] {
     v
 }
+
+#[test]
+fn the_same_edit_gives_the_same_bytes() {
+    // Squares on several pages, added out of page order: the new
+    // objects are numbered in page order, every time.
+    let pages = 6;
+    let mut objs = vec![
+        (1, b"<< /Type /Catalog /Pages 2 0 R >>".to_vec()),
+        (
+            2,
+            format!(
+                "<< /Type /Pages /Kids [{}] /Count {pages} /MediaBox [0 0 100 100] >>",
+                (0..pages)
+                    .map(|p| format!("{} 0 R", 3 + p))
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            )
+            .into_bytes(),
+        ),
+    ];
+    for p in 0..pages {
+        objs.push((3 + p as u32, b"<< /Type /Page /Parent 2 0 R >>".to_vec()));
+    }
+    let pdf = build_pdf(&objs);
+    let save = || {
+        let doc = Document::from_bytes(&pdf).unwrap();
+        let mut e = doc.edit().unwrap();
+        for p in [4, 1, 5, 0, 3, 2, 1] {
+            e.add_square(
+                p,
+                kasane_pdf::Rect {
+                    llx: 10.0,
+                    lly: 10.0,
+                    urx: 50.0,
+                    ury: 50.0,
+                },
+                [1.0, 0.0, 0.0],
+                1.0,
+            )
+            .unwrap();
+        }
+        e.save_incremental().unwrap()
+    };
+    let first = save();
+    for _ in 0..8 {
+        assert!(save() == first, "the same edit gave other bytes");
+    }
+}

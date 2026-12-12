@@ -581,7 +581,10 @@ impl<'a> Edit<'a> {
     fn commit(&mut self) -> Result<(), Error> {
         // Move pending out so `commit_page` can borrow `self` mutably.
         let pending = std::mem::take(&mut self.pending);
-        let mut by_page: HashMap<usize, Vec<PendingSquare>> = HashMap::new();
+        // In page order: the objects are numbered as they are made, and
+        // an incremental save keeps those numbers.
+        let mut by_page: std::collections::BTreeMap<usize, Vec<PendingSquare>> =
+            std::collections::BTreeMap::new();
         for p in pending {
             by_page.entry(p.page_index).or_default().push(p);
         }
