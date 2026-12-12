@@ -6,6 +6,23 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+- `Document::resolve` (and `deref`) follows a reference chain through
+  an object stream: a compressed object whose value is a reference
+  (`5 0 obj 7 0 R` stored in an `/ObjStm`) was returned as that bare
+  reference, so a page's `/Contents`, a resource or an annotation
+  reached through such a link was not read as the object it names —
+  text extraction and rendering failed on it (`… is not a stream`,
+  `… is not a dictionary`), and `rewrite` wrote the link as a plain
+  chain instead of the target. It is now followed like a plain link,
+  with the same cycle detection and one reference-budget resolution per
+  link; redaction's output check now digests what such a link names,
+  as its inspection does.
+- `Edit::save_incremental` numbered the new objects of squares added
+  to several pages in an order that changed from run to run, so the
+  same edit could give different bytes; they are now numbered in page
+  order.
+
 ## [0.14.0] - 2026-12-12
 
 ### Added
