@@ -467,7 +467,11 @@ are on the [roadmap](architecture.md#roadmap).
   object stays in the file), refuses recovered documents, encrypted
   documents and non-zero-generation references, and only appends the
   edits the `Edit` session offers (metadata, annotations, form-field
-  values).
+  values). `save_incremental` does not read the objects it does not
+  change, so an undefined reference there to a number the new revision
+  gives out names the new object (§7.5.6); `save_incremental_checked`
+  reads them all first
+  ([`features/writer-guarantees.md`](features/writer-guarantees.md)).
 - **Signatures** are detected, not verified: no digest or certificate
   check, no `/FieldMDP` evaluation (a document with one is refused),
   no `/UR` usage rights, no timestamp or PAdES structures. The engine

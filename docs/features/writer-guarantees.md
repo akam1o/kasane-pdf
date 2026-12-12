@@ -10,7 +10,7 @@ test is named.
 | `rewrite(&Document)` | one new revision: the objects reachable from `/Root` and `/Info`, renumbered 1..N, classic xref | — |
 | `Edit::rewrite()` | the same, with the session's changes in place of the objects they replace | annotation and form edits, the content editors (text, image, region), `redact` |
 | `Edit::save_incremental()` | the input bytes unchanged, followed by a new revision with the changed and new objects (§7.5.6) | annotation, form and metadata edits |
-| `Edit::save_incremental_checked()` (Unreleased) | the same, after reading every object reachable from the trailer — see ¹ | the same edits |
+| `Edit::save_incremental_checked()` (0.15.0) | the same, after reading every object reachable from the trailer — see ¹ | the same edits |
 
 Feature-level detail: [`rewriting.md`](rewriting.md),
 [`editing-incremental.md`](editing-incremental.md). Redaction adds its
@@ -35,7 +35,7 @@ cross-reference format are not part of the meaning.
 | each page keeps its annotations, unchanged and in order; added ones follow, each with its `/Rect`, `/P` (the page) and appearance | ✅ (nothing added) | ✅ | ✅ | ✅ | `tests/rewrite_roundtrip.rs`, `tests/edit_model.rs`, `rewrite_graph` ² |
 | the input bytes are a prefix of the output | — | — | ✅ | ✅ | `tests/incremental_save.rs`, `tests/edit_model.rs` |
 | `/Info` set with `Edit::set_info` is the output's `/Info` | — | ❌ not carried (see below) | ✅ | ✅ | `tests/incremental_save.rs`, `tests/edit_model.rs` |
-| the same input, edits and reads of the `Document` before the write give the same bytes ³ | ✅ | ✅ | ✅ (Unreleased) | ✅ — reads of reachable objects make no difference | `tests/rewrite_roundtrip.rs::rewrite_is_deterministic`, `tests/incremental_save.rs::the_same_edit_gives_the_same_bytes`, `tests/incremental_checked.rs::the_bytes_do_not_depend_on_what_the_caller_read`, `tests/edit_model.rs` |
+| the same input, edits and reads of the `Document` before the write give the same bytes ³ | ✅ | ✅ | ✅ (0.15.0) | ✅ — reads of reachable objects make no difference | `tests/rewrite_roundtrip.rs::rewrite_is_deterministic`, `tests/incremental_save.rs::the_same_edit_gives_the_same_bytes`, `tests/incremental_checked.rs::the_bytes_do_not_depend_on_what_the_caller_read`, `tests/edit_model.rs` |
 
 `tests/edit_model.rs` generates documents with shared resources and
 forms, pages in a random `/Kids` order, object numbers with gaps,
