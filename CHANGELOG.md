@@ -23,7 +23,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 - Incremental save: an undefined reference in the dictionary of an
   object stream (`/Extends`) that the save read a member of is now
   passed by like any other, instead of possibly naming the new
-  revision's object.
+  revision's object. Like any undefined reference read after the edit
+  gave out its number, one that uses such a number refuses the write —
+  `Edit::rewrite` included, though it drops the container.
 - `Document::resolve` (and `deref`) follows a reference chain through
   an object stream: a compressed object whose value is a reference
   (`5 0 obj 7 0 R` stored in an `/ObjStm`) was returned as that bare

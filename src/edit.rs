@@ -279,7 +279,10 @@ impl<'a> Edit<'a> {
     /// [`Edit::remove_annotation`] or [`Edit::set_annotation_entries`]
     /// makes) keeps its number; if an undefined reference read here uses
     /// that number, the save is refused, as with any late-read
-    /// reference.
+    /// reference. A reference the caller supplies to a number the session
+    /// itself gave out names that object, as in every writer. The
+    /// undefined numbers this reads stay recorded on the [`Document`],
+    /// so later edits of it avoid them too, even if this save refuses.
     pub fn save_incremental_checked(self) -> Result<Vec<u8>, Error> {
         self.append(true)
     }

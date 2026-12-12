@@ -77,7 +77,9 @@ reads; and only then numbers the new objects, which pass by every
 undefined object any of them, or the dictionary of an object stream
 holding one of them, refers to. An object nothing refers to is not part
 of the document and is not read. If the walk cannot complete it refuses
-(below): the check either finishes or nothing is written.
+(below): the check either finishes or nothing is written. A reference a
+caller supplies to a number the session itself gave out (no public API
+returns one) names that object, in every writer.
 
 ² `fuzz/fuzz_targets/rewrite_graph.rs` asserts these rows for
 `rewrite` on generated object graphs (strict reparse, no dangling
@@ -90,7 +92,8 @@ the write, depend on what the `Document` has read: the same edit on a
 `Document` the caller has read more of may give other object numbers
 (never another meaning), or be written where it was refused. The
 checked save reads everything reachable itself, so only a read of an
-object nothing refers to could still make a difference.
+object nothing refers to, or an earlier checked save on the same
+`Document` (what it read stays recorded), could still make a difference.
 
 ## Refused, before anything is written
 
