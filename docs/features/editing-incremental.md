@@ -1,5 +1,8 @@
 # Incremental save and signed-document policy
 
+What each writer guarantees, and what an incremental save does not
+check: [`writer-guarantees.md`](writer-guarantees.md).
+
 ## Incremental save (ISO 32000-1 §7.5.6)
 
 `Edit::save_incremental()` is the second way out of an `Edit` session,
@@ -25,7 +28,7 @@ verbatim** and appends a new revision after them:
 |---|---|---|
 | original bytes preserved | ✅ | output `starts_with(original)`; a trailing newline is added only when the file does not end in one |
 | updated objects | ✅ | page dictionaries, `/Annots` arrays, annotation dictionaries, field dictionaries, `/AcroForm` (or the catalog when `/AcroForm` is direct) are rewritten under their **original** number and generation |
-| new objects | ✅ | annotation dicts, appearance streams and copied `/Annots` arrays get fresh numbers starting at the newest trailer's `/Size`, skipping any number the file already defines; references between them are translated at write time |
+| new objects | ✅ | annotation dicts, appearance streams and copied `/Annots` arrays get fresh numbers starting at the newest trailer's `/Size`, skipping any number the file already defines and any undefined number an object read so far refers to (what is not read is not checked: [`writer-guarantees.md`](writer-guarantees.md) ¹); references between them are translated at write time |
 | `/Prev` | ✅ | the previous `startxref` offset |
 | `/Size` | ✅ | one past the highest number written |
 | `/Root`, `/Info`, `/ID` | ✅ | carried from the merged trailer; a `set_info` replacement becomes a new `/Info` object |
@@ -33,7 +36,7 @@ verbatim** and appends a new revision after them:
 | xref-stream input | ✅ | appends an uncompressed `/Type /XRef` stream (`/W [1 4 2]`, `/Index`) that also lists itself; offsets > 4 GiB are refused |
 | multiple revisions | ✅ | a saved file can be loaded and saved again; each revision keeps the previous one verbatim (`tests/incremental_save.rs::remove_modify_and_field_value`) |
 | recovered documents | ❌ | `Error::Unsupported` — the xref offsets are reconstructions, so `/Prev` would point at damage; use the full rewrite |
-| encrypted documents | ❌ | `Error::Encrypted` |
+| encrypted documents | ❌ | `Error::Unsupported` (`refusal_reason()` = `Encrypted`) — the writers do not encrypt; `Error::Encrypted` is the error of opening without the password |
 | non-zero-generation references | ❌ | `Error::Unsupported` — the serialiser writes `n 0 R`; refusing is safer than mis-linking |
 | deleted objects | — | an incremental save cannot remove bytes; `remove_annotation` drops the page's reference, the annotation object stays in the file (and is reachable to a forensic reader — use the full rewrite to drop it) |
 
@@ -48,8 +51,9 @@ verbatim** and appends a new revision after them:
 | form field value | `Edit::set_field_value("parent.child", value)` — `/V`; for a name value also `/AS` on the widgets whose `/AP /N` has that state (`/Off` otherwise); `/NeedAppearances true` | `FormFill` |
 
 The same session can also be written with `Edit::rewrite()`, in which
-case `set_info` is **not** carried (use `remove_document_metadata` /
-the rewrite overrides there).
+case `set_info` is **not** carried and no error is raised. A full
+rewrite has no public way to set `/Info`; `remove_document_metadata`
+removes it.
 
 ### Tests
 
@@ -79,7 +83,7 @@ can be appended without contradicting what the signer declared.
 | Situation | Full rewrite | Incremental save |
 |---|---|---|
 | no signature | allowed | allowed |
-| any signature | **refused** (`Error::SignaturePolicy { rule: RewriteOfSignedDocument }`) — every signed byte would move | see below |
+| any signature | **refused** (`Error::SignaturePolicy { rule: RewriteOfSignedDocument }` for `/Perms`, `Error::Unsupported` for a signed `/Sig` field; `refusal_reason()` = `Signature` for both) — every signed byte would move | see below |
 | `/ByteRange` not intact (not four non-negative integers, does not start at 0, gap is not the `/Contents` string, extends past the file) | refused | **refused** — the claim cannot be reasoned about |
 | `/FieldMDP` present | refused | **refused** — field locks are not evaluated |
 | certification `/DocMDP /P 1` | refused | refused for every change |

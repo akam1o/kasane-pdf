@@ -44,6 +44,7 @@ PDFium / MuPDF / Poppler. The documentation is split into
 
 | File | Contents |
 |---|---|
+| [`features/writer-guarantees.md`](features/writer-guarantees.md) | what each writer (`rewrite`, `Edit::rewrite`, `Edit::save_incremental`) guarantees, checks, does not check and refuses, with the tests behind each guarantee |
 | [`features/rewriting.md`](features/rewriting.md) | the full rewrite: what is carried, what is refused, save guarantees, external validation |
 | [`features/editing-annotations.md`](features/editing-annotations.md) | `/Square` annotation editing |
 | [`features/inspect.md`](features/inspect.md) | the `inspect` structural dump |
