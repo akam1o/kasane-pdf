@@ -331,8 +331,8 @@ established by `tests/redact_recovery.rs` (R0 in
   - a template page (`/Type /Template`) in the page tree, read as a
     page (R6, in part; refused before any step writes the input out,
     as a rewrite writes it as `/Type /Page`);
-  - a padded encryption key (and every encrypted document: the writers
-    do not encrypt).
+  - a padded encryption key (and every encrypted document: redaction
+    verifies its output by reading it again, without a password).
 
   The same holds for what neither mode reads: an unterminated string,
   an operand count, a form without `/BBox`, a short or undecodable

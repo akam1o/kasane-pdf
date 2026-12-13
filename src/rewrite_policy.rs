@@ -828,7 +828,9 @@ pub fn rewrite_with(document: &Document, options: &RewriteOptions) -> Result<Rew
     let remove = options.usage_rights == UsageRightsPolicy::Remove;
     let plan = if remove {
         if document.is_encrypted() {
-            return Err(crate::incremental::encrypted_write_refused());
+            return Err(crate::incremental::encrypted_write_refused(
+                "removing usage rights from an encrypted document is not supported",
+            ));
         }
         Some(crate::usage_rights::assess(document, &options.limits)?)
     } else {

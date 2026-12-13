@@ -529,16 +529,14 @@ fn goto_dest_page_ref_remapped() {
 // ------------------------------------------------------------------
 
 #[test]
-fn encrypted_refused() {
-    // An encrypted document that opens is refused by the writer (the
-    // rewrite would drop the encryption); one that does not open never
-    // reaches it.
+fn encrypted_is_rewritten_encrypted() {
+    // An encrypted document that opens is rewritten encrypted as it is
+    // (tests/encrypted_write.rs); one that does not open never reaches
+    // the writer.
     let data = std::fs::read("tests/fixtures/encrypted/enc_r6_aes256_empty.pdf").unwrap();
     let doc = Document::from_bytes(&data).unwrap();
-    assert!(matches!(
-        kasane_pdf::rewrite(&doc),
-        Err(Error::Unsupported { .. })
-    ));
+    let out = kasane_pdf::rewrite(&doc).unwrap();
+    assert!(Document::from_bytes(&out).unwrap().encryption().is_some());
     let data = std::fs::read("tests/fixtures/encrypted/enc_r6_aes256.pdf").unwrap();
     assert!(matches!(Document::from_bytes(&data), Err(Error::Encrypted)));
 }

@@ -182,16 +182,16 @@ fn metadata_stream_follows_encrypt_metadata() {
 }
 
 #[test]
-fn writers_refuse_encrypted_documents() {
+fn writers_keep_the_encryption() {
+    // tests/encrypted_write.rs covers every revision; here, that both
+    // writers' output is encrypted as the input is.
     let doc = Document::from_bytes(&bytes("enc_r6_aes256_empty.pdf")).unwrap();
-    for r in [
-        kasane_pdf::rewrite(&doc).map(|_| ()),
-        doc.edit().and_then(|e| e.save_incremental()).map(|_| ()),
+    for out in [
+        kasane_pdf::rewrite(&doc).unwrap(),
+        doc.edit().and_then(|e| e.save_incremental()).unwrap(),
     ] {
-        assert!(
-            matches!(&r, Err(Error::Unsupported { feature, .. }) if feature.contains("encrypted")),
-            "{r:?}"
-        );
+        let again = Document::from_bytes(&out).unwrap();
+        assert_eq!(again.encryption(), doc.encryption());
     }
 }
 

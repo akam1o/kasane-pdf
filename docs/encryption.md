@@ -54,7 +54,7 @@ option: command-line arguments are visible to other local users.
 | `Error::Encrypted` | the password (none: the empty one) opens it neither as user nor as owner | another password |
 | `Error::Structure` | the `/Encrypt` dictionary is malformed: a required entry missing, a wrong type, inconsistent values (`/V` vs `/R`, crypt-filter key lengths), an altered `/Perms` | nothing — no password can open it |
 | `Error::Unsupported { feature: "encryption", .. }` | a handler, revision or crypt-filter method that is not implemented (public-key, `/CFM /None`, `/V 0`, …); a damaged encrypted file whose cross-reference table would have to be rebuilt; a revision-4 short key that only Acrobat's undocumented reading decrypts (strict mode) | recovery mode for the last case; nothing for the others |
-| `Error::Unsupported { feature: "writing an encrypted document", .. }` | `rewrite`, `Edit::rewrite` or `Edit::save_incremental` on an encrypted document | — (writing is not implemented) |
+| `Error::Unsupported { feature: "writing an encrypted document", .. }` | `redact`, or a rewrite that removes usage rights, on an encrypted document; a writer on a document whose R4 key was zero-padded in recovery mode | — |
 | `Error::Parse` | ciphertext that cannot be decrypted (AES data not a whole number of blocks, invalid padding) | — |
 
 On any error no document is returned: there is no partially opened
@@ -80,10 +80,39 @@ state, and recovery mode authenticates exactly like strict mode.
   buffers that are zeroed when dropped; this is best effort (copies made
   by the optimiser or by dependencies are not covered).
 
+## Writing
+
+`rewrite`, `rewrite_with`, `Edit::rewrite`, the content editors,
+`Edit::save_incremental` and `Edit::save_incremental_checked` write an
+encrypted document encrypted as it is: the same `/Encrypt` dictionary
+(written directly in the trailer by a full rewrite, repeated by an
+incremental one) and the same `/ID`, so the output opens with the same
+passwords and reports the same `EncryptionInfo`. Every string and
+stream written is encrypted with the document's key and methods under
+the number it is written as (Algorithm 1), with the exceptions of
+reading: cross-reference streams, signature `/Contents`, the metadata
+stream under `/EncryptMetadata false`; a stream read through a
+`/Crypt` filter is written with the default stream method. AES
+initialisation vectors are derived (SHA-256 of the key, the object, the
+place and the plaintext), not random: the same input and edits give the
+same bytes, and equal ciphertexts reveal only equal plaintexts at the
+same place of the same object. `/P` is kept and not enforced: anyone
+who can open the document can write it (permissions are advisory,
+above). `tests/encrypted_write.rs` writes every revision and checks the
+output with the same password; qpdf, Poppler and MuPDF read it.
+
+Refused (`Error::Unsupported { feature: "writing an encrypted document" }`,
+`refusal_reason()` = `Encrypted`): `redact` (it verifies its output by
+reading it again, without a password), usage-rights removal, and any
+write of a document whose revision-4 key was zero-padded in recovery
+mode (the output would not decrypt as its `/Encrypt` dictionary
+specifies).
+
 ## Not supported
 
-- **Writing** encrypted documents, including an incremental save that
-  keeps the encryption: the writers refuse.
+- **Changing** the encryption: writing a document with another
+  password, method or permissions, encrypting an unencrypted one, or
+  removing the encryption.
 - Public-key (`/Adobe.PubSec`) and third-party security handlers.
 - Rebuilding the cross-reference table of a damaged encrypted file
   (the scan would read ciphertext before a key exists).
