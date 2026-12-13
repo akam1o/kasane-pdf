@@ -1469,5 +1469,38 @@ class RendererBaselines(unittest.TestCase):
         with contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(crb.main(["--dump", str(self.d / "absent")]), 2)
 
+class RedactSelection(unittest.TestCase):
+    """The redaction corpus evaluates the committed selection, in its
+    order, whatever the manifest gains; an id it cannot evaluate is an
+    error, never silently dropped."""
+
+    def setUp(self):
+        self.mod = load("eval_redact_corpus", "scripts/eval-redact-corpus.py")
+        self.files = [
+            {"id": "b", "category": "office", "expect": "pass", "encrypted": "false", "producer": "x"},
+            {"id": "a", "category": "office", "expect": "pass", "encrypted": "false", "producer": "y"},
+            {"id": "c", "category": "scan", "expect": "pass", "encrypted": "true", "producer": "z"},
+        ]
+
+    def write(self, text):
+        d = tempfile.mkdtemp()
+        p = os.path.join(d, "selection.txt")
+        with open(p, "w", encoding="utf-8") as fh:
+            fh.write(text)
+        return p
+
+    def test_order_and_comments(self):
+        p = self.write("# header\nb\n\na  # note\n")
+        self.assertEqual([f["id"] for f in self.mod.selected(self.files, p)], ["b", "a"])
+
+    def test_without_a_file_the_rule_applies(self):
+        self.assertIsNone(self.mod.selected(self.files, "/nonexistent/selection.txt"))
+
+    def test_an_id_it_cannot_evaluate_is_an_error(self):
+        for fid in ("missing", "c"):
+            with self.assertRaises(SystemExit):
+                self.mod.selected(self.files, self.write(fid + "\n"))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)
