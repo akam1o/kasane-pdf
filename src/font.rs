@@ -1194,10 +1194,12 @@ impl SimpleFont {
     /// Returns `None` when nothing resolves — the caller distinguishes
     /// this from a mapped empty string or U+FFFD.
     pub(crate) fn unicode(&self, code: u8) -> Option<(String, UnicodeSource)> {
-        if let Some(tu) = &self.tounicode {
-            return tu
-                .decode(code as u32)
-                .map(|s| (s, UnicodeSource::ToUnicode));
+        if let Some(t) = self
+            .tounicode
+            .as_ref()
+            .and_then(|tu| tounicode_text(tu, code as u32))
+        {
+            return t;
         }
         if let Some(t) = self.glyph_name(code).and_then(glyph_name_text) {
             return Some((t, UnicodeSource::GlyphName));
@@ -1463,10 +1465,12 @@ impl Type3Font {
     /// method 2 applies to every simple font). Names outside the glyph
     /// list (`g12`, `a65`, `rect`) mean nothing and stay unresolved.
     pub(crate) fn unicode(&self, code: u8) -> Option<(String, UnicodeSource)> {
-        if let Some(tu) = &self.tounicode {
-            return tu
-                .decode(code as u32)
-                .map(|s| (s, UnicodeSource::ToUnicode));
+        if let Some(t) = self
+            .tounicode
+            .as_ref()
+            .and_then(|tu| tounicode_text(tu, code as u32))
+        {
+            return t;
         }
         let name = std::str::from_utf8(self.encoding[code as usize].as_deref()?).ok()?;
         // The glyph list only: the Symbol / ZapfDingbats name tables
@@ -1478,6 +1482,24 @@ impl Type3Font {
     /// `true` when `code` is the space char (§9.3.3, single-byte 32).
     pub(crate) fn is_space_code(&self, code: u32) -> bool {
         code == 0x20
+    }
+}
+
+/// What a font's `/ToUnicode` says about `code`: `Some` when it decides
+/// (its text, or `None` for a mapping that cannot be read), `None` when
+/// it does not define the code. §9.10.2 puts the CMap first; a code it
+/// does not define is read the way a font without one is read — its
+/// glyph name, program or character collection — as Poppler, MuPDF and
+/// pdf.js read it. A CMap that skipped a malformed entry decides every
+/// code ([`crate::tounicode::CmapText::Invalid`]).
+fn tounicode_text(
+    tu: &crate::tounicode::ToUnicode,
+    code: u32,
+) -> Option<Option<(String, UnicodeSource)>> {
+    match tu.text(code) {
+        crate::tounicode::CmapText::Mapped(s) => Some(Some((s, UnicodeSource::ToUnicode))),
+        crate::tounicode::CmapText::Invalid => Some(None),
+        crate::tounicode::CmapText::Absent => None,
     }
 }
 
@@ -1752,10 +1774,12 @@ impl Type1Font {
     /// the PDF) names the glyph in its charset; that name is used the
     /// same way.
     pub(crate) fn unicode(&self, code: u8) -> Option<(String, UnicodeSource)> {
-        if let Some(tu) = &self.tounicode {
-            return tu
-                .decode(code as u32)
-                .map(|s| (s, UnicodeSource::ToUnicode));
+        if let Some(t) = self
+            .tounicode
+            .as_ref()
+            .and_then(|tu| tounicode_text(tu, code as u32))
+        {
+            return t;
         }
         let name = match self.glyph_name_bytes(code) {
             Some(n) => Some(std::str::from_utf8(n).ok()?.to_string()),
@@ -2620,8 +2644,12 @@ impl CompositeFont {
     /// the code is left unresolved rather than guessed. A non-embedded
     /// font drawn with the CJK fallback has no program of its own.
     pub(crate) fn unicode(&self, code: u32, len: usize) -> Option<(String, UnicodeSource)> {
-        if let Some(tu) = &self.tounicode {
-            return tu.decode(code).map(|s| (s, UnicodeSource::ToUnicode));
+        if let Some(t) = self
+            .tounicode
+            .as_ref()
+            .and_then(|tu| tounicode_text(tu, code))
+        {
+            return t;
         }
         let cid = self.cid(code, len);
         let from_collection = self.collection.and_then(|m| m.get(&cid)).cloned();

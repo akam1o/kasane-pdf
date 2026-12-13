@@ -54,6 +54,21 @@ pub(crate) struct ToUnicode {
     /// `/ToUnicode /Identity-H` (a predefined CMap *name* rather than
     /// a stream): every code maps to the scalar of the same value.
     identity: bool,
+    /// A `bfchar`/`bfrange` entry could not be read and was skipped:
+    /// which codes it meant to map is not known.
+    skipped: bool,
+}
+
+/// What a ToUnicode CMap says about one code.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum CmapText {
+    /// The code's text (possibly empty).
+    Mapped(String),
+    /// The CMap maps the code, or may (an entry it skipped), but not to
+    /// valid UTF-16BE: the text cannot be read.
+    Invalid,
+    /// The CMap does not define the code.
+    Absent,
 }
 
 #[derive(Debug, Clone)]
@@ -118,17 +133,23 @@ impl ToUnicode {
             .map(|i| self.entries[i].utf16be.as_slice())
     }
 
-    /// Decode `code` to a `String` if the CMap maps it. Returns
-    /// `None` for unmapped codes; `Some("")` for a mapping to the
-    /// empty string. Lone surrogates produce `None` — they are
-    /// malformed UTF-16BE.
-    pub(crate) fn decode(&self, code: u32) -> Option<String> {
+    /// What the CMap says about `code`: its text (`Mapped("")` for a
+    /// mapping to the empty string), [`CmapText::Invalid`] for a
+    /// mapping that is not valid UTF-16BE (a lone surrogate), or
+    /// [`CmapText::Absent`] when it does not define the code. A CMap
+    /// that skipped a malformed entry defines no code for certain:
+    /// every code it does not map is then `Invalid`.
+    pub(crate) fn text(&self, code: u32) -> CmapText {
         if self.identity {
-            return char::from_u32(code).map(|c| c.to_string());
+            return char::from_u32(code)
+                .map_or(CmapText::Invalid, |c| CmapText::Mapped(c.to_string()));
         }
-        let u16s = self.lookup(code)?;
-        // UTF-16BE → String; lone surrogates make it invalid.
-        String::from_utf16(u16s).ok()
+        match self.lookup(code) {
+            // UTF-16BE → String; lone surrogates make it invalid.
+            Some(u16s) => String::from_utf16(u16s).map_or(CmapText::Invalid, CmapText::Mapped),
+            None if self.skipped => CmapText::Invalid,
+            None => CmapText::Absent,
+        }
     }
 
     /// Parse a ToUnicode CMap from a decoded stream body.
@@ -170,7 +191,9 @@ impl ToUnicode {
             widths: 0, // set by begincodespacerange
             entries: Vec::new(),
             identity: false,
+            skipped: false,
         };
+        let warnings_before = warnings.len();
         let mut seen_codespace = false;
         let mut _entry_count: u64 = 0;
 
@@ -271,6 +294,7 @@ impl ToUnicode {
         out.entries.reverse();
         out.entries.sort_by_key(|m| m.code);
         out.entries.dedup_by_key(|m| m.code);
+        out.skipped = warnings.len() > warnings_before;
         Ok(out)
     }
 }
@@ -843,6 +867,7 @@ pub(crate) fn load_tounicode(
                 widths: 2,
                 entries: Vec::new(),
                 identity: true,
+                skipped: false,
             }));
         }
         return Err(Error::Unsupported {

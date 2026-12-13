@@ -300,8 +300,9 @@ fn tounicode_multi_scalar() {
 }
 
 #[test]
-fn tounicode_missing_entry_unresolved() {
-    // <41> mapped, <42> not — second char is unresolved.
+fn tounicode_missing_entry_reads_the_encoding() {
+    // <41> mapped, <42> not — the second char is read as a font without
+    // a CMap reads it (WinAnsi B), as Poppler, MuPDF and pdf.js read it.
     let cmap = b"begincmap
         1 begincodespacerange
         <00> <FF>
@@ -314,8 +315,11 @@ fn tounicode_missing_entry_unresolved() {
     let doc = Document::from_bytes(&pdf).unwrap();
     let t = extract_text(&doc, &doc.pages()[0], &TextOptions::default()).unwrap();
     assert_eq!(t.chars[0].unicode.as_deref(), Some("A"));
-    assert_eq!(t.chars[1].unicode, None);
-    assert_eq!(t.chars[1].resolved_via, kasane_pdf::ResolveKind::Unresolved);
+    assert_eq!(t.chars[1].unicode.as_deref(), Some("B"));
+    assert_eq!(
+        t.chars[1].resolved_via,
+        kasane_pdf::ResolveKind::EncodingFallback
+    );
 }
 
 #[test]
