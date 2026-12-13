@@ -376,8 +376,12 @@ def cmd_refresh(args):
         if not p.exists():
             continue
         producer, raw, version, encrypted, pages = pdf_facts(p)
-        new = {"producer": producer, "producer_raw": raw, "version": version,
-               "encrypted": encrypted}
+        new = {"producer": producer, "version": version, "encrypted": encrypted}
+        # The raw /Producer string is document metadata: kept current where
+        # an older entry records it, never added (entries from 2026-12 on
+        # carry the normalised family only; docs/compat-corpus.md).
+        if "producer_raw" in e:
+            new["producer_raw"] = raw
         if pages and not e.get("pages"):
             new["pages"] = pages
         e.setdefault("redistribute", "yes")
@@ -412,7 +416,7 @@ def _register(path, category, source, license_, notes, pages, local=False,
     while eid in ids:
         eid = f"{base}-{i}"
         i += 1
-    producer, raw_producer, version, encrypted, found_pages = pdf_facts(path)
+    producer, _raw_producer, version, encrypted, found_pages = pdf_facts(path)
     pages = pages or found_pages
     entry = {
         "id": eid,
@@ -425,7 +429,6 @@ def _register(path, category, source, license_, notes, pages, local=False,
         "notes": notes or "",
         "redistribute": redistribute,
         "producer": producer,
-        "producer_raw": raw_producer,
         "version": version,
         "encrypted": encrypted,
     }

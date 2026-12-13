@@ -335,6 +335,42 @@ exist anywhere in the file, a page-tree cycle and a page without a
 MediaBox — none of which a scan can repair, and none of which should
 be invented.
 
+## Corpus growth: tranche 1 (574 files, 2026-12)
+
+63 files joined the 511 where the corpus was thin (roadmap M2-a): 21
+`japanese`, 15 `scan`, 14 `office`, 13 `forms`. Sources and licences:
+Japanese ministries' documents and forms under the Public Data Licence
+(PDL 1.0, CC BY 4.0 compatible; 29), US federal government works
+(`US Gov public domain`, 17 USC 105; 26), Internet Archive scans under
+the Public Domain Mark (5) and National Diet Library items whose
+protection term has expired (3). Producers include Acrobat Distiller 4–24, Microsoft Word,
+Excel and PowerPoint, Ichitaro / JUST PDF, DocuWorks, InDesign, scanner
+software (Kodak, HP, Paper Capture) and the Internet Archive's own
+tool; 19 are encrypted with an empty user password, several use
+vertical CMaps (`Identity-V`) and fonts without `/ToUnicode`. Every
+file was checked with qpdf, Poppler and MuPDF (all pages render in
+both) and registered `expect: pass`. 10 are `redistribute: no`: 9 that
+may contain third-party material (white papers, reports with figures or
+screenshots) and 1 NASA report whose archival copy NTRS does not
+authorise for distribution; the others are `yes`. Their manifest
+entries carry the producer family, not the raw `/Producer` string (it
+is document metadata): `fetch-corpus.py` no longer records it for new
+entries, and `refresh` updates it only where an older entry has it. The files are in the
+private store only; the manifest records source, licence and evidence.
+
+The redaction corpus keeps its population: `compat/redaction/selection.txt`
+fixes the 56 files it evaluates, so new corpus files join it only
+deliberately.
+
+First measurement of the 63 (macOS 27, Poppler 26.10.0, MuPDF 1.28.6,
+commit `1ccb4f4`): parse 63, render 50, text 58 (all 58 scored at
+F1 ≥ 0.9), rewrite 43, full PASS 31. Render SSIM ≥ 0.95 on 20 of the
+56 scored. The failures, by cause: writing an encrypted document 19
+(rewrite and incremental save), a certification signature 1 (rewrite), a soft mask's `/Matte` 5, a ToUnicode codespace mixing 1- and
+2-byte ranges 3, a negative `Tf` size 1, and invalid input. The
+baselines were extended with the 63 files' records; the 511 files'
+records are unchanged.
+
 ## Corpus composition (511 files, run-1792715480)
 
 The corpus grew from 106 to **511** files with `compat/collect-corpus.py`
@@ -1611,7 +1647,7 @@ Three workflows under `.github/workflows/` (plus `codeql-release.yml`, for relea
 | `pr.yml` → `render-fuzz-smoke` (since 0.5.1) | as above | two jobs: per structured render fuzz target (`render_content`, `render_graph`), through `fuzz/ci-run.sh`: the committed seeds replayed with the reach report (pages that paint required, the table printed), then 3000 new inputs from libFuzzer `-seed=1` (≤ 180 s, 2 GiB RSS and malloc, 30 s per input); and `redact_model` through `fuzz/ci-run-sharded.sh`: its seeds replayed and 3000 new inputs in eight shards (libFuzzer seeds 1–8, 375 new inputs each, ≤ 300 s), four at a time in each of two jobs; nightly toolchain `nightly-2026-10-29`, `cargo-fuzz` 0.13.2; on failure the input (a synthetic document) is uploaded for 7 days | nothing |
 | `pr.yml` → `r2-depth-linux` (since 0.5.1) | as above | `tests/render_xobject_depth.rs` in debug and release builds on Linux x86_64 (the `max_xobject_depth` boundary on every nesting path, cycles, the state after a refusal, the default depth in a 2 MiB / 512 KiB thread and a 64 KiB overflow, in child processes), then the measured stack per path; ≈ 1 minute | nothing |
 | `fuzz-nightly.yml` (since 0.5.1) | daily cron (this repository only), manual dispatch, pull requests that change it or `fuzz/` | each render target 15 minutes through `fuzz/ci-run.sh` from its seeds and the corpus kept in the Actions cache (restored from the latest run, saved — minimised, at most 10 minutes — only after a clean run); a crash, timeout (30 s per input), out-of-memory (2 GiB) or any input libFuzzer saves (a slow unit too) fails the job and uploads the input for 14 days. Job `selftest` (not on the schedule): `ci_selftest` made to crash, hang and exhaust memory must each fail the runner, with the input saved and uploaded. ≈ 35 runner minutes a scheduled day (2 × ≈ 17.5) | nothing (no credentials, no documents) |
-| `nightly.yml` | daily cron, manual dispatch | `scripts/fetch-cjk-assets.sh`, runner built with `cjk-fallback`, corpus fetched from the private store, `--mode full --with-poppler` over the 511 files, regression check against `compat/baselines/corpus-full.json`; a second job runs clippy + tests with the `cjk-fallback` feature | repository secrets `KASANE_R2_*` and the variable `KASANE_CORPUS_ENABLED=true`; the job is skipped when they are absent (forks, public mirrors) |
+| `nightly.yml` | daily cron, manual dispatch | `scripts/fetch-cjk-assets.sh`, runner built with `cjk-fallback`, corpus fetched from the private store, `--mode full --with-poppler` over the 574 files, regression check against `compat/baselines/corpus-full.json`; a second job runs clippy + tests with the `cjk-fallback` feature | repository secrets `KASANE_R2_*` and the variable `KASANE_CORPUS_ENABLED=true`; the job is skipped when they are absent (forks, public mirrors) |
 
 Rules the workflows follow: the store credentials are only read by
 the nightly job and never by pull-request runs (secrets are not

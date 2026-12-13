@@ -41,7 +41,7 @@
       "runner_features": ["cjk-fallback"],
       "baseline": "compat/baselines/corpus-full.json",
       "platform_baseline": "compat/baselines/corpus-full-{platform}.json",
-      "files": 511
+      "files": 574
     },
     "external_renderers": {
       "kind": "external_renderers",

@@ -72,7 +72,9 @@ FULL_EVENTS = {"push", "workflow_dispatch"}
 PR = ".github/workflows/pr.yml"
 NIGHTLY = ".github/workflows/nightly.yml"
 CODEQL = ".github/workflows/codeql-release.yml"
-CORPUS_JOB = "full compatibility + round-trip (511)"
+# The nightly's corpus job, by its name's prefix: the name ends with the
+# corpus size, "(574)", which grows with the corpus.
+CORPUS_JOB = "full compatibility + round-trip ("
 CORPUS_STEPS = ("redaction corpus —", "full run", "regression check")
 
 
@@ -98,6 +100,9 @@ def verdict(sha, runs, jobs, main_is_ancestor, require_nightly):
     def job(r, name):
         return next((j for j in jobs.get(r.get("id")) or [] if j.get("name") == name), None)
 
+    def job_prefixed(r, prefix):
+        return next((j for j in jobs.get(r.get("id")) or [] if (j.get("name") or "").startswith(prefix)), None)
+
     full = [r for r in mine if r.get("path") == PR and r.get("event") in FULL_EVENTS]
     if not any(r.get("conclusion") == "success" and (job(r, "gate") or {}).get("conclusion") == "success" for r in full):
         problems.append("no successful full gate (pr.yml on a push or dispatch, `gate` success) on this commit")
@@ -106,7 +111,7 @@ def verdict(sha, runs, jobs, main_is_ancestor, require_nightly):
         problems.append("no successful codeql-release.yml (no unreviewed CodeQL result) on this commit")
     if require_nightly:
         nightly = [r for r in mine if r.get("path") == NIGHTLY and r.get("conclusion") == "success"]
-        if not any(corpus_ran(job(r, CORPUS_JOB)) for r in nightly):
+        if not any(corpus_ran(job_prefixed(r, CORPUS_JOB)) for r in nightly):
             problems.append("no nightly.yml on this commit whose corpus job ran and succeeded")
     if not main_is_ancestor:
         problems.append("origin/main is not an ancestor: this commit cannot reach main without being rewritten")
