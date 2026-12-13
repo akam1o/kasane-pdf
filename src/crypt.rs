@@ -1124,6 +1124,14 @@ impl Crypt {
                     .collect::<Result<_, _>>()?,
             ),
             Object::Dict(d) => Object::Dict(self.encrypt_dict(r, d)?),
+            // A stream is an indirect object (§7.3.8); one nested in a
+            // value would be written inline, unencrypted.
+            Object::Stream { .. } => {
+                return Err(Error::Structure(format!(
+                    "object {} {} holds a stream as a direct value",
+                    r.number, r.generation
+                )))
+            }
             other => other.clone(),
         })
     }

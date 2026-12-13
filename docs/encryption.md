@@ -97,7 +97,9 @@ stream under `/EncryptMetadata false`; a stream read through a
 `/Crypt` filter naming `/Identity` or its type's default method is
 written with that default; one naming another method (a stronger one,
 or any under `/EFF /Identity` or `/EncryptMetadata false`, which would
-leave it in the clear) refuses the write. AES initialisation vectors
+leave it in the clear) refuses the write — every write of the document
+once such a stream has been read, even an incremental save that would
+leave it in the input's bytes. AES initialisation vectors
 are derived (SHA-256 of the key, the object number and generation,
 whether a string or a stream, and the plaintext), not random: the same
 input and edits give the same bytes. Equal ciphertexts reveal equal

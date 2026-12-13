@@ -184,6 +184,7 @@ fn qpdf_decrypted(out: &[u8], pw: Option<&str>) -> Option<Vec<u8>> {
     let status = std::process::Command::new("qpdf")
         .arg(format!("--password={}", pw.unwrap_or("")))
         .arg("--decrypt")
+        .arg("--warning-exit-0")
         .arg(&src)
         .arg(&dst)
         .status()
@@ -221,4 +222,23 @@ fn qpdf_decrypts_what_both_writers_wrote() {
             }
         }
     }
+}
+
+#[test]
+fn a_stream_nested_in_a_value_is_refused() {
+    // Streams are indirect objects; one given as a direct value would
+    // be written inline, outside the encryption.
+    let doc = open(&bytes("enc_r6_aes256_empty.pdf"), None);
+    let mut e = doc.edit().unwrap();
+    let mut d = Dict::new();
+    d.insert(
+        b"Zz".to_vec(),
+        Object::Stream {
+            dict: Dict::new(),
+            data: b"NESTED-PLAINTEXT".to_vec(),
+        },
+    );
+    e.set_info(d).unwrap();
+    let r = e.save_incremental();
+    assert!(matches!(&r, Err(kasane_pdf::Error::Structure(_))), "{r:?}");
 }
