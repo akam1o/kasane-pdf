@@ -8,7 +8,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 - The writers keep a document's encryption: `rewrite`, `rewrite_with`,
-  `Edit::rewrite`, the content editors, `Edit::save_incremental` and
+  `Edit::rewrite`, `Edit::save_incremental` and
   `Edit::save_incremental_checked` write an encrypted document (Standard
   security handler, R2–R6, RC4 / AES-128 / AES-256) encrypted with its
   own key and methods, its `/Encrypt` dictionary and `/ID` carried, so
@@ -17,7 +17,10 @@ versions follow [Semantic Versioning](https://semver.org/).
   key, the object and the plaintext (reproducible output, no random
   source). `/P` is kept and, as before, not enforced. Still refused
   (`refusal_reason()` = `Encrypted`): `redact`, usage-rights removal, a
-  key zero-padded in recovery mode (`docs/encryption.md`, *Writing*).
+  key zero-padded in recovery mode, a stream naming its own crypt
+  filter with a method other than its type's default. With RC4, written
+  objects reuse the keystreams of the input's objects of the same
+  number (`docs/encryption.md`, *Writing*).
 
 ### Changed
 - Image decoders updated: `hayro-ccitt` 0.6, `hayro-jbig2` 0.5,

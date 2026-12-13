@@ -82,24 +82,44 @@ state, and recovery mode authenticates exactly like strict mode.
 
 ## Writing
 
-`rewrite`, `rewrite_with`, `Edit::rewrite`, the content editors,
-`Edit::save_incremental` and `Edit::save_incremental_checked` write an
-encrypted document encrypted as it is: the same `/Encrypt` dictionary
-(written directly in the trailer by a full rewrite, repeated by an
-incremental one) and the same `/ID`, so the output opens with the same
-passwords and reports the same `EncryptionInfo`. Every string and
+`rewrite`, `rewrite_with`, `Edit::rewrite` (and what writes through
+it), `Edit::save_incremental` and `Edit::save_incremental_checked`
+write an encrypted document encrypted as it is: the same `/Encrypt`
+dictionary (written directly in the trailer by a full rewrite, repeated
+by an incremental one) and the same `/ID` (a full rewrite of an R5/R6
+document without a direct `/ID` pair writes a new one; its key does not
+depend on it), so the output opens with the same passwords and reports
+the same `EncryptionInfo`. Every string and
 stream written is encrypted with the document's key and methods under
 the number it is written as (Algorithm 1), with the exceptions of
 reading: cross-reference streams, signature `/Contents`, the metadata
 stream under `/EncryptMetadata false`; a stream read through a
-`/Crypt` filter is written with the default stream method. AES
-initialisation vectors are derived (SHA-256 of the key, the object, the
-place and the plaintext), not random: the same input and edits give the
-same bytes, and equal ciphertexts reveal only equal plaintexts at the
-same place of the same object. `/P` is kept and not enforced: anyone
-who can open the document can write it (permissions are advisory,
-above). `tests/encrypted_write.rs` writes every revision and checks the
-output with the same password; qpdf, Poppler and MuPDF read it.
+`/Crypt` filter naming `/Identity` or its type's default method is
+written with that default; one naming another method (a stronger one,
+or any under `/EFF /Identity` or `/EncryptMetadata false`, which would
+leave it in the clear) refuses the write. AES initialisation vectors
+are derived (SHA-256 of the key, the object number and generation,
+whether a string or a stream, and the plaintext), not random: the same
+input and edits give the same bytes. Equal ciphertexts reveal equal
+plaintexts: two equal strings in one object, or an object an
+incremental save writes again unchanged. `/P` is kept and not
+enforced: anyone who can open the document can write it (permissions
+are advisory, above).
+
+**RC4.** RC4 (R2, R3, and R4 with `/V2`) encrypts every string of an
+object with the same keystream, as the format specifies. The writers
+keep the document's key, so an object an incremental save writes again
+under its number, or a full rewrite writes under a number an input
+object had, is encrypted with that number's keystream too: whoever has
+both the earlier file and the written one can combine the two
+ciphertexts and learn the two plaintexts XORed. Incremental writers in
+general do the same. Do not rely on RC4 output when an earlier version
+of the document circulates; AES is not affected.
+
+`tests/encrypted_write.rs` writes every fixture revision with both
+writers and checks the output reopened with the same password and,
+where qpdf is installed, decrypted by qpdf; Poppler and MuPDF were
+checked by hand on the same outputs.
 
 Refused (`Error::Unsupported { feature: "writing an encrypted document" }`,
 `refusal_reason()` = `Encrypted`): `redact` (it verifies its output by

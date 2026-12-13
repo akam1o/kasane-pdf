@@ -362,6 +362,12 @@ fn rewrite_core(
         }
     }
 
+    // Every stream written has been read: one that named a crypt filter
+    // the writer could not keep refuses the write now.
+    if let Some(e) = crate::incremental::encryption_not_writable(doc) {
+        return Err(e);
+    }
+
     // ---- Phase 2: emit, in new-number order ----
     let (declared, version) = effective_version(doc)?;
     let mut out: Vec<u8> = Vec::new();
@@ -446,11 +452,36 @@ fn rewrite_core(
         out.extend_from_slice(format!("/ID [<{}> <{}>]\n", hex(&first), hex(&second)).as_bytes());
     }
     if let Some(d) = &encrypt_dict {
-        if let Some(id) = &input_id {
-            out.extend_from_slice(b"/ID ");
-            crate::serialize::write_object(&doc.deref(id)?, &|_| None, &mut out, 0)?;
-            out.push(b'\n');
-        }
+        // A direct array of two strings is carried as it is. Otherwise
+        // (indirect, malformed or absent) an /ID is required anyway with
+        // /Encrypt (Table 15): one is made for R5/R6, whose key does not
+        // depend on it; R2–R4 cannot have opened without a direct one.
+        let direct = match &input_id {
+            Some(Object::Array(a))
+                if a.len() == 2 && a.iter().all(|s| matches!(s, Object::String(_))) =>
+            {
+                Some(Object::Array(a.clone()))
+            }
+            _ => None,
+        };
+        let id = match direct {
+            Some(id) => id,
+            None if doc.crypt().is_some_and(|c| c.info().revision >= 5) => {
+                let digest = crate::crypt::md5(&[&out[..xref_pos as usize]]);
+                Object::Array(vec![
+                    Object::String(digest.to_vec()),
+                    Object::String(digest.to_vec()),
+                ])
+            }
+            None => {
+                return Err(crate::incremental::encrypted_write_refused(
+                    "the trailer /ID that the key depends on is not a direct pair of strings",
+                ))
+            }
+        };
+        out.extend_from_slice(b"/ID ");
+        crate::serialize::write_object(&id, &|_| None, &mut out, 0)?;
+        out.push(b'\n');
         out.extend_from_slice(b"/Encrypt ");
         crate::serialize::write_object(&Object::Dict(d.clone()), &|_| None, &mut out, 0)?;
         out.push(b'\n');

@@ -118,6 +118,13 @@ pub(crate) struct Crypt {
     /// is not what the `/Encrypt` dictionary specifies, so nothing may be
     /// encrypted with it.
     padded: bool,
+    /// A stream read so far named its own crypt filter (§7.4.10) with a
+    /// method other than `/Identity` and other than the one its type
+    /// takes by default. The filter entry is removed on reading, so a
+    /// writer would encrypt it with the default — weaker, or none (an
+    /// embedded file under `/EFF /Identity`, metadata under
+    /// `/EncryptMetadata false`).
+    named_filter: std::cell::Cell<bool>,
 }
 
 impl std::fmt::Debug for Crypt {
@@ -888,6 +895,7 @@ impl Crypt {
                 encrypt_metadata,
                 encrypt_ref,
                 padded: false,
+                named_filter: std::cell::Cell::new(false),
                 info: EncryptionInfo {
                     version,
                     revision,
@@ -994,13 +1002,15 @@ impl Crypt {
                 if ty == Some(b"XRef") {
                     return Ok(Object::Stream { dict, data });
                 }
-                let is_metadata = ty == Some(b"Metadata");
-                let is_embedded = ty == Some(b"EmbeddedFile");
+                let default = self.default_stream_method(ty);
                 let method = match self.take_crypt_filter(&mut dict)? {
-                    Some(m) => m,
-                    None if is_metadata && !self.encrypt_metadata => CryptMethod::Identity,
-                    None if is_embedded => self.eff,
-                    None => self.stmf,
+                    Some(m) => {
+                        if m != CryptMethod::Identity && m != default {
+                            self.named_filter.set(true);
+                        }
+                        m
+                    }
+                    None => default,
                 };
                 let dict = self.decrypt_dict(r, dict)?;
                 let data = decrypt_bytes(method, &self.object_key(r, method), &data)?;
@@ -1050,8 +1060,30 @@ impl Crypt {
     /// Whether the writers may encrypt with this handler: not after the
     /// key was zero-padded in recovery mode (a reader following the
     /// `/Encrypt` dictionary would not decrypt the output).
-    pub(crate) fn can_encrypt(&self) -> bool {
-        !self.padded
+    /// Why the writers cannot encrypt with this handler, if they cannot.
+    pub(crate) fn unwritable(&self) -> Option<&'static str> {
+        if self.padded {
+            Some(
+                "the key was zero-padded in recovery mode; output encrypted with it would not \
+                 decrypt as its /Encrypt dictionary specifies",
+            )
+        } else if self.named_filter.get() {
+            Some(
+                "a stream names its own crypt filter (/Crypt) with another method than its type \
+                 takes by default; it would be written weaker or in the clear",
+            )
+        } else {
+            None
+        }
+    }
+
+    /// The method a stream of type `ty` takes without a `/Crypt` filter.
+    fn default_stream_method(&self, ty: Option<&[u8]>) -> CryptMethod {
+        match ty {
+            Some(b"Metadata") if !self.encrypt_metadata => CryptMethod::Identity,
+            Some(b"EmbeddedFile") => self.eff,
+            _ => self.stmf,
+        }
     }
 
     /// Encrypt the strings and stream data of `obj`, a plaintext object
@@ -1068,11 +1100,7 @@ impl Crypt {
                 if ty == Some(b"XRef") {
                     return Ok(obj.clone());
                 }
-                let method = match ty {
-                    Some(b"Metadata") if !self.encrypt_metadata => CryptMethod::Identity,
-                    Some(b"EmbeddedFile") => self.eff,
-                    _ => self.stmf,
-                };
+                let method = self.default_stream_method(ty);
                 let dict = self.encrypt_dict(r, dict)?;
                 let data = encrypt_bytes(method, &self.object_key(r, method), data, r, b"stream");
                 Ok(Object::Stream { dict, data })

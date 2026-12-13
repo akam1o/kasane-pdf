@@ -430,11 +430,7 @@ pub(crate) fn encrypted_write_refused(detail: &str) -> Error {
 /// trailer names an `/Encrypt` the document did not install.
 pub(crate) fn encryption_not_writable(doc: &Document) -> Option<Error> {
     match doc.crypt() {
-        Some(c) if c.can_encrypt() => None,
-        Some(_) => Some(encrypted_write_refused(
-            "the key was zero-padded in recovery mode; output encrypted with it would not \
-             decrypt as its /Encrypt dictionary specifies",
-        )),
+        Some(c) => c.unwritable().map(encrypted_write_refused),
         None if doc.trailer().contains_key(b"Encrypt".as_slice()) => Some(encrypted_write_refused(
             "the trailer names an /Encrypt dictionary that was not used",
         )),

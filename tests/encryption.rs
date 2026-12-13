@@ -752,3 +752,64 @@ fn damaged_encrypted_object_stream_is_refused() {
         }
     }
 }
+
+/// `name` with several `(object, from, to)` byte replacements.
+fn edited_all(name: &str, edits: &[(u32, &str, &str)]) -> Vec<u8> {
+    let (mut objs, trailer) = split(&bytes(name));
+    for (num, from, to) in edits {
+        let b = &mut objs.iter_mut().find(|o| o.0 == *num).unwrap().1;
+        let at = b
+            .windows(from.len())
+            .position(|w| w == from.as_bytes())
+            .unwrap_or_else(|| panic!("{name} {num}: {from:?} not found"));
+        b.splice(at..at + from.len(), to.bytes());
+    }
+    build(&objs, &trailer)
+}
+
+#[test]
+fn a_stream_s_own_crypt_filter_is_never_written_weaker() {
+    // The page's content stream, typed /EmbeddedFile and naming /StdCF
+    // (AES-128) itself, under /EFF /Identity: written without its
+    // /Crypt filter it would be in the clear. The writers refuse.
+    let pdf = edited_all(
+        "enc_r4_aes128.pdf",
+        &[
+            (8, "/StmF /StdCF", "/StmF /StdCF /EFF /Identity"),
+            (
+                6,
+                "/Filter /FlateDecode",
+                "/Type /EmbeddedFile /Filter [ /Crypt /FlateDecode ] /DecodeParms [ << /Name /StdCF >> null ]",
+            ),
+        ],
+    );
+    let doc = Document::open(&pdf, &OpenOptions::new().with_password("usr")).unwrap();
+    // Read as the input says (the filter's method).
+    assert!(!doc.page_contents(&doc.pages()[0]).unwrap().is_empty());
+    for r in [
+        kasane_pdf::rewrite(&doc).map(|_| ()),
+        doc.edit().and_then(|e| e.save_incremental()).map(|_| ()),
+    ] {
+        assert!(
+            matches!(&r, Err(Error::Unsupported { feature, detail }) if *feature == "writing an encrypted document" && detail.contains("crypt filter")),
+            "{r:?}"
+        );
+    }
+    // A filter naming the default method changes nothing: written.
+    let pdf = edited_all(
+        "enc_r4_aes128.pdf",
+        &[(
+            6,
+            "/Filter /FlateDecode",
+            "/Filter [ /Crypt /FlateDecode ] /DecodeParms [ << /Name /StdCF >> null ]",
+        )],
+    );
+    let doc = Document::open(&pdf, &OpenOptions::new().with_password("usr")).unwrap();
+    let _ = doc.page_contents(&doc.pages()[0]).unwrap();
+    let out = kasane_pdf::rewrite(&doc).unwrap();
+    let again = Document::open(&out, &OpenOptions::new().with_password("usr")).unwrap();
+    assert_eq!(
+        again.page_contents(&again.pages()[0]).unwrap(),
+        doc.page_contents(&doc.pages()[0]).unwrap()
+    );
+}

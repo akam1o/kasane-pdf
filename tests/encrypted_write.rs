@@ -172,3 +172,53 @@ fn redaction_of_an_encrypted_document_is_refused() {
         "{r:?}"
     );
 }
+
+/// The output decrypted by qpdf (`None` without qpdf): a reader that is
+/// not kasane-pdf, so an error made alike in encryption and decryption
+/// would not pass.
+fn qpdf_decrypted(out: &[u8], pw: Option<&str>) -> Option<Vec<u8>> {
+    let dir = std::env::temp_dir().join(format!("kasane-encw-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).ok()?;
+    let (src, dst) = (dir.join("in.pdf"), dir.join("out.pdf"));
+    std::fs::write(&src, out).ok()?;
+    let status = std::process::Command::new("qpdf")
+        .arg(format!("--password={}", pw.unwrap_or("")))
+        .arg("--decrypt")
+        .arg(&src)
+        .arg(&dst)
+        .status()
+        .ok()?;
+    let plain = std::fs::read(&dst).ok();
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(status.success(), "qpdf could not decrypt the output");
+    plain
+}
+
+#[test]
+fn qpdf_decrypts_what_both_writers_wrote() {
+    for &(name, pw) in FIXTURES {
+        let doc = open(&bytes(name), pw);
+        let mut e = doc.edit().unwrap();
+        let mut d = Dict::new();
+        d.insert(b"Title".to_vec(), Object::String(TITLE.to_vec()));
+        e.set_info(d).unwrap();
+        let outs = [
+            kasane_pdf::rewrite(&doc).unwrap(),
+            e.save_incremental().unwrap(),
+        ];
+        for (i, out) in outs.iter().enumerate() {
+            let Some(plain) = qpdf_decrypted(out, pw) else {
+                eprintln!("qpdf not installed: skipped");
+                return;
+            };
+            let p = Document::from_bytes(&plain).unwrap();
+            assert!(p.encryption().is_none(), "{name}");
+            assert_eq!(codes(&p), codes(&doc), "{name} writer {i}");
+            if i == 1 {
+                assert_eq!(title(&p).as_deref(), Some(TITLE), "{name}");
+            } else {
+                assert_eq!(title(&p), title(&doc), "{name}");
+            }
+        }
+    }
+}
