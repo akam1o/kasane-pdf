@@ -6170,7 +6170,33 @@ impl<'a> Renderer<'a> {
             _ => None,
         };
         let paints_nothing = cs.paints_nothing();
-        let mut conv = SampleConverter::new(cs.clone(), bpc, &decode, self.paint_target)?;
+        let max_sample = (1u64 << bpc) - 1;
+        // §11.6.5.3: a soft mask with /Matte says the colour samples were
+        // preblended with the matte colour, c′ = m + α·(c − m). They are
+        // un-blended here, c = m + (c′ − m)/α, on the decoded values in
+        // the image's own colour space before any conversion, with the
+        // mask's alpha on the image's grid, which is then also the alpha
+        // applied below. The result goes to the converter as a 16-bit
+        // sample over the same /Decode range, so a low bit depth is not
+        // rounded back to its few levels (a 2-bit sample un-blended at
+        // α 0.6 lies between them).
+        let matte = match smask_obj.as_ref().and_then(|o| o.as_stream()) {
+            Some((sd, _)) if sd.contains_key(b"Matte".as_slice()) => {
+                let m = matte_samples(dict, sd, &cs, ncomps, &decode, self.doc)?;
+                let alpha = self.decode_soft_mask(smask_obj.as_ref().expect("a stream"), w, h)?;
+                Some((m, alpha))
+            }
+            _ => None,
+        };
+        // The sample depth the converter reads: 16 bits for un-blended
+        // samples.
+        let conv_max = if matte.is_some() { 65535 } else { max_sample };
+        let mut conv = SampleConverter::new(
+            cs.clone(),
+            if matte.is_some() { 16 } else { bpc },
+            &decode,
+            self.paint_target,
+        )?;
         let mut comps = vec![0u32; ncomps];
         // /SMaskInData 2 (Table 87, §7.4.9): the colour channels are
         // premultiplied with the opacity channel — preblended with a
@@ -6180,21 +6206,6 @@ impl<'a> Renderer<'a> {
             Some(j) if smask_in_data == 2 => j.alpha.as_deref(),
             _ => None,
         };
-        let max_sample = (1u64 << bpc) - 1;
-        // §11.6.5.3: a soft mask with /Matte says the colour samples were
-        // preblended with the matte colour, c′ = m + α·(c − m). They are
-        // un-blended here, c = m + (c′ − m)/α, in the image's own colour
-        // space before any conversion — on raw samples, the /Decode
-        // mapping being linear — with the mask's alpha on the image's
-        // grid, which is then also the alpha applied below.
-        let matte = match smask_obj.as_ref().and_then(|o| o.as_stream()) {
-            Some((sd, _)) if sd.contains_key(b"Matte".as_slice()) => {
-                let m = matte_samples(dict, sd, &cs, ncomps, &decode, max_sample)?;
-                let alpha = self.decode_soft_mask(smask_obj.as_ref().expect("a stream"), w, h)?;
-                Some((m, alpha))
-            }
-            _ => None,
-        };
         for y in 0..h {
             let row_bit = y as u64 * row_bytes * 8;
             for x in 0..w {
@@ -6202,15 +6213,7 @@ impl<'a> Renderer<'a> {
                 for (c, slot) in comps.iter_mut().enumerate() {
                     *slot = read_bits(&data, base + c as u64 * bpc as u64, bpc);
                 }
-                if let Some((m, alpha)) = &matte {
-                    let a = alpha[y * w + x];
-                    if a != 0 && a != 255 {
-                        for (v, mc) in comps.iter_mut().zip(m) {
-                            let u = mc + (*v as f64 - mc) * 255.0 / a as f64;
-                            *v = u.round().clamp(0.0, max_sample as f64) as u32;
-                        }
-                    }
-                }
+                // Before un-blending: a colour key matches stored samples.
                 let masked = color_key
                     .as_ref()
                     .map(|r| {
@@ -6220,10 +6223,24 @@ impl<'a> Renderer<'a> {
                             .all(|(v, (lo, hi))| *v >= *lo && *v <= *hi)
                     })
                     .unwrap_or(false);
+                if let Some((m, alpha)) = &matte {
+                    let a = alpha[y * w + x];
+                    for ((v, mc), (lo, hi)) in comps.iter_mut().zip(m).zip(&decode) {
+                        let t = *v as f64 / max_sample as f64;
+                        // A constant component (lo = hi) stays as it is.
+                        if hi == lo || a == 0 {
+                            *v = (t * 65535.0).round() as u32;
+                            continue;
+                        }
+                        let c = lo + t * (hi - lo);
+                        let u = mc + (c - mc) * 255.0 / a as f64;
+                        *v = ((u - lo) / (hi - lo) * 65535.0).round().clamp(0.0, 65535.0) as u32;
+                    }
+                }
                 if let Some(a) = premultiplied.and_then(|al| al.get(y * w + x)).copied() {
                     if a != 0 && a != 255 {
                         for v in comps.iter_mut() {
-                            *v = (*v as u64 * 255 / a as u64).min(max_sample) as u32;
+                            *v = (*v as u64 * 255 / a as u64).min(conv_max) as u32;
                         }
                     }
                 }
@@ -9652,20 +9669,18 @@ struct ImageSource {
     rgba: Vec<u8>,
 }
 
-/// Read `bpc` bits (1/2/4/8/16) at bit offset `bit` (MSB first, as
-/// PDF packs samples — §8.9.3). Out-of-range reads yield 0; callers
-/// validate the data length up front.
-/// The matte colour of a soft mask's `/Matte` (§11.6.5.3) as raw samples
-/// of `image`: one component per colour component, mapped back through
-/// the image's `/Decode`. The mask must have the image's size; an
-/// Indexed image has no colour components to un-blend.
+/// The matte colour of a soft mask's `/Matte` (§11.6.5.3): one value
+/// per colour component of `image`, in its colour space (the range its
+/// `/Decode` maps samples to, which the matte need not lie in). The mask
+/// must have the image's size; an Indexed image has no colour
+/// components to un-blend.
 fn matte_samples(
     image: &Dict,
     mask: &Dict,
     cs: &ColorSpace,
     ncomps: usize,
     decode: &[(f64, f64)],
-    max_sample: u64,
+    doc: &Document,
 ) -> Result<Vec<f64>, Error> {
     if matches!(cs, ColorSpace::Indexed { .. }) {
         return Err(Error::Unsupported {
@@ -9680,8 +9695,11 @@ fn matte_samples(
             "a soft mask with /Matte must have its image's /Width and /Height".into(),
         ));
     }
-    let values: Vec<f64> = match mask.get(b"Matte".as_slice()) {
-        Some(Object::Array(a)) => a.iter().filter_map(|o| o.as_number()).collect(),
+    let values: Vec<f64> = match mask.get(b"Matte".as_slice()).map(|o| doc.deref(o)) {
+        Some(Ok(Object::Array(a))) => a
+            .iter()
+            .filter_map(|o| doc.deref(o).ok().and_then(|o| o.as_number()))
+            .collect(),
         _ => Vec::new(),
     };
     if values.len() != ncomps || decode.len() != ncomps {
@@ -9690,19 +9708,12 @@ fn matte_samples(
             values.len()
         )));
     }
-    Ok(values
-        .iter()
-        .zip(decode)
-        .map(|(m, (lo, hi))| {
-            if hi == lo {
-                0.0
-            } else {
-                ((m - lo) / (hi - lo) * max_sample as f64).clamp(0.0, max_sample as f64)
-            }
-        })
-        .collect())
+    Ok(values)
 }
 
+/// Read `bpc` bits (1/2/4/8/16) at bit offset `bit` (MSB first, as
+/// PDF packs samples — §8.9.3). Out-of-range reads yield 0; callers
+/// validate the data length up front.
 fn read_bits(data: &[u8], bit: u64, bpc: u32) -> u32 {
     let byte = (bit / 8) as usize;
     match bpc {

@@ -10,7 +10,24 @@ use common::{build_pdf, stream_obj};
 use kasane_pdf::{render_page, Document, Error, RenderOptions, RenderedPage};
 
 fn page(image: &str, image_data: &[u8], mask: &str, mask_data: &[u8]) -> Vec<u8> {
-    build_pdf(&[
+    page_with(image, image_data, mask, mask_data, &[])
+}
+
+/// `page` with further objects (numbered from 7); the image's
+/// `/BitsPerComponent` is 8 unless `image` gives one.
+fn page_with(
+    image: &str,
+    image_data: &[u8],
+    mask: &str,
+    mask_data: &[u8],
+    extra: &[(u32, Vec<u8>)],
+) -> Vec<u8> {
+    let bpc = if image.contains("/BitsPerComponent") {
+        ""
+    } else {
+        "/BitsPerComponent 8 "
+    };
+    let mut objs = vec![
         (1, b"<< /Type /Catalog /Pages 2 0 R >>".to_vec()),
         (2, b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_vec()),
         (
@@ -23,7 +40,7 @@ fn page(image: &str, image_data: &[u8], mask: &str, mask_data: &[u8]) -> Vec<u8>
         (
             5,
             stream_obj(
-                &format!("/Type /XObject /Subtype /Image /BitsPerComponent 8 {image} /SMask 6 0 R"),
+                &format!("/Type /XObject /Subtype /Image {bpc}{image} /SMask 6 0 R"),
                 image_data,
             ),
         ),
@@ -36,7 +53,9 @@ fn page(image: &str, image_data: &[u8], mask: &str, mask_data: &[u8]) -> Vec<u8>
                 mask_data,
             ),
         ),
-    ])
+    ];
+    objs.extend(extra.iter().cloned());
+    build_pdf(&objs)
 }
 
 const RGB: &str = "/Width 2 /Height 1 /ColorSpace /DeviceRGB";
@@ -130,4 +149,73 @@ fn an_indexed_image_with_a_matte_is_not_unblended() {
     ))
     .unwrap_err();
     assert!(matches!(e, Error::Unsupported { .. }), "{e:?}");
+}
+
+fn gray(r: &RenderedPage) -> u8 {
+    let p = px(r, 100, 50);
+    assert!(p.0 == p.1 && p.1 == p.2, "{p:?}");
+    p.0
+}
+
+#[test]
+fn a_matte_outside_the_decode_range_is_not_clamped() {
+    // /Decode [0 0.5], white matte (1, outside the range): black at
+    // α 0.6 is preblended to 0.4, stored as 204. Un-blended with the
+    // matte as it is: black, (1 − 0.6)·255 = 102 over white.
+    let r = render(&page(
+        "/Width 1 /Height 1 /ColorSpace /DeviceGray /Decode [0 0.5]",
+        &[204],
+        "/Width 1 /Height 1 /Matte [1]",
+        &[153],
+    ))
+    .unwrap();
+    assert!(gray(&r).abs_diff(102) <= 2, "{}", gray(&r));
+}
+
+#[test]
+fn a_low_bit_depth_is_unblended_exactly() {
+    // 2 bits: sample 2 (2/3) is a colour preblended with white at α 0.6;
+    // un-blended it is 0.444, between two of the four levels, and
+    // composites to 0.444·0.6·255 + 0.4·255 = 170 (rounding it back to a
+    // level would give 153 or 204).
+    let r = render(&page(
+        "/Width 1 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 2",
+        &[0b1000_0000],
+        "/Width 1 /Height 1 /Matte [1]",
+        &[153],
+    ))
+    .unwrap();
+    assert!(gray(&r).abs_diff(170) <= 2, "{}", gray(&r));
+}
+
+#[test]
+fn a_sixteen_bit_image_is_unblended() {
+    // Black at α 0.6 preblended with white: 0.4 · 65535 = 26214.
+    let r = render(&page(
+        "/Width 1 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 16",
+        &26214u16.to_be_bytes(),
+        "/Width 1 /Height 1 /Matte [1]",
+        &[153],
+    ))
+    .unwrap();
+    assert!(gray(&r).abs_diff(102) <= 2, "{}", gray(&r));
+}
+
+#[test]
+fn an_indirect_matte_is_read() {
+    for (matte, extra) in [
+        ("/Matte 7 0 R", b"[1 1 1]".to_vec()),
+        ("/Matte [7 0 R 1 1]", b"1".to_vec()),
+    ] {
+        let r = render(&page_with(
+            RGB,
+            IMAGE,
+            &format!("/Width 2 /Height 1 {matte}"),
+            MASK,
+            &[(7, extra)],
+        ))
+        .unwrap();
+        let p = px(&r, 150, 50);
+        assert!(near(p, (127, 127, 127)), "{matte}: {p:?}");
+    }
 }

@@ -86,3 +86,16 @@ fn redaction_refuses_negative_size_text() {
         "{r:?}"
     );
 }
+
+#[test]
+fn spacing_and_tj_adjustments_follow_the_size_s_sign() {
+    // The advance is (w0 × Tfs + Tc) × Th (§9.4.4): Helvetica's H (722)
+    // at −20 with Tc 2 is −14.44 + 2; a TJ number subtracts
+    // n / 1000 × Tfs, here +10.
+    let pdf = page("BT /F1 -20 Tf 2 Tc 100 60 Td [(H) 500 (H)] TJ ET");
+    let d = Document::from_bytes(&pdf).unwrap();
+    let t = extract_text(&d, &d.pages()[0], &TextOptions::new()).unwrap();
+    assert_eq!(t.chars.len(), 2);
+    let x = t.chars[1].origin.0;
+    assert!((x - (100.0 - 14.44 + 2.0 + 10.0)).abs() < 1e-3, "{x}");
+}
