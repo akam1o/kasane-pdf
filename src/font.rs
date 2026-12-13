@@ -1196,7 +1196,7 @@ impl SimpleFont {
     pub(crate) fn unicode(&self, code: u8) -> Option<(String, UnicodeSource)> {
         if let Some(tu) = &self.tounicode {
             return tu
-                .decode(code as u32, 1)
+                .decode(code as u32)
                 .map(|s| (s, UnicodeSource::ToUnicode));
         }
         if let Some(t) = self.glyph_name(code).and_then(glyph_name_text) {
@@ -1465,7 +1465,7 @@ impl Type3Font {
     pub(crate) fn unicode(&self, code: u8) -> Option<(String, UnicodeSource)> {
         if let Some(tu) = &self.tounicode {
             return tu
-                .decode(code as u32, 1)
+                .decode(code as u32)
                 .map(|s| (s, UnicodeSource::ToUnicode));
         }
         let name = std::str::from_utf8(self.encoding[code as usize].as_deref()?).ok()?;
@@ -1754,7 +1754,7 @@ impl Type1Font {
     pub(crate) fn unicode(&self, code: u8) -> Option<(String, UnicodeSource)> {
         if let Some(tu) = &self.tounicode {
             return tu
-                .decode(code as u32, 1)
+                .decode(code as u32)
                 .map(|s| (s, UnicodeSource::ToUnicode));
         }
         let name = match self.glyph_name_bytes(code) {
@@ -2621,7 +2621,7 @@ impl CompositeFont {
     /// font drawn with the CJK fallback has no program of its own.
     pub(crate) fn unicode(&self, code: u32, len: usize) -> Option<(String, UnicodeSource)> {
         if let Some(tu) = &self.tounicode {
-            return tu.decode(code, len).map(|s| (s, UnicodeSource::ToUnicode));
+            return tu.decode(code).map(|s| (s, UnicodeSource::ToUnicode));
         }
         let cid = self.cid(code, len);
         let from_collection = self.collection.and_then(|m| m.get(&cid)).cloned();

@@ -8,8 +8,11 @@
 //!
 //! - `n begincodespacerange … endcodespacerange` — declares the
 //!   byte-lengths of source codes: 1, 2, or both (a mixed codespace,
-//!   where each mapping keeps its source's width and a code is looked
-//!   up by value and width; a uniform one is looked up by value).
+//!   such as `<00> <7F>` beside `<8140> <FFFF>`). A mapping's source
+//!   must be no wider than the codespace, and in a mixed one of a
+//!   declared width; codes are looked up by value whatever their width,
+//!   as Poppler and MuPDF do (a value defined at both widths takes its
+//!   later definition).
 //! - `n beginbfchar … endbfchar` — `<src> <dst>` pairs.
 //! - `n beginbfrange … endbfrange` — two forms:
 //!   - `<lo> <hi> <dst>` — `dst`'s *last byte* increments per source
@@ -46,7 +49,7 @@ pub(crate) struct ToUnicode {
     /// 1-byte codes, 2 for 2-byte codes (3: both — a mixed codespace,
     /// such as `<00> <EF>` beside `<F000> <FFFF>`).
     widths: u8,
-    /// Sorted by `code`. Bound by `max_text_codes`.
+    /// Sorted by `code`, one per code. Bound by `max_text_codes`.
     entries: Vec<Mapping>,
     /// `/ToUnicode /Identity-H` (a predefined CMap *name* rather than
     /// a stream): every code maps to the scalar of the same value.
@@ -57,8 +60,6 @@ pub(crate) struct ToUnicode {
 struct Mapping {
     /// The source character code.
     code: u32,
-    /// Its width in bytes (in a mixed codespace, the source string's).
-    len: u8,
     /// The decoded UTF-16BE string. May be empty (a valid mapping
     /// to the empty string per §9.10.3 — *not* "unresolved").
     utf16be: Vec<u16>,
@@ -92,19 +93,14 @@ impl ToUnicode {
         self.widths == 3
     }
 
-    /// The width a mapping's source of `digits` hex digits has: in a
-    /// uniform codespace the codespace's (a shorter code — `<20>` in a
-    /// 2-byte CMap, a common producer slip — is read as its numeric
-    /// value), in a mixed one the source's own, which must be declared.
-    fn source_len(&self, digits: usize) -> Option<u8> {
+    /// Whether a mapping's source of `digits` hex digits fits the
+    /// codespace: no wider than it (a shorter code — `<20>` in a 2-byte
+    /// CMap, a common producer slip — is read as its numeric value) and,
+    /// in a mixed one, of a declared width. Nothing fits before a
+    /// codespace range is declared.
+    fn fits(&self, digits: usize) -> bool {
         let own = digits.div_ceil(2) as u8;
-        if own > self.max_len() || (self.mixed() && !self.has_width(own as usize)) {
-            None
-        } else if self.mixed() {
-            Some(own)
-        } else {
-            Some(self.max_len())
-        }
+        self.widths != 0 && own <= self.max_len() && (!self.mixed() || self.has_width(own as usize))
     }
 
     /// Look up `code`; `None` if the CMap has no entry for it.
@@ -114,26 +110,23 @@ impl ToUnicode {
         self.entries.iter().map(|m| (m.code, m.utf16be.as_slice()))
     }
 
-    /// The mapping of the `len`-byte `code`. A uniform codespace is
-    /// looked up by the code's value alone, as it always was; a mixed one
-    /// by value and width.
-    pub(crate) fn lookup(&self, code: u32, len: usize) -> Option<&[u16]> {
-        let mixed = self.mixed();
+    /// The mapping of `code`, by its value whatever its width.
+    pub(crate) fn lookup(&self, code: u32) -> Option<&[u16]> {
         self.entries
-            .iter()
-            .find(|m| m.code == code && (!mixed || m.len as usize == len))
-            .map(|m| m.utf16be.as_slice())
+            .binary_search_by_key(&code, |m| m.code)
+            .ok()
+            .map(|i| self.entries[i].utf16be.as_slice())
     }
 
     /// Decode `code` to a `String` if the CMap maps it. Returns
     /// `None` for unmapped codes; `Some("")` for a mapping to the
     /// empty string. Lone surrogates produce `None` — they are
     /// malformed UTF-16BE.
-    pub(crate) fn decode(&self, code: u32, len: usize) -> Option<String> {
+    pub(crate) fn decode(&self, code: u32) -> Option<String> {
         if self.identity {
             return char::from_u32(code).map(|c| c.to_string());
         }
-        let u16s = self.lookup(code, len)?;
+        let u16s = self.lookup(code)?;
         // UTF-16BE → String; lone surrogates make it invalid.
         String::from_utf16(u16s).ok()
     }
@@ -276,8 +269,8 @@ impl ToUnicode {
         // entries). The sort is stable, so reversing first keeps the last
         // definition of each code at the front of its run.
         out.entries.reverse();
-        out.entries.sort_by_key(|m| (m.code, m.len));
-        out.entries.dedup_by_key(|m| (m.code, m.len));
+        out.entries.sort_by_key(|m| m.code);
+        out.entries.dedup_by_key(|m| m.code);
         Ok(out)
     }
 }
@@ -492,8 +485,8 @@ impl<'a> Parser<'a> {
                 return Err(Error::Unsupported {
                     feature: "ToUnicode codespace",
                     detail: format!(
-                        "only uniform 1- or 2-byte codespaces are \
-                         supported; got {}..{} hex digits",
+                        "codespace ranges must be 1 or 2 bytes, both bounds \
+                         alike; got {}..{} hex digits",
                         lo_bytes.len(),
                         hi_bytes.len()
                     ),
@@ -543,7 +536,7 @@ impl<'a> Parser<'a> {
             // Source width must not exceed the declared codespace
             // length; a *shorter* hex code (`<20>` in a 2-byte CMap —
             // a common producer slip) is read as its numeric value.
-            let Some(len) = out.source_len(hex_digits(s).len()) else {
+            if !out.fits(hex_digits(s).len()) {
                 return Err(Error::Unsupported {
                     feature: "ToUnicode source code width",
                     detail: format!(
@@ -569,7 +562,6 @@ impl<'a> Parser<'a> {
             };
             out.entries.push(Mapping {
                 code,
-                len,
                 utf16be: utf16,
             });
         }
@@ -606,10 +598,7 @@ impl<'a> Parser<'a> {
                     ))
                 }
             };
-            let len = out
-                .source_len(hex_digits(lo).len())
-                .filter(|_| hex_digits(hi).len() == hex_digits(lo).len());
-            let Some(len) = len else {
+            if !(out.fits(hex_digits(lo).len()) && hex_digits(hi).len() == hex_digits(lo).len()) {
                 return Err(Error::Unsupported {
                     feature: "ToUnicode source code width",
                     detail: "bfrange bounds do not match the declared codespace".into(),
@@ -674,7 +663,6 @@ impl<'a> Parser<'a> {
                         // at 0xFF is legal and must not trip the check.
                         out.entries.push(Mapping {
                             code: lo.wrapping_add(i as u32),
-                            len,
                             utf16be: cur.clone(),
                         });
                         if i + 1 == range_len {
@@ -720,7 +708,6 @@ impl<'a> Parser<'a> {
                                 match decode_utf16be(d) {
                                     Ok(utf16) => out.entries.push(Mapping {
                                         code: lo.wrapping_add(count as u32),
-                                        len,
                                         utf16be: utf16,
                                     }),
                                     Err(e) => warnings.push(Warning::MalformedToUnicodeEntry {
@@ -882,4 +869,24 @@ pub(crate) fn load_tounicode(
         doc.push_warning(w);
     }
     Ok(Some(tu))
+}
+
+#[cfg(test)]
+mod mixed_tests {
+    use super::*;
+
+    #[test]
+    fn a_mixed_codespace_has_no_single_code_length() {
+        // Type 3 redaction rewrites only one-byte CMaps (code_len 1).
+        let t = ToUnicode::parse(
+            b"1 begincodespacerange <00> <7F> endcodespacerange \
+              1 begincodespacerange <8000> <FFFF> endcodespacerange \
+              1 beginbfchar <41> <0058> endbfchar",
+            &Limits::default(),
+        )
+        .unwrap();
+        assert_eq!(t.code_len(), 0);
+        assert!(t.has_width(1) && t.has_width(2));
+        assert_eq!(t.decode(0x41).as_deref(), Some("X"));
+    }
 }

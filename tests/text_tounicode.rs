@@ -619,11 +619,11 @@ fn tounicode_size_limit() {
 }
 
 #[test]
-fn a_mixed_codespace_maps_each_code_by_its_width() {
+fn a_mixed_codespace_maps_codes_by_value() {
     // A codespace of 1-byte <00>–<EF> beside 2-byte <F000>–<FFFF>, as
     // Distiller writes for simple fonts (Adobe TN 5014 allows mixed
-    // widths): the font's 1-byte codes take the 1-byte entries; the
-    // 2-byte entry for 0x0041 is another code and does not apply.
+    // widths). Codes are looked up by value, as Poppler and MuPDF do:
+    // 0x41 is defined twice (<41>, then <0041>), the later wins.
     let cmap = b"begincmap
         2 begincodespacerange
         <00> <EF>
@@ -642,7 +642,43 @@ fn a_mixed_codespace_maps_each_code_by_its_width() {
     let doc = Document::from_bytes(&pdf).unwrap();
     let t = extract_text(&doc, &doc.pages()[0], &TextOptions::default()).unwrap();
     let got: Vec<_> = t.chars.iter().map(|c| c.unicode.as_deref()).collect();
-    assert_eq!(got, [Some("X"), Some("a"), Some("b")]);
+    assert_eq!(got, [Some("Y"), Some("a"), Some("b")]);
+}
+
+#[test]
+fn a_mixed_codespace_reads_the_array_form_of_bfrange() {
+    let cmap = b"begincmap
+        2 begincodespacerange
+        <00> <EF>
+        <F000> <FFFF>
+        endcodespacerange
+        2 beginbfrange
+        <41> <42> [<0070> <0071>]
+        <F041> <F042> [<0072> <0073>]
+        endbfrange
+        endcmap";
+    let pdf = pdf_with_font(b"BT /F1 20 Tf 10 80 Td (AB) Tj ET", Some(cmap));
+    let doc = Document::from_bytes(&pdf).unwrap();
+    let t = extract_text(&doc, &doc.pages()[0], &TextOptions::default()).unwrap();
+    let got: Vec<_> = t.chars.iter().map(|c| c.unicode.as_deref()).collect();
+    assert_eq!(got, [Some("p"), Some("q")]);
+}
+
+#[test]
+fn a_mapping_before_the_codespace_is_refused() {
+    // It has no width to be checked against.
+    let cmap = b"begincmap
+        1 beginbfchar
+        <41> <0058>
+        endbfchar
+        1 begincodespacerange
+        <00> <FF>
+        endcodespacerange
+        endcmap";
+    let pdf = pdf_with_font(b"BT /F1 20 Tf 10 80 Td (A) Tj ET", Some(cmap));
+    let doc = Document::from_bytes(&pdf).unwrap();
+    let e = extract_text(&doc, &doc.pages()[0], &TextOptions::default()).unwrap_err();
+    assert!(matches!(e, Error::Unsupported { .. }), "{e:?}");
 }
 
 #[test]
