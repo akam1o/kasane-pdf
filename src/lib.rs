@@ -30,8 +30,8 @@
 //!
 //! Explicitly **not** supported (typed `Error::Unsupported` or
 //! `Error::Encrypted`, never a partial result): the `/Crypt` filter,
-//! encrypted files, knockout transparency groups, `/Matte` soft-mask
-//! images, predefined non-Identity CMaps and non-embedded CID fonts
+//! encrypted files, knockout transparency groups, `/Matte` soft masks
+//! on Indexed images, predefined non-Identity CMaps and non-embedded CID fonts
 //! (unless the `cjk-fallback` feature bundles the Adobe-Japan1 set
 //! and a fallback face), singular CTMs, annotations
 //! without an appearance stream other than form widgets and the

@@ -6,6 +6,15 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- Rendering: a soft mask's `/Matte` (ISO 32000-1 §11.6.5.3) is read: the
+  image's colour, preblended with the matte colour, is un-blended,
+  c = m + (c′ − m)/α, in the image's own colour space before conversion
+  (it was refused as unsupported). A mask of another size than its
+  image or a `/Matte` of the wrong length is a structure error;
+  `/Matte` on an Indexed image stays unsupported. Redaction still
+  refuses to rewrite such an image.
+
 ### Changed
 - Image decoders updated: `hayro-ccitt` 0.6, `hayro-jbig2` 0.5,
   `hayro-jpeg2000` 0.6 (upstream fixes to Group 3 end-of-line and
