@@ -218,6 +218,30 @@ def manifest():
     return files
 
 
+SELECTION = os.path.join(ROOT, "compat", "redaction", "selection.txt")
+
+
+def selected(files, path=SELECTION):
+    """The files of the committed selection (`compat/redaction/selection.txt`),
+    in its order: the population the committed results were measured on,
+    so that growing the corpus does not change it. `None` without the
+    file. An id the manifest does not list, or that is not a passing,
+    unencrypted file, is an error: the selection would silently shrink."""
+    if not os.path.exists(path):
+        return None
+    by_id = {f["id"]: f for f in files}
+    out = []
+    for line in open(path, encoding="utf-8"):
+        fid = line.split("#", 1)[0].strip()
+        if not fid:
+            continue
+        f = by_id.get(fid)
+        if f is None or f.get("expect") != "pass" or f.get("encrypted") != "false" or f["category"] == "encrypted":
+            sys.exit(f"compat/redaction/selection.txt: {fid} is not a passing, unencrypted manifest file")
+        out.append(f)
+    return out
+
+
 def pick(files, per_category):
     """Up to `per_category` passing, unencrypted files per category,
     distinct producers first, in id order (deterministic)."""
@@ -828,6 +852,7 @@ def main():
         sys.exit(__doc__)
     kasane = os.path.abspath(sys.argv[1])
     per_category = 4
+    per_category_given = False
     out_json = None
     extra_args = []
     pages_mode = "first"
@@ -836,7 +861,7 @@ def main():
     a = sys.argv[2:]
     while a:
         if a[0] == "--per-category":
-            per_category = int(a[1]); a = a[2:]
+            per_category = int(a[1]); per_category_given = True; a = a[2:]
         elif a[0] == "--json":
             out_json = a[1]; a = a[2:]
         elif a[0] == "--redact-arg":
@@ -856,7 +881,11 @@ def main():
             sys.exit(f"{t} not found")
     results = []
     skipped = []
-    for f in pick(manifest(), per_category):
+    files = manifest()
+    chosen = selected(files)
+    if chosen is not None and per_category_given:
+        sys.exit("--per-category applies only without compat/redaction/selection.txt")
+    for f in pick(files, per_category) if chosen is None else chosen:
         pdf = path_of(f)
         if pdf is None:
             skipped.append((f["id"], "not fetched"))

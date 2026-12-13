@@ -197,8 +197,8 @@ shadings, soft mask groups or Type 3 fonts or names resources it does
 not have,
 an appearance-less annotation with a caption or a cloudy border, `/ActualText`, `/Alt` or `/E` in named marked-content
 properties or on a marked-content point,
-text in a clipping mode (`Tr` 4–7),
-non-embedded fonts (glyph extent unknown; see `embed_substitute_fonts`), Type 3 glyphs whose CharProc is not
+text in a clipping mode (`Tr` 4–7), text shown at a negative font size
+(`Tf`, mirrored), non-embedded fonts (glyph extent unknown; see `embed_substitute_fonts`), Type 3 glyphs whose CharProc is not
 paths and images (see the table), vertical writing, images with stencil or colour-key masks,
 soft masks other than those in the table, `/Alternates` or OPI, `/Decode`, other colour spaces or filter chains, rotated or
 sheared images, a path crossing a rect's edge that

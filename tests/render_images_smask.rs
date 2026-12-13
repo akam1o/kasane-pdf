@@ -457,12 +457,10 @@ fn smask_bad_flate_stream_is_parse_error() {
 }
 
 #[test]
-fn smask_matte_is_unsupported() {
-    let err = render(&smask_case(gray_mask(1, 1, &[255], "/Matte [0 0 0]"))).unwrap_err();
-    assert!(
-        matches!(err, Error::Unsupported { feature, .. } if feature.contains("Matte")),
-        "{err:?}"
-    );
+fn smask_matte_is_read() {
+    // An opaque mask with /Matte: nothing to un-blend, the image is drawn
+    // (tests/render_matte.rs covers the un-blending).
+    render(&smask_case(gray_mask(1, 1, &[255], "/Matte [0 0 0]"))).unwrap();
 }
 
 #[test]

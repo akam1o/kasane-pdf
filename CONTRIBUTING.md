@@ -140,7 +140,7 @@ is known.
   impact; record P3 and move on. After fixes, re-check only what they
   touched. Stop regardless of label on demonstrated data corruption,
   an authentication bypass or a serious safety problem.
-- **Corpus:** the full 511 files run in `nightly.yml`; during
+- **Corpus:** the full 574 files run in `nightly.yml`; during
   development run the related fixtures and the affected subset. The
   baseline is not updated per feature. Investigate a failing nightly,
   or related code changed since the last green one.

@@ -81,8 +81,8 @@ are on the [roadmap](architecture.md#roadmap).
   simple fonts with unknown names are refused. Substitutes change
   glyph shapes and are always reported.
 - **Type 3 fonts in text clipping modes** (`Tr 4`–`7`) — refused.
-- **Images**: `/Matte` (pre-blended soft masks), `/SMaskInData` on a
-  non-JPX image, `/OC` on an image, `/Ref` — refused. An image larger
+- **Images**: `/Matte` on the soft mask of an Indexed image (a colour
+  index cannot be un-blended), `/SMaskInData` on a non-JPX image, `/OC` on an image, `/Ref` — refused. An image larger
   than `max_image_dimension` renders only when it is a JPEG drawn small
   enough for a reduced inverse DCT (reported in `image_approximations`)
   or a plain soft mask sampled at its compositing grid; otherwise the
