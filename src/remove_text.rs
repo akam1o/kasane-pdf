@@ -737,7 +737,7 @@ fn rewrite_show_text(
     let h_scale = st.h_scale;
     if !(font_size.is_finite() && font_size > 0.0) {
         return Err(Error::Unsupported {
-            feature: "text removal with Tfs = 0",
+            feature: "text removal with Tfs ≤ 0",
             detail: "cannot express the removed advance as a TJ number".into(),
         });
     }
@@ -878,7 +878,7 @@ fn rewrite_tj(
     let h_scale = st.h_scale;
     if !(font_size.is_finite() && font_size > 0.0) {
         return Err(Error::Unsupported {
-            feature: "text removal with Tfs = 0",
+            feature: "text removal with Tfs ≤ 0",
             detail: "cannot express the removed advance as a TJ number".into(),
         });
     }
