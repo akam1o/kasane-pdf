@@ -60,6 +60,8 @@ pub(crate) struct ToUnicode {
     skipped: bool,
     /// Codes (inclusive ranges) of skipped entries whose source was read
     /// but whose destination was not: the CMap maps them, unreadably.
+    /// Sorted and merged after parsing (disjoint, ascending), so a code is
+    /// looked up in logarithmic time however many entries were skipped.
     invalid: Vec<(u32, u32)>,
 }
 
@@ -137,6 +139,13 @@ impl ToUnicode {
             .map(|i| self.entries[i].utf16be.as_slice())
     }
 
+    /// Whether `code` lies in a range of `invalid`.
+    fn is_invalid(&self, code: u32) -> bool {
+        // The first range ending at or after `code`.
+        let i = self.invalid.partition_point(|(_, hi)| *hi < code);
+        self.invalid.get(i).is_some_and(|(lo, _)| *lo <= code)
+    }
+
     /// What the CMap says about `code`: its text (`Mapped("")` for a
     /// mapping to the empty string), [`CmapText::Invalid`] for a
     /// mapping that is not valid UTF-16BE (a lone surrogate), or
@@ -154,13 +163,7 @@ impl ToUnicode {
             // UTF-16BE → String; lone surrogates make it invalid.
             Some(u16s) => String::from_utf16(u16s).map_or(CmapText::Invalid, CmapText::Mapped),
             None if self.skipped => CmapText::Invalid,
-            None if self
-                .invalid
-                .iter()
-                .any(|(lo, hi)| (*lo..=*hi).contains(&code)) =>
-            {
-                CmapText::Invalid
-            }
+            None if self.is_invalid(code) => CmapText::Invalid,
             None => CmapText::Absent,
         }
     }
@@ -307,6 +310,15 @@ impl ToUnicode {
         out.entries.reverse();
         out.entries.sort_by_key(|m| m.code);
         out.entries.dedup_by_key(|m| m.code);
+        out.invalid.sort_unstable();
+        let mut merged: Vec<(u32, u32)> = Vec::with_capacity(out.invalid.len());
+        for (lo, hi) in out.invalid.drain(..) {
+            match merged.last_mut() {
+                Some(last) if lo <= last.1.saturating_add(1) => last.1 = last.1.max(hi),
+                _ => merged.push((lo, hi)),
+            }
+        }
+        out.invalid = merged;
         Ok(out)
     }
 }
@@ -926,6 +938,36 @@ pub(crate) fn load_tounicode(
 #[cfg(test)]
 mod mixed_tests {
     use super::*;
+
+    #[test]
+    fn malformed_destinations_are_looked_up_in_logarithmic_time() {
+        // Many skipped entries, repeated and adjacent: merged into
+        // disjoint ranges, so each lookup is a binary search.
+        let mut cmap = b"1 begincodespacerange <00> <FF> endcodespacerange ".to_vec();
+        for _ in 0..2000 {
+            cmap.extend_from_slice(
+                b"3 beginbfchar <43> <00ZZ> <45> <00ZZ> <44> <00ZZ> endbfchar \
+                  1 beginbfrange <50> <52> <00ZZ> endbfrange ",
+            );
+        }
+        cmap.extend_from_slice(b"1 beginbfchar <41> <0058> endbfchar");
+        let mut w = Vec::new();
+        let t = ToUnicode::parse_with_warnings(&cmap, &Limits::default(), &mut w).unwrap();
+        assert_eq!(t.invalid, [(0x43, 0x45), (0x50, 0x52)]);
+        for (code, want) in [
+            (0x41, CmapText::Mapped("X".into())),
+            (0x42, CmapText::Absent),
+            (0x43, CmapText::Invalid),
+            (0x44, CmapText::Invalid),
+            (0x45, CmapText::Invalid),
+            (0x46, CmapText::Absent),
+            (0x4F, CmapText::Absent),
+            (0x51, CmapText::Invalid),
+            (0x53, CmapText::Absent),
+        ] {
+            assert_eq!(t.text(code), want, "{code:#x}");
+        }
+    }
 
     #[test]
     fn a_mixed_codespace_has_no_single_code_length() {
