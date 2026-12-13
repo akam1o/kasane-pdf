@@ -6754,3 +6754,762 @@ files:
   producer_raw: pikepdf 8.15.1
   version: '1.7'
   encrypted: false
+- id: jp-b01-nta-form
+  sha256: 61d4e863c403c941dbe39b34f9e973268de3768dad5d4ee9aed9665f42313891
+  category: forms
+  source: https://www.nta.go.jp/taxes/tetsuzuki/shinsei/annai/gensen/pdf/2027bun_01_input.pdf
+  license: PDL1.0
+  expect: pass
+  pages: 2
+  notes: tranche 1 (2026-12); group jp-B
+  redistribute: 'yes'
+  producer: unknown
+  version: '1.6'
+  encrypted: true
+- id: jp-b02-nta-scanbg-form
+  sha256: a4e3fc8b15abe41ecd5980352fc3916f80967ae85f5410479c9c8563046ec1bf
+  category: forms
+  source: https://www.nta.go.jp/taxes/tetsuzuki/shinsei/annai/shinkoku/pdf/h28/10.pdf
+  license: PDL1.0
+  expect: pass
+  pages: 1
+  notes: tranche 1 (2026-12); group jp-B
+  redistribute: 'yes'
+  producer: unknown
+  version: '1.6'
+  encrypted: true
+- id: jp-b03-mhlw-ocrform
+  sha256: ebd8872dd9d71c13e8065d4ee7084dffe9747bb4b0abd68b1b17363190e3051a
+  category: forms
+  source: https://www.mhlw.go.jp/content/11200000/001481221.pdf
+  license: PDL1.0
+  expect: pass
+  pages: 2
+  notes: tranche 1 (2026-12); group jp-B
+  redistribute: 'yes'
+  producer: Acrobat
+  version: '1.7'
+  encrypted: true
+- id: jp-b04-mhlw-form2
+  sha256: b0f171279fda332126d201a6d70fe973056d0871aa303eab26549471d6a27d5a
+  category: forms
+  source: https://www.mhlw.go.jp/content/001269654.pdf
+  license: PDL1.0
+  expect: pass
+  pages: 2
+  notes: tranche 1 (2026-12); group jp-B
+  redistribute: 'yes'
+  producer: Adobe PDF Library
+  version: '1.6'
+  encrypted: false
+- id: jp-a02-mhlw-oldform
+  sha256: de561a28b705ef21ba03df809948c738d3672dc0c5d5999b01d0267f3ea45d17
+  category: japanese
+  source: https://www.mhlw.go.jp/bunya/roudoukijun/rousaihoken06/dl/yoshiki06.pdf
+  license: PDL1.0
+  expect: pass
+  pages: 2
+  notes: tranche 1 (2026-12); group jp-A
+  redistribute: 'yes'
+  producer: JUST
+  version: '1.4'
+  encrypted: false
+- id: jp-a03-mhlw-bill2006
+  sha256: de72e47ca422164c088f876bc179bf27c084540bf54cd64ab30e7a59e745ef75
+  category: japanese
+  source: https://www.mhlw.go.jp/topics/bukyoku/soumu/houritu/dl/164-1c.pdf
+  license: PDL1.0
+  expect: pass
+  pages: 53
+  notes: tranche 1 (2026-12); group jp-A
+  redistribute: 'yes'
+  producer: Acrobat Distiller
+  version: '1.4'
+  encrypted: false
+- id: jp-a04-mhlw-bill2023
+  sha256: 321fecc10400ed0470d4fee15a77e0b46ac910c377d1dd0bc0319804c2f1bdce
+  category: japanese
+  source: https://www.mhlw.go.jp/content/001050196.pdf
+  license: PDL1.0
+  expect: pass
+  pages: 3
+  notes: tranche 1 (2026-12); group jp-A
+  redistribute: 'yes'
+  producer: Ichitaro
+  version: '1.4'
+  encrypted: false
+- id: jp-a05-mhlw-report2001
+  sha256: a8380ad04536b1e66cf13392be2d92f64b94663c31cd83a8654a61ef29c28b56
+  category: japanese
+  source: https://www.mhlw.go.jp/wp/hakusyo/kaigai/01/dl/01.pdf
+  license: PDL1.0
+  expect: pass
+  pages: 27
+  notes: tranche 1 (2026-12); group jp-A; may contain third-party material
+  redistribute: 'no'
+  producer: Acrobat Distiller
+  version: '1.3'
+  encrypted: false
+- id: jp-a06-soumu-wp2002
+  sha256: d20b0d2af2acae09de0d5b16baf28320263cfec334d201c9677f49220fa5f5ed
+  category: japanese
+  source: https://www.soumu.go.jp/johotsusintokei/whitepaper/ja/h14/pdf/E1020000.pdf
+  license: PDL1.0
+  expect: pass
+  pages: 24
+  notes: tranche 1 (2026-12); group jp-A; may contain third-party material
+  redistribute: 'no'
+  producer: Acrobat Distiller
+  version: '1.3'
+  encrypted: false
+- id: jp-a07-meti-overview
+  sha256: 02dd972ff5b6861c2ec241b2515ed1c1f1d6e6ed8427fb484a85158287df7e07
+  category: japanese
+  source: https://www.meti.go.jp/shingikai/economy/risk_management/pdf/20260417_report_overview.pdf
+  license: PDL1.0
+  expect: pass
+  pages: 9
+  notes: tranche 1 (2026-12); group jp-A
+  redistribute: 'yes'
+  producer: Microsoft Office
+  version: '1.7'
+  encrypted: false
+- id: jp-a08-moj-word
+  sha256: d0dcba513677e09f4e558422ace2a3774d37818da88287a5d67e7ec0d1d34dc8
+  category: japanese
+  source: https://www.moj.go.jp/isa/content/001408009.pdf
+  license: PDL1.0
+  expect: pass
+  pages: 1
+  notes: tranche 1 (2026-12); group jp-A
+  redistribute: 'yes'
+  producer: Microsoft Office
+  version: '1.4'
+  encrypted: false
+- id: jp-a09-cao-wp2005
+  sha256: 24edaa9f15550a2ae49e17e31155baa420dffc3a34b9a25251399a8611cf2936
+  category: japanese
+  source: https://www5.cao.go.jp/j-j/wp/wp-je05/pdf/05-00102.pdf
+  license: PDL1.0
+  expect: pass
+  pages: 28
+  notes: tranche 1 (2026-12); group jp-A; may contain third-party material
+  redistribute: 'no'
+  producer: Acrobat Distiller
+  version: '1.4'
+  encrypted: true
+- id: jp-a10-cao-wp2024
+  sha256: fe2c2c4b8c944fbe3097550011bf1000c7179b36c3453e3d202bafcbd3ed336f
+  category: japanese
+  source: https://www5.cao.go.jp/j-j/wp/wp-je24/pdf/p000200.pdf
+  license: PDL1.0
+  expect: pass
+  pages: 2
+  notes: tranche 1 (2026-12); group jp-A
+  redistribute: 'yes'
+  producer: Adobe PDF Library
+  version: '1.6'
+  encrypted: true
+- id: jp-a11-cao-explain2024
+  sha256: 3a8daabe39e38970c3dc37861cb701d50aae65c697e53c56059397c20c82f66c
+  category: japanese
+  source: https://www5.cao.go.jp/keizai3/2024/0802wp-keizai/setsumei00.pdf
+  license: PDL1.0
+  expect: pass
+  pages: 37
+  notes: tranche 1 (2026-12); group jp-A
+  redistribute: 'yes'
+  producer: Acrobat Distiller
+  version: '1.6'
+  encrypted: true
+- id: jp-a12-mext-guide2008
+  sha256: 456ae85a732f764939a86833f2375caa19b6d392c7469e25a6f32d9dd14157dc
+  category: japanese
+  source: https://www.mext.go.jp/component/a_menu/education/micro_detail/__icsFiles/afieldfile/2009/06/16/1234931_011.pdf
+  license: PDL1.0
+  expect: pass
+  pages: 128
+  notes: 'tranche 1 (2026-12); group jp-A; may contain third-party material; MEXT terms: pre-2014 pages may contain unmarked third-party material'
+  redistribute: 'no'
+  producer: Acrobat Distiller
+  version: '1.4'
+  encrypted: true
+- id: jp-a13-maff-stats
+  sha256: 37b02dee9bdc888a78fe7cc52ca5ab709fb4c0bde076f629291a48f95eddd4ae
+  category: japanese
+  source: https://www.maff.go.jp/j/tokei/kouhyou/sakumotu/sakkyou_kome/pdf/syukaku_suiriku_26.pdf
+  license: PDL1.0
+  expect: pass
+  pages: 17
+  notes: tranche 1 (2026-12); group jp-A
+  redistribute: 'yes'
+  producer: Microsoft Office
+  version: '1.7'
+  encrypted: false
+- id: jp-a14-nta-stats
+  sha256: 3d2e01023ecd34814919f5ebd85816a75e2c0579bf17fbc117669e1d2ba776f4
+  category: japanese
+  source: https://www.nta.go.jp/publication/statistics/kokuzeicho/minkan2024/pdf/R06_02.pdf
+  license: PDL1.0
+  expect: pass
+  pages: 3
+  notes: tranche 1 (2026-12); group jp-A
+  redistribute: 'yes'
+  producer: pypdf
+  version: '1.6'
+  encrypted: true
+- id: jp-a15-nta-pamph
+  sha256: e2dc0a6afc8d8fe8af93fd3e7c1c2f7062f7f0165d542194554154461ee80e1e
+  category: japanese
+  source: https://www.nta.go.jp/publication/pamph/gensen/nencho2026/pdf/102.pdf
+  license: PDL1.0
+  expect: pass
+  pages: 2
+  notes: tranche 1 (2026-12); group jp-A; may contain third-party material
+  redistribute: 'no'
+  producer: unknown
+  version: '1.6'
+  encrypted: true
+- id: jp-a16-mhlw-council2004
+  sha256: f3e1e6e7baca745d650520e7b7195036f2d91611d5633b0201e652a43a0cd5ef
+  category: japanese
+  source: https://www.mhlw.go.jp/shingi/2004/12/dl/s1210-6.pdf
+  license: PDL1.0
+  expect: pass
+  pages: 30
+  notes: tranche 1 (2026-12); group jp-A
+  redistribute: 'yes'
+  producer: Acrobat Distiller
+  version: '1.4'
+  encrypted: false
+- id: jp-a18-moj-council2008b
+  sha256: d176c342b2898828d823cbfacd0baf5298c512321c6fb410737db1b965791b1b
+  category: japanese
+  source: https://www.moj.go.jp/content/000012404.pdf
+  license: PDL1.0
+  expect: pass
+  pages: 5
+  notes: tranche 1 (2026-12); group jp-A
+  redistribute: 'yes'
+  producer: Acrobat Distiller
+  version: '1.4'
+  encrypted: false
+- id: jp-c01-ndl-897115
+  sha256: a151534a610237827ec42acb47e6dda3d8e21d2607cf47ecc8190790551b717f
+  category: scan
+  source: https://dl.ndl.go.jp/pid/897115 (viewer PDF download, frames 1-30; presigned
+    URL not stable)
+  license: 'Public Domain (NDL, protection expired, rights=pdm)'
+  expect: pass
+  pages: 30
+  notes: tranche 1 (2026-12); group jp-C
+  redistribute: 'yes'
+  producer: pypdf
+  version: '1.7'
+  encrypted: true
+- id: jp-c03-ndl-767600
+  sha256: aecea5052b9b4ab516d7b6b33642f8a7db88c80564d2bf877c05e2a8acddce11
+  category: scan
+  source: https://dl.ndl.go.jp/pid/767600 (viewer PDF download, frames 1-20; presigned
+    URL not stable)
+  license: 'Public Domain (NDL, protection expired, rights=pdm)'
+  expect: pass
+  pages: 20
+  notes: tranche 1 (2026-12); group jp-C
+  redistribute: 'yes'
+  producer: pypdf
+  version: '1.7'
+  encrypted: true
+- id: jp-c05-ndl-950925
+  sha256: 2ac4f4ea02e3683885a4d4ed3267288a671c281a8fb2d98063bb9dfe1d5db702
+  category: scan
+  source: https://dl.ndl.go.jp/pid/950925 (viewer PDF download, frames 1-20; presigned
+    URL not stable)
+  license: 'Public Domain (NDL, protection expired, rights=pdm)'
+  expect: pass
+  pages: 20
+  notes: tranche 1 (2026-12); group jp-C
+  redistribute: 'yes'
+  producer: pypdf
+  version: '1.7'
+  encrypted: true
+- id: jp-a19-nta-docuworks
+  sha256: e3fc4518f1048e613575b7757b9130a9e8c401f7dd388940dc51f68feb50c62e
+  category: japanese
+  source: https://www.nta.go.jp/law/tsutatsu/kobetsu/hojin/010705/pdf/0025006-122_07.pdf
+  license: PDL1.0
+  expect: pass
+  pages: 2
+  notes: tranche 1 (2026-12); group jp-A
+  redistribute: 'yes'
+  producer: DocuWorks
+  version: '1.7'
+  encrypted: true
+- id: jp-a20-nta-docuworks-itext
+  sha256: 5dab1e124c847df422da0847792e0da5696af3dc5db75b6e944e1ce2f77420d4
+  category: japanese
+  source: https://www.nta.go.jp/law/tsutatsu/kobetsu/hojin/010705/pdf/391-2.pdf
+  license: PDL1.0
+  expect: pass
+  pages: 2
+  notes: tranche 1 (2026-12); group jp-A
+  redistribute: 'yes'
+  producer: iText
+  version: '1.6'
+  encrypted: true
+- id: jp-b05-moj-form
+  sha256: 5f77a68d969b897780e27db4451567196b90a06ca486f40bf9f998a6e90b323b
+  category: forms
+  source: https://www.moj.go.jp/MINJI/common_igonsyo/pdf/001321933.pdf
+  license: PDL1.0
+  expect: pass
+  pages: 5
+  notes: tranche 1 (2026-12); group jp-B
+  redistribute: 'yes'
+  producer: Acrobat
+  version: '1.7'
+  encrypted: true
+- id: jp-a21-mhlw-justpdf4
+  sha256: 77a33725fc12e6d54ed7ea3e58871ddfdeaaf9b1073fed51f44bdf7e82e91839
+  category: japanese
+  source: https://www.mhlw.go.jp/content/11200000/001315888.pdf
+  license: PDL1.0
+  expect: pass
+  pages: 3
+  notes: tranche 1 (2026-12); group jp-A
+  redistribute: 'yes'
+  producer: JUST
+  version: '1.7'
+  encrypted: false
+- id: jp-b06-nta-excelform
+  sha256: 18c2f900e7a1e8a263d928332d0b8d1cedce93b016dc9aa505ee09618f15e672
+  category: forms
+  source: https://www.nta.go.jp/taxes/nozei/nofu/pdf/0019004-075_1.pdf
+  license: PDL1.0
+  expect: pass
+  pages: 1
+  notes: tranche 1 (2026-12); group jp-B
+  redistribute: 'yes'
+  producer: Adobe PDF Library
+  version: '1.7'
+  encrypted: true
+- id: jp-c07-nta-scanform
+  sha256: a30d2c9546f166ac2ba1733edb117df6f53d9b6cce55460556525361421babec
+  category: scan
+  source: https://www.nta.go.jp/taxes/tetsuzuki/shinsei/annai/shohi/annai/pdf/1461_01.pdf
+  license: PDL1.0
+  expect: pass
+  pages: 1
+  notes: tranche 1 (2026-12); group jp-C
+  redistribute: 'yes'
+  producer: unknown
+  version: '1.6'
+  encrypted: true
+- id: jp-a22-mhlw-ocrform-nofields
+  sha256: f99941e4228aeb3ddba38c51d8597db2bba4db90a750c346aaf9106f574d2cc1
+  category: japanese
+  source: https://www.mhlw.go.jp/content/11200000/001259100.pdf
+  license: PDL1.0
+  expect: pass
+  pages: 3
+  notes: tranche 1 (2026-12); group jp-A
+  redistribute: 'yes'
+  producer: unknown
+  version: '1.7'
+  encrypted: false
+- id: jp-b07-mhlw-tokubetsu
+  sha256: 569b6485165ed0eee2f6e973f12766ad60d8ef1a623a6709f05a9ba5e6c0b516
+  category: forms
+  source: https://www.mhlw.go.jp/bunya/roudoukijun/rousaihoken06/dl/tokubetsukanyuu20131129-01.pdf
+  license: PDL1.0
+  expect: pass
+  pages: 2
+  notes: tranche 1 (2026-12); group jp-B
+  redistribute: 'yes'
+  producer: Acrobat
+  version: '1.6'
+  encrypted: true
+- id: jp-a23-mhlw-wp2023
+  sha256: 617a3089ad4263cce6a55cf9f7ed9cd620ff6014184bf4a3cd22fb07e995ce9b
+  category: japanese
+  source: https://www.mhlw.go.jp/wp/hakusyo/kousei/23/dl/2-01.pdf
+  license: PDL1.0
+  expect: pass
+  pages: 54
+  notes: tranche 1 (2026-12); group jp-A; may contain third-party material
+  redistribute: 'no'
+  producer: Adobe PDF Library
+  version: '1.4'
+  encrypted: false
+- id: en-a-ia-alitilbokeofthepestilence00rylauoft
+  sha256: e6618cce78ac18c0e64a967e22c4be0fc3c48c41e2fd2bdedb4d08a934375953
+  category: scan
+  source: https://archive.org/download/alitilbokeofthepestilence00rylauoft/alitilbokeofthepestilence00rylauoft.pdf
+  license: 'Public Domain (Internet Archive, Public Domain Mark)'
+  expect: pass
+  pages: 65
+  notes: 'tranche 1 (2026-12); group en-A; Internet Archive rights: Public Domain Mark; published before 1930 (public domain in the US by date)'
+  redistribute: 'yes'
+  producer: HP scanner
+  version: '1.5'
+  encrypted: false
+- id: en-a-ia-triadsofireland00meyeuoft
+  sha256: fffa76dfad184f2abc9b4b959c1bb3b304a183fc46a7654da2263cd3282f80de
+  category: scan
+  source: https://archive.org/download/triadsofireland00meyeuoft/triadsofireland00meyeuoft.pdf
+  license: 'Public Domain (Internet Archive, Public Domain Mark)'
+  expect: pass
+  pages: 81
+  notes: 'tranche 1 (2026-12); group en-A; Internet Archive rights: Public Domain Mark; published before 1930 (public domain in the US by date)'
+  redistribute: 'yes'
+  producer: MuPDF
+  version: '1.5'
+  encrypted: false
+- id: en-a-ia-herbertchiversartisticcityhouses0001
+  sha256: a6c44a66e7e4ec61d46be0bda487c81046ab1db52c2bfb91eb9fed463a9dde21
+  category: scan
+  source: https://archive.org/download/HerbertChiversArtisticcityhouses0001/HerbertChiversArtisticcityhouses0001.pdf
+  license: 'Public Domain (Internet Archive, Public Domain Mark)'
+  expect: pass
+  pages: 34
+  notes: 'tranche 1 (2026-12); group en-A; Internet Archive rights: Public Domain Mark; published before 1930 (public domain in the US by date)'
+  redistribute: 'yes'
+  producer: Recoded
+  version: '1.5'
+  encrypted: false
+- id: en-a-ia-hist6thdivision00marduoft
+  sha256: ab77f6738299dea479d0e3803ca4a899d39ab577e05f8e6646b049c6b485c0a5
+  category: scan
+  source: https://archive.org/download/hist6thdivision00marduoft/hist6thdivision00marduoft.pdf
+  license: 'Public Domain (Internet Archive, Public Domain Mark)'
+  expect: pass
+  pages: 141
+  notes: 'tranche 1 (2026-12); group en-A; Internet Archive rights: Public Domain Mark; published before 1930 (public domain in the US by date)'
+  redistribute: 'yes'
+  producer: HP scanner
+  version: '1.5'
+  encrypted: false
+- id: en-a-ntrs-19930082127
+  sha256: 1c9a64e8f53b9e6cf94873d84b0d8165f20a9d3f62eeedc859b3ab7c8806a421
+  category: scan
+  source: https://ntrs.nasa.gov/api/citations/19930082127/downloads/19930082127.pdf
+  license: US Gov public domain
+  expect: pass
+  pages: 46
+  notes: tranche 1 (2026-12); group en-A
+  redistribute: 'yes'
+  producer: Acrobat
+  version: '1.6'
+  encrypted: false
+- id: en-a-ntrs-19930082444
+  sha256: 8cd7a222bfa9ebe2dedbbb369ebdfff5c08afa948c27fa5219eef50a15e59025
+  category: scan
+  source: https://ntrs.nasa.gov/api/citations/19930082444/downloads/19930082444.pdf
+  license: US Gov public domain
+  expect: pass
+  pages: 82
+  notes: tranche 1 (2026-12); group en-A
+  redistribute: 'yes'
+  producer: Eastman
+  version: '1.6'
+  encrypted: false
+- id: en-a-ia-canadiantwilight00trotuoft
+  sha256: 588eb2a926db7ca96c2e1ef95f04a49a05b701315ca56d192c3cfc067370ae8f
+  category: scan
+  source: https://archive.org/download/canadiantwilight00trotuoft/canadiantwilight00trotuoft.pdf
+  license: 'Public Domain (Internet Archive, Public Domain Mark)'
+  expect: pass
+  pages: 136
+  notes: 'tranche 1 (2026-12); group en-A; Internet Archive rights: Public Domain Mark; published before 1930 (public domain in the US by date)'
+  redistribute: 'yes'
+  producer: MuPDF
+  version: '1.5'
+  encrypted: false
+- id: en-a-ntrs-20050092351
+  sha256: b7d6c0042c7737da6d97a59778a9d48631a456b1a3066d739201af0d6f103152
+  category: scan
+  source: https://ntrs.nasa.gov/api/citations/20050092351/downloads/20050092351.pdf
+  license: US Gov public domain
+  expect: pass
+  pages: 44
+  notes: tranche 1 (2026-12); group en-A
+  redistribute: 'yes'
+  producer: Acrobat
+  version: '1.6'
+  encrypted: false
+- id: en-a-ntrs-20090025473
+  sha256: 8a7b4e7ddd85b566fa4c2fe0c77619764f1e6fca60a91778deb26a74bdec3903
+  category: scan
+  source: https://ntrs.nasa.gov/api/citations/20090025473/downloads/20090025473.pdf
+  license: US Gov public domain
+  expect: pass
+  pages: 21
+  notes: tranche 1 (2026-12); group en-A
+  redistribute: 'yes'
+  producer: Acrobat
+  version: '1.7'
+  encrypted: false
+- id: en-a-ntrs-19810068679
+  sha256: 053122f0eda49416fb6d808294999f4a0982a58faf3f3a2d0a3221d24e4d2db0
+  category: scan
+  source: https://ntrs.nasa.gov/api/citations/19810068679/downloads/19810068679.pdf
+  license: US Gov public domain
+  expect: pass
+  pages: 49
+  notes: tranche 1 (2026-12); group en-A
+  redistribute: 'yes'
+  producer: Eastman
+  version: '1.6'
+  encrypted: false
+- id: en-a-govinfo-fr-1945-01-03
+  sha256: f5670bd4765feedebbc8c9d142bcdb035f8b54dffa8474977d4d073322a78d2b
+  category: scan
+  source: https://www.govinfo.gov/content/pkg/FR-1945-01-03/pdf/FR-1945-01-03.pdf
+  license: US Gov public domain
+  expect: pass
+  pages: 46
+  notes: tranche 1 (2026-12); group en-A
+  redistribute: 'yes'
+  producer: iText
+  version: '1.5'
+  encrypted: false
+- id: en-b-cdc-mm7301-h
+  sha256: 7e9c6b33b3d9c33a21203ad8de8f7ab7fb169010e6ee33c7685180aa12f2c7fb
+  category: office
+  source: https://www.cdc.gov/mmwr/volumes/73/wr/pdfs/mm7301-H.pdf
+  license: US Gov public domain
+  expect: pass
+  pages: 26
+  notes: tranche 1 (2026-12); group en-B; may contain third-party material
+  redistribute: 'no'
+  producer: Adobe PDF Library
+  version: '1.6'
+  encrypted: false
+- id: en-b-omb-m-24-10
+  sha256: 89e548f806c3e2c6702ab9996f92344b5c05ec0f26e0d4874ddb402449c044fb
+  category: office
+  source: https://www.whitehouse.gov/wp-content/uploads/2024/03/M-24-10-Advancing-Governance-Innovation-and-Risk-Management-for-Agency-Use-of-Artificial-Intelligence.pdf
+  license: US Gov public domain
+  expect: pass
+  pages: 34
+  notes: tranche 1 (2026-12); group en-B
+  redistribute: 'yes'
+  producer: Acrobat
+  version: '1.7'
+  encrypted: false
+- id: en-b-fda-media71021
+  sha256: 821788a1127a9215670e60a7010e35bf2eafb408cf346e74440fb73a01869792
+  category: office
+  source: https://www.fda.gov/media/71021/download
+  license: US Gov public domain
+  expect: pass
+  pages: 22
+  notes: tranche 1 (2026-12); group en-B
+  redistribute: 'yes'
+  producer: Acrobat Distiller
+  version: '1.4'
+  encrypted: false
+- id: en-b-eia-steo-full
+  sha256: c7ae559c6b1793a3e39ed30a0ffae867df4e5b56a705239eb51d8c2d7adfe2d5
+  category: office
+  source: https://www.eia.gov/outlooks/steo/pdf/steo_full.pdf
+  license: US Gov public domain
+  expect: pass
+  pages: 59
+  notes: tranche 1 (2026-12); group en-B
+  redistribute: 'yes'
+  producer: Acrobat
+  version: '1.7'
+  encrypted: false
+- id: en-b-bls-empsit
+  sha256: 85892784e40097d17ece39acc7b90834141530c9a669b4941c96eca9af325ca6
+  category: office
+  source: https://www.bls.gov/news.release/pdf/empsit.pdf
+  license: US Gov public domain
+  expect: pass
+  pages: 39
+  notes: tranche 1 (2026-12); group en-B
+  redistribute: 'yes'
+  producer: Acrobat
+  version: '1.7'
+  encrypted: false
+- id: en-c-opm-sf2809
+  sha256: 10ba6030b6f853c6e205e70b1d3bfee6a6d242e804e5c2fe930bc421a19ccbd6
+  category: forms
+  source: https://www.opm.gov/forms/pdf_fill/sf2809.pdf
+  license: US Gov public domain
+  expect: pass
+  pages: 18
+  notes: tranche 1 (2026-12); group en-C
+  redistribute: 'yes'
+  producer: Acrobat Distiller
+  version: '1.6'
+  encrypted: false
+- id: en-c-dol-wh-380-e
+  sha256: 9f09aac895386bd95767545012575300820d8e99140397139266c786052c5353
+  category: forms
+  source: https://www.dol.gov/sites/dolgov/files/WHD/legacy/files/WH-380-E.pdf
+  license: US Gov public domain
+  expect: pass
+  pages: 4
+  notes: tranche 1 (2026-12); group en-C
+  redistribute: 'yes'
+  producer: Microsoft Office
+  version: '1.7'
+  encrypted: false
+- id: en-c-uscis-i-90
+  sha256: fd436062284fd572224509e0e17a795f915734f7e7c0fca8a161d0a9976f83a0
+  category: forms
+  source: https://www.uscis.gov/sites/default/files/document/forms/i-90.pdf
+  license: US Gov public domain
+  expect: pass
+  pages: 7
+  notes: tranche 1 (2026-12); group en-C
+  redistribute: 'yes'
+  producer: LiveCycle Designer
+  version: '1.7'
+  encrypted: true
+- id: en-c-opm-sf2823
+  sha256: d6718c0d87d30a9c9b550f308ceb76427a7a440a77e1a41b5ccec1a39c55d35a
+  category: forms
+  source: https://www.opm.gov/forms/pdf_fill/sf2823.pdf
+  license: US Gov public domain
+  expect: pass
+  pages: 3
+  notes: tranche 1 (2026-12); group en-C
+  redistribute: 'yes'
+  producer: Acrobat Distiller
+  version: '1.6'
+  encrypted: false
+- id: en-c-opm-of0306
+  sha256: 3229d821dd6b07b2f38c73fa5be4ce87276a09f03df881fab2be9ef3bd5b6261
+  category: forms
+  source: https://www.opm.gov/forms/pdf_fill/of0306.pdf
+  license: US Gov public domain
+  expect: pass
+  pages: 3
+  notes: tranche 1 (2026-12); group en-C
+  redistribute: 'yes'
+  producer: Microsoft Office
+  version: '1.7'
+  encrypted: false
+- id: en-c-uspto-sb0016
+  sha256: 3b49d7da26f6e901e6ce1d675b3db302f31a3a76913ae54c3bfcaa299cc82efa
+  category: forms
+  source: https://www.uspto.gov/sites/default/files/documents/sb0016.pdf
+  license: US Gov public domain
+  expect: pass
+  pages: 3
+  notes: tranche 1 (2026-12); group en-C
+  redistribute: 'yes'
+  producer: Adobe PDF Library
+  version: '1.6'
+  encrypted: false
+- id: en-b-ntrs-20230012948
+  sha256: 2a5c33053b86598f072dc1fc89b7013ac548b1b6270d1487c5144065d5645119
+  category: office
+  source: https://ntrs.nasa.gov/api/citations/20230012948/downloads/20230012948.pdf
+  license: US Gov public domain
+  expect: pass
+  pages: 17
+  notes: tranche 1 (2026-12); group en-B
+  redistribute: 'yes'
+  producer: Adobe PDF Library
+  version: '1.6'
+  encrypted: false
+- id: en-b-ntrs-20230012568
+  sha256: 3846f93f14186485b78786a7ce0118a75714358a6f2a54ac3529bab6c08226fc
+  category: office
+  source: https://ntrs.nasa.gov/api/citations/20230012568/downloads/NASA-TM-20230012568_EAVES.pdf
+  license: US Gov public domain
+  expect: pass
+  pages: 41
+  notes: tranche 1 (2026-12); group en-B
+  redistribute: 'yes'
+  producer: Microsoft Office
+  version: '1.7'
+  encrypted: false
+- id: en-b-ntrs-20230006677
+  sha256: 8a26ddb3ba9a09f127858774992f527ad343c6bfc1e543fb8a1bd0e9453a1d40
+  category: office
+  source: https://ntrs.nasa.gov/api/citations/20230006677/downloads/NASA_TM_20230006677.pdf
+  license: US Gov public domain
+  expect: pass
+  pages: 34
+  notes: tranche 1 (2026-12); group en-B
+  redistribute: 'yes'
+  producer: Adobe PDF Library
+  version: '1.6'
+  encrypted: false
+- id: en-b-ntrs-20240000151
+  sha256: 2a59f7385299131f1531d5b3dff015aaaa2f1b8726d8c2a02897eac21704af17
+  category: office
+  source: https://ntrs.nasa.gov/api/citations/20240000151/downloads/Fries%20LPSC%202023%20MSR%20temperature%2001.pdf
+  license: US Gov public domain
+  expect: pass
+  pages: 2
+  notes: tranche 1 (2026-12); group en-B
+  redistribute: 'yes'
+  producer: Microsoft Office
+  version: '1.7'
+  encrypted: false
+- id: en-b-cisa-ms-expanded-cloud-logging-playbook
+  sha256: b973f728879996bb77cdd5c9d1f145e59da796f59bb39a18e6463fc43feaedaf
+  category: office
+  source: https://www.cisa.gov/sites/default/files/2026-11/ms-expanded-cloud-logging-playbook-508c.pdf
+  license: US Gov public domain
+  expect: pass
+  pages: 62
+  notes: tranche 1 (2026-12); group en-B; may contain third-party material
+  redistribute: 'no'
+  producer: Microsoft Office
+  version: '1.7'
+  encrypted: false
+- id: en-b-opm-salary-2024-gs
+  sha256: 80a2940e8d62cde7b783734258c841ec3950223f666aef05b6823c7b4ca274ff
+  category: office
+  source: https://www.opm.gov/policy-data-oversight/pay-leave/salaries-wages/salary-tables/pdf/2024/GS.pdf
+  license: US Gov public domain
+  expect: pass
+  pages: 1
+  notes: tranche 1 (2026-12); group en-B
+  redistribute: 'yes'
+  producer: PDFlib
+  version: '1.7'
+  encrypted: false
+- id: en-b-ntrs-20190004904
+  sha256: acc997c5e95ec0df6319cb35c762d132b2e4398a7aecbe91e68a1eba1dc61e95
+  category: office
+  source: https://ntrs.nasa.gov/api/citations/20190004904/downloads/20190004904.pdf
+  license: US Gov public domain
+  expect: pass
+  pages: 1
+  notes: tranche 1 (2026-12); group en-B; may contain third-party material
+  redistribute: 'no'
+  producer: Microsoft Office
+  version: '1.5'
+  encrypted: false
+- id: en-b-ntrs-20205003030
+  sha256: bf19c63617bbc6cbd6436dee6a0de0e5b328c1541836007fe23c3b932d6aec02
+  category: office
+  source: https://ntrs.nasa.gov/api/citations/20205003030/downloads/SDM2021_Large-Scale_Testing_Lessons_Learned_abstract_200601_SMCB-Draft6o.pdf
+  license: US Gov public domain
+  expect: pass
+  pages: 11
+  notes: tranche 1 (2026-12); group en-B
+  redistribute: 'yes'
+  producer: Quartz (macOS)
+  version: '1.4'
+  encrypted: false
+- id: en-b-ntrs-20200005045
+  sha256: 63e7bb2fd8caaafee7a1f82b410ce3d92565f199f815f165ad3e444213d9a8bb
+  category: office
+  source: https://ntrs.nasa.gov/api/citations/20200005045/downloads/20200005045.pdf
+  license: US Gov public domain
+  expect: pass
+  pages: 8
+  notes: 'tranche 1 (2026-12); group en-B; NTRS: distribution of the archival copy not authorized'
+  redistribute: 'no'
+  producer: 'www.adlibsoftware.com:'
+  version: '1.7'
+  encrypted: false
