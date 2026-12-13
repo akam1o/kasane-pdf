@@ -335,6 +335,37 @@ exist anywhere in the file, a page-tree cycle and a page without a
 MediaBox — none of which a scan can repair, and none of which should
 be invented.
 
+## Corpus growth: tranche 1 (574 files, 2026-12)
+
+63 files joined the 511 where the corpus was thin (roadmap M2-a): 21
+`japanese`, 15 `scan`, 14 `office`, 13 `forms`. Sources and licences:
+Japanese ministries' documents and forms under the Public Data Licence
+(PDL 1.0, CC BY 4.0 compatible; 29), US federal government works
+(public domain under 17 USC 105; 26), Internet Archive public-domain
+scans (5) and National Diet Library items whose protection term has
+expired (3). Producers include Acrobat Distiller 4–24, Microsoft Word,
+Excel and PowerPoint, Ichitaro / JUST PDF, DocuWorks, InDesign, scanner
+software (Kodak, HP, Paper Capture) and the Internet Archive's own
+tool; 19 are encrypted with an empty user password, several use
+vertical CMaps (`Identity-V`) and fonts without `/ToUnicode`. Every
+file was checked with qpdf, Poppler and MuPDF (all pages render in
+both) and registered `expect: pass`; 6 that may contain third-party
+material are `redistribute: no`, the others `yes`. The files are in the
+private store only; the manifest records source, licence and evidence.
+
+The redaction corpus keeps its population: `compat/redaction/selection.txt`
+fixes the 56 files it evaluates, so new corpus files join it only
+deliberately.
+
+First measurement of the 63 (macOS 27, Poppler 26.10.0, MuPDF 1.28.6,
+commit `1ccb4f4`): parse 63, render 50, text 58 (all 58 scored at
+F1 ≥ 0.9), rewrite 43, full PASS 31. Render SSIM ≥ 0.95 on 20 of the
+56 scored. The failures, by cause: writing an encrypted document 20
+(rewrite), a soft mask's `/Matte` 5, a ToUnicode codespace mixing 1- and
+2-byte ranges 3, a negative `Tf` size 1, and invalid input. The
+baselines were extended with the 63 files' records; the 511 files'
+records are unchanged.
+
 ## Corpus composition (511 files, run-1792715480)
 
 The corpus grew from 106 to **511** files with `compat/collect-corpus.py`

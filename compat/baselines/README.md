@@ -8,12 +8,27 @@ smoke run; nightly: the full corpus).
 | file | source run | population |
 |---|---|---|
 | `fixtures-smoke.json` | `kasane-compat run --corpus tests/fixtures --mode smoke --with-poppler` | the 66 deterministic fixtures under `tests/fixtures/` |
-| `corpus-full.json` | the nightly job: runner built with `--features cjk-fallback` on ubuntu-latest, `kasane-compat run --corpus compat/corpus --mode full --with-poppler --dpi 96 --timeout-secs 20`, Poppler's reference E2 | the 511-file real-world corpus (`compat/manifest.yaml`) |
+| `corpus-full.json` | the nightly job: runner built with `--features cjk-fallback` on ubuntu-latest, `kasane-compat run --corpus compat/corpus --mode full --with-poppler --dpi 96 --timeout-secs 20`, Poppler's reference E2 | the 574-file real-world corpus (`compat/manifest.yaml`) |
 | `corpus-full-darwin-arm64.json` | the same run on macOS arm64 (Homebrew Poppler and MuPDF) with E2, and the second witness: release-verify's strict comparison on that platform | the same corpus |
 | `cmyk-policy-macos-27-arm64.json` | `scripts/compat-cmyk-policy.py` on release-verify's macOS 27 arm64 run of `199d5dc` (its runner report `rv-J1`, the CLI built from `199d5dc` with `cjk-fallback`, MuPDF 1.28.6, qpdf 12.4.2), then `ci-regression.py cmyk-policy-baseline`: the DeviceCMYK group policy `cmyk-group-v1` (docs/decisions/cmyk-group-reference.md) — the pages in its scope and their measures against MuPDF without ICC | the corpus pages in the policy's scope (1) |
 | `cmyk-policy-synthetic.json` | pr.yml job `cmyk-policy` (`scripts/ci-cmyk-policy.py --write-baseline`), run 46325633255 on branch `ci/cmyk-policy-reference-job` at `fddc35a` — the product of main `af6a629` — in the pinned image with MuPDF 1.27.0 (compat/cmyk-policy-reference.json) | the public synthetic pages of `ci-cmyk-policy.py` (34 measured: 24 in the policy's scope, 10 near misses) |
 | `cmyk-policy-linux-ubuntu-26.04-x86_64.json` | the same on Linux: the nightly's `compat-cmyk-policy.py` output (artifact `compat-full-report`, run 46268734609, dispatched on `570db99` — the product of `199d5dc` with this policy's evaluator; MuPDF 1.27.0, qpdf 12.3.2, Pillow 12.1.1), then `ci-regression.py cmyk-policy-baseline` | the same pages (1) |
 | `corpus-full-darwin-arm64-macos27.json` | the same as `corpus-full-darwin-arm64.json`, measured on macOS 27: release-verify's strict comparison on a macOS 27 machine uses it; `corpus-full-darwin-arm64.json` is the fallback when no file exists for the running release (and then fails the strict comparison on `os` there) | the same corpus |
+
+**Tranche 1 (574 files).** `corpus-full.json` and
+`corpus-full-darwin-arm64-macos27.json` were extended with the records
+of the 63 files added in tranche 1, from the nightly run 49126136050 on
+branch `corpus/tranche-1` (Linux) and release-verify's run of `1ccb4f4`
+with the E2 reference (macOS 27): `update-baseline --accept-regressions`
+(the new files' pages below the threshold are new, not regressions),
+then the 511 existing records restored from the previous baseline, so
+only records were added and the aggregate and attribution counts follow
+the new population. Each was then checked with `ci-regression.py check
+--require-same-env` against its run, as the nightly and release-verify
+check it: no regressions. `corpus-full-darwin-arm64.json` (macOS 26)
+was not re-measured (no macOS 26 machine) and still records the 511
+files: on macOS 26 release-verify's comparison is `incomparable` until
+it is.
 
 ## Updating a baseline
 
