@@ -16,6 +16,13 @@ versions follow [Semantic Versioning](https://semver.org/).
   page. Type 3 redaction still refuses such a CMap.
 
 ### Changed
+- Text: a code a font's `/ToUnicode` does not define falls back to the
+  font's own mapping (glyph name, embedded program, character
+  collection), as Poppler, MuPDF and pdf.js read it; it was left
+  unresolved. A mapping that is not valid UTF-16BE stays unresolved,
+  and a CMap that skipped a malformed entry still decides every code.
+  Redaction's leftover-text check searches the text readers show for
+  those codes.
 - Image decoders updated: `hayro-ccitt` 0.6, `hayro-jbig2` 0.5,
   `hayro-jpeg2000` 0.6 (upstream fixes to Group 3 end-of-line and
   byte-aligned rows, JBIG2 refinement, halftone and pattern regions, and

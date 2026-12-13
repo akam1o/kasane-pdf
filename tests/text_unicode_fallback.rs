@@ -4,7 +4,9 @@
 //! read backwards (unambiguous glyphs only) and, with `cjk-fallback`,
 //! the Adobe-Japan1 collection. Nothing is guessed: names without
 //! meaning, symbol-only cmaps, ambiguous or private-use glyphs and
-//! oversized cmaps stay unresolved; `/ToUnicode` always wins.
+//! oversized cmaps stay unresolved. `/ToUnicode` wins for the codes it
+//! defines; a code it does not define falls back to these, as Poppler,
+//! MuPDF and pdf.js read it.
 //!
 //! Fonts: `fixtures/unicode_fallback/make_fonts.py` (synthetic boxes),
 //! `fixtures/type1_cff.bin` (see NOTICE).
@@ -121,9 +123,10 @@ fn mac_roman_and_win_ansi_names() {
 }
 
 #[test]
-fn tounicode_wins_and_has_no_fallback() {
+fn tounicode_wins_and_an_absent_code_falls_back() {
     // Code 97 is /fi by name but `X` by /ToUnicode; code 98 is /b by
-    // name but absent from the ToUnicode map: no text (§9.10.2).
+    // name and absent from the ToUnicode map: its name decides, as
+    // readers read it.
     let got = text(&pdf(
         "(ab)",
         vec![
@@ -136,7 +139,13 @@ fn tounicode_wins_and_has_no_fallback() {
             (6, tounicode("1 beginbfchar <61> <0058> endbfchar")),
         ],
     ));
-    assert_eq!(got, vec![s("X", ResolveKind::ToUnicode), UNRESOLVED]);
+    assert_eq!(
+        got,
+        vec![
+            s("X", ResolveKind::ToUnicode),
+            s("b", ResolveKind::EncodingFallback)
+        ]
+    );
 }
 
 #[test]
@@ -159,7 +168,8 @@ fn type3_character_names() {
         got,
         vec![s("a", e), s("0", e), UNRESOLVED, s(" ", e), UNRESOLVED]
     );
-    // With a /ToUnicode, it alone decides.
+    // With a /ToUnicode, it decides the codes it defines; the others
+    // keep their names.
     let got = text(&pdf(
         "(ab)",
         vec![
@@ -168,7 +178,7 @@ fn type3_character_names() {
             cp,
         ],
     ));
-    assert_eq!(got, vec![s("Q", ResolveKind::ToUnicode), UNRESOLVED]);
+    assert_eq!(got, vec![s("Q", ResolveKind::ToUnicode), s("0", e)]);
 }
 
 #[test]
@@ -397,7 +407,7 @@ fn the_glyph_not_the_cid_is_looked_up() {
 }
 
 #[test]
-fn a_tounicode_on_a_composite_font_wins() {
+fn a_tounicode_on_a_composite_font_wins_for_its_codes() {
     let mut objs = type0(UNI, "Identity-H", "Identity", None);
     objs[0].1 = b"<< /Type /Font /Subtype /Type0 /BaseFont /KasaneUni /Encoding /Identity-H \
                    /DescendantFonts [6 0 R] /ToUnicode 10 0 R >>"
@@ -407,7 +417,14 @@ fn a_tounicode_on_a_composite_font_wins() {
                 1 beginbfchar <0001> <005A> endbfchar endcmap end end";
     objs.push((10, stream_obj("", cmap.as_bytes())));
     let got = text(&pdf("<00010007>", objs));
-    assert_eq!(got, vec![s("Z", ResolveKind::ToUnicode), UNRESOLVED]);
+    // CID 7 is absent from the CMap: the glyph drawn (é) decides.
+    assert_eq!(
+        got,
+        vec![
+            s("Z", ResolveKind::ToUnicode),
+            s("\u{E9}", ResolveKind::FontProgram)
+        ]
+    );
 }
 
 /// §9.10.2 method 3: an Adobe-Japan1 font without /ToUnicode maps its

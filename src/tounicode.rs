@@ -912,6 +912,6 @@ mod mixed_tests {
         .unwrap();
         assert_eq!(t.code_len(), 0);
         assert!(t.has_width(1) && t.has_width(2));
-        assert_eq!(t.decode(0x41).as_deref(), Some("X"));
+        assert_eq!(t.text(0x41), CmapText::Mapped("X".into()));
     }
 }
