@@ -973,6 +973,15 @@ class ReleaseCheck(unittest.TestCase):
     def problems(self, runs, jobs, ancestor=True, nightly=False):
         return self.rc.verdict(self.SHA, runs, jobs, ancestor, nightly)
 
+    def test_the_corpus_job_is_found_whatever_the_corpus_size(self):
+        runs, jobs = self.base()
+        runs = runs + [self.run_(5, path="nightly.yml", event="workflow_dispatch")]
+        for name in ("full compatibility + round-trip (511)", "full compatibility + round-trip (700)"):
+            jobs[5] = [dict(self.CORPUS_OK, name=name)]
+            self.assertEqual(self.problems(runs, jobs, nightly=True), [], name)
+        jobs[5] = [dict(self.CORPUS_OK, name="another job")]
+        self.assertNotEqual(self.problems(runs, jobs, nightly=True), [])
+
     def test_full_gate_and_codeql_on_the_commit_pass(self):
         runs, jobs = self.base()
         self.assertEqual(self.problems(runs, jobs), [])

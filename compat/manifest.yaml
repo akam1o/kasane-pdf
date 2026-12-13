@@ -674,10 +674,7 @@ files:
   license: Apache-2.0
   expect: pass
   pages: 1
-  notes: 'Retagged reject -> pass (2026-10-31): a well-formed Standard R6 AES-256
-    file with an empty user password; qpdf --check and Poppler open it, and reading
-    encryption is in scope since 0.3.0. The writers do not encrypt, so rewrite is
-    refused (a compatibility gap, counted).'
+  notes: 'Retagged reject -> pass (2026-10-31): a well-formed Standard R6 AES-256 file with an empty user password; qpdf --check and Poppler open it, and reading encryption is in scope since 0.3.0. The writers do not encrypt, so rewrite is refused (a compatibility gap, counted).'
   redistribute: 'yes'
   producer: Acrobat
   producer_raw: Adobe Acrobat Pro (64-bit) 23.3.20244
@@ -2890,10 +2887,7 @@ files:
   license: Apache-2.0
   expect: any
   pages: 1
-  notes: 'Retagged pass -> any (2026-10-31): revision-4 key shorter than 128 bits
-    whose data decrypts only with the key zero-padded (Acrobat''s reading, not ISO
-    32000''s). The strict parse refuses it by design; recovery reads it (RecoveryRule::PaddedShortEncryptionKey).
-    qpdf (invalid password) and Poppler (undecodable streams) do not read it.'
+  notes: 'Retagged pass -> any (2026-10-31): revision-4 key shorter than 128 bits whose data decrypts only with the key zero-padded (Acrobat''s reading, not ISO 32000''s). The strict parse refuses it by design; recovery reads it (RecoveryRule::PaddedShortEncryptionKey). qpdf (invalid password) and Poppler (undecodable streams) do not read it.'
   redistribute: 'yes'
   producer: unknown
   producer_raw: ''
@@ -4026,8 +4020,7 @@ files:
   license: BSD-3-Clause
   expect: any
   pages: 1
-  notes: 'object 6 0 (the ExtGState) is not closed by endobj (§7.3.10): the strict
-    rewrite walk refuses it, recovery reads it'
+  notes: 'object 6 0 (the ExtGState) is not closed by endobj (§7.3.10): the strict rewrite walk refuses it, recovery reads it'
   redistribute: 'yes'
   producer: unknown
   producer_raw: ''
@@ -4053,8 +4046,7 @@ files:
   license: BSD-3-Clause
   expect: any
   pages: 2
-  notes: 'object 7 0 is not closed by endobj (§7.3.10): the strict rewrite walk refuses
-    it, recovery reads it'
+  notes: 'object 7 0 is not closed by endobj (§7.3.10): the strict rewrite walk refuses it, recovery reads it'
   redistribute: 'yes'
   producer: unknown
   producer_raw: ''
@@ -4406,8 +4398,7 @@ files:
   license: BSD-3-Clause
   expect: any
   pages: 1
-  notes: 'object 1 0 is not closed by endobj (ISO 32000-1 §7.3.10): the strict parse
-    refuses it, recovery reads it'
+  notes: 'object 1 0 is not closed by endobj (ISO 32000-1 §7.3.10): the strict parse refuses it, recovery reads it'
   redistribute: 'yes'
   producer: unknown
   producer_raw: ''
@@ -4615,10 +4606,7 @@ files:
   license: BSD-3-Clause
   expect: reject
   pages: 0
-  notes: 'Retagged pass -> reject (2026-10-31): R3 RC4-128 with a non-empty password
-    (pdfium''s embedder test opens it with the owner password; kasane-pdf does too).
-    The runner supplies no password, so refusing it is the correct outcome; qpdf and
-    Poppler also refuse without one.'
+  notes: 'Retagged pass -> reject (2026-10-31): R3 RC4-128 with a non-empty password (pdfium''s embedder test opens it with the owner password; kasane-pdf does too). The runner supplies no password, so refusing it is the correct outcome; qpdf and Poppler also refuse without one.'
   redistribute: 'yes'
   producer: unknown
   producer_raw: ''
@@ -4631,9 +4619,7 @@ files:
   license: BSD-3-Clause
   expect: reject
   pages: 0
-  notes: 'Retagged pass -> reject (2026-10-31): pdfium bug regression input with a
-    broken cross-reference section and no page tree; qpdf (root of pages tree has
-    no /Kids) and Poppler (no valid Pages) refuse it as well.'
+  notes: 'Retagged pass -> reject (2026-10-31): pdfium bug regression input with a broken cross-reference section and no page tree; qpdf (root of pages tree has no /Kids) and Poppler (no valid Pages) refuse it as well.'
   redistribute: 'yes'
   producer: unknown
   producer_raw: ''
@@ -4659,8 +4645,7 @@ files:
   license: BSD-3-Clause
   expect: any
   pages: 1
-  notes: 'object 5 0 has a stray `>>` and is not closed by endobj (§7.3.10): the strict
-    rewrite walk refuses it, recovery reads it'
+  notes: 'object 5 0 has a stray `>>` and is not closed by endobj (§7.3.10): the strict rewrite walk refuses it, recovery reads it'
   redistribute: 'yes'
   producer: unknown
   producer_raw: ''
@@ -6779,7 +6764,6 @@ files:
   notes: tranche 1 (2026-12); group jp-B
   redistribute: 'yes'
   producer: unknown
-  producer_raw: ''
   version: '1.6'
   encrypted: true
 - id: jp-b02-nta-scanbg-form
@@ -6792,7 +6776,6 @@ files:
   notes: tranche 1 (2026-12); group jp-B
   redistribute: 'yes'
   producer: unknown
-  producer_raw: ''
   version: '1.6'
   encrypted: true
 - id: jp-b03-mhlw-ocrform
@@ -6805,7 +6788,6 @@ files:
   notes: tranche 1 (2026-12); group jp-B
   redistribute: 'yes'
   producer: Acrobat
-  producer_raw: Adobe Acrobat Standard DC 15.6.30527
   version: '1.7'
   encrypted: true
 - id: jp-b04-mhlw-form2
@@ -6818,7 +6800,6 @@ files:
   notes: tranche 1 (2026-12); group jp-B
   redistribute: 'yes'
   producer: Adobe PDF Library
-  producer_raw: Adobe PDF Library 20.5.172
   version: '1.6'
   encrypted: false
 - id: jp-a02-mhlw-oldform
@@ -6831,7 +6812,6 @@ files:
   notes: tranche 1 (2026-12); group jp-A
   redistribute: 'yes'
   producer: JUST
-  producer_raw: JUST PDF 3
   version: '1.4'
   encrypted: false
 - id: jp-a03-mhlw-bill2006
@@ -6844,7 +6824,6 @@ files:
   notes: tranche 1 (2026-12); group jp-A
   redistribute: 'yes'
   producer: Acrobat Distiller
-  producer_raw: Acrobat Distiller 7.0.5 (Windows)
   version: '1.4'
   encrypted: false
 - id: jp-a04-mhlw-bill2023
@@ -6857,7 +6836,6 @@ files:
   notes: tranche 1 (2026-12); group jp-A
   redistribute: 'yes'
   producer: Ichitaro
-  producer_raw: 一太郎
   version: '1.4'
   encrypted: false
 - id: jp-a05-mhlw-report2001
@@ -6867,10 +6845,9 @@ files:
   license: PDL1.0
   expect: pass
   pages: 27
-  notes: tranche 1 (2026-12); group jp-A
-  redistribute: 'yes'
+  notes: tranche 1 (2026-12); group jp-A; may contain third-party material
+  redistribute: 'no'
   producer: Acrobat Distiller
-  producer_raw: Acrobat Distiller 4.0 for Windows
   version: '1.3'
   encrypted: false
 - id: jp-a06-soumu-wp2002
@@ -6880,10 +6857,9 @@ files:
   license: PDL1.0
   expect: pass
   pages: 24
-  notes: tranche 1 (2026-12); group jp-A
-  redistribute: 'yes'
+  notes: tranche 1 (2026-12); group jp-A; may contain third-party material
+  redistribute: 'no'
   producer: Acrobat Distiller
-  producer_raw: Acrobat Distiller 4.05 for Macintosh
   version: '1.3'
   encrypted: false
 - id: jp-a07-meti-overview
@@ -6896,7 +6872,6 @@ files:
   notes: tranche 1 (2026-12); group jp-A
   redistribute: 'yes'
   producer: Microsoft Office
-  producer_raw: Microsoft® PowerPoint® for Microsoft 365
   version: '1.7'
   encrypted: false
 - id: jp-a08-moj-word
@@ -6909,7 +6884,6 @@ files:
   notes: tranche 1 (2026-12); group jp-A
   redistribute: 'yes'
   producer: Microsoft Office
-  producer_raw: Microsoft® Word 2016
   version: '1.4'
   encrypted: false
 - id: jp-a09-cao-wp2005
@@ -6919,10 +6893,9 @@ files:
   license: PDL1.0
   expect: pass
   pages: 28
-  notes: tranche 1 (2026-12); group jp-A
-  redistribute: 'yes'
+  notes: tranche 1 (2026-12); group jp-A; may contain third-party material
+  redistribute: 'no'
   producer: Acrobat Distiller
-  producer_raw: Acrobat Distiller 5.0.5 for Macintosh
   version: '1.4'
   encrypted: true
 - id: jp-a10-cao-wp2024
@@ -6935,7 +6908,6 @@ files:
   notes: tranche 1 (2026-12); group jp-A
   redistribute: 'yes'
   producer: Adobe PDF Library
-  producer_raw: Adobe PDF Library 24.2.159
   version: '1.6'
   encrypted: true
 - id: jp-a11-cao-explain2024
@@ -6948,7 +6920,6 @@ files:
   notes: tranche 1 (2026-12); group jp-A
   redistribute: 'yes'
   producer: Acrobat Distiller
-  producer_raw: Acrobat Distiller 24.0 (Windows)
   version: '1.6'
   encrypted: true
 - id: jp-a12-mext-guide2008
@@ -6962,7 +6933,6 @@ files:
   notes: tranche 1 (2026-12); group jp-A; may contain third-party material
   redistribute: 'no'
   producer: Acrobat Distiller
-  producer_raw: Acrobat Distiller 8.1.0 (Windows)
   version: '1.4'
   encrypted: true
 - id: jp-a13-maff-stats
@@ -6975,7 +6945,6 @@ files:
   notes: tranche 1 (2026-12); group jp-A
   redistribute: 'yes'
   producer: Microsoft Office
-  producer_raw: 'Microsoft: Print To PDF'
   version: '1.7'
   encrypted: false
 - id: jp-a14-nta-stats
@@ -6988,7 +6957,6 @@ files:
   notes: tranche 1 (2026-12); group jp-A
   redistribute: 'yes'
   producer: pypdf
-  producer_raw: Python pypdf
   version: '1.6'
   encrypted: true
 - id: jp-a15-nta-pamph
@@ -7001,7 +6969,6 @@ files:
   notes: tranche 1 (2026-12); group jp-A; may contain third-party material
   redistribute: 'no'
   producer: unknown
-  producer_raw: ''
   version: '1.6'
   encrypted: true
 - id: jp-a16-mhlw-council2004
@@ -7014,7 +6981,6 @@ files:
   notes: tranche 1 (2026-12); group jp-A
   redistribute: 'yes'
   producer: Acrobat Distiller
-  producer_raw: Acrobat Distiller 6.0.1 (Windows)
   version: '1.4'
   encrypted: false
 - id: jp-a18-moj-council2008b
@@ -7027,7 +6993,6 @@ files:
   notes: tranche 1 (2026-12); group jp-A
   redistribute: 'yes'
   producer: Acrobat Distiller
-  producer_raw: Acrobat Distiller 7.0.5 (Windows)
   version: '1.4'
   encrypted: false
 - id: jp-c01-ndl-897115
@@ -7035,13 +7000,12 @@ files:
   category: scan
   source: https://dl.ndl.go.jp/pid/897115 (viewer PDF download, frames 1-30; presigned
     URL not stable)
-  license: NDL インターネット公開（保護期間満了） (API rights=pdm)
+  license: 'Public Domain (NDL, protection expired, rights=pdm)'
   expect: pass
   pages: 30
   notes: tranche 1 (2026-12); group jp-C
   redistribute: 'yes'
   producer: pypdf
-  producer_raw: PyPDF2
   version: '1.7'
   encrypted: true
 - id: jp-c03-ndl-767600
@@ -7049,13 +7013,12 @@ files:
   category: scan
   source: https://dl.ndl.go.jp/pid/767600 (viewer PDF download, frames 1-20; presigned
     URL not stable)
-  license: NDL インターネット公開（保護期間満了） (API rights=pdm)
+  license: 'Public Domain (NDL, protection expired, rights=pdm)'
   expect: pass
   pages: 20
   notes: tranche 1 (2026-12); group jp-C
   redistribute: 'yes'
   producer: pypdf
-  producer_raw: PyPDF2
   version: '1.7'
   encrypted: true
 - id: jp-c05-ndl-950925
@@ -7063,13 +7026,12 @@ files:
   category: scan
   source: https://dl.ndl.go.jp/pid/950925 (viewer PDF download, frames 1-20; presigned
     URL not stable)
-  license: NDL インターネット公開（保護期間満了） (API rights=pdm)
+  license: 'Public Domain (NDL, protection expired, rights=pdm)'
   expect: pass
   pages: 20
   notes: tranche 1 (2026-12); group jp-C
   redistribute: 'yes'
   producer: pypdf
-  producer_raw: PyPDF2
   version: '1.7'
   encrypted: true
 - id: jp-a19-nta-docuworks
@@ -7082,7 +7044,6 @@ files:
   notes: tranche 1 (2026-12); group jp-A
   redistribute: 'yes'
   producer: DocuWorks
-  producer_raw: DocuWorks PDF Build 9
   version: '1.7'
   encrypted: true
 - id: jp-a20-nta-docuworks-itext
@@ -7095,8 +7056,6 @@ files:
   notes: tranche 1 (2026-12); group jp-A
   redistribute: 'yes'
   producer: iText
-  producer_raw: iTextSharp™ 5.5.8 ©2000-2015 iText Group NV (AGPL-version); modified
-    using iText
   version: '1.6'
   encrypted: true
 - id: jp-b05-moj-form
@@ -7109,7 +7068,6 @@ files:
   notes: tranche 1 (2026-12); group jp-B
   redistribute: 'yes'
   producer: Acrobat
-  producer_raw: Adobe Acrobat (64-bit) 25.1.21184
   version: '1.7'
   encrypted: true
 - id: jp-a21-mhlw-justpdf4
@@ -7122,7 +7080,6 @@ files:
   notes: tranche 1 (2026-12); group jp-A
   redistribute: 'yes'
   producer: JUST
-  producer_raw: JUST PDF 4
   version: '1.7'
   encrypted: false
 - id: jp-b06-nta-excelform
@@ -7135,7 +7092,6 @@ files:
   notes: tranche 1 (2026-12); group jp-B
   redistribute: 'yes'
   producer: Adobe PDF Library
-  producer_raw: Adobe PDF Library 26.1.59
   version: '1.7'
   encrypted: true
 - id: jp-c07-nta-scanform
@@ -7148,7 +7104,6 @@ files:
   notes: tranche 1 (2026-12); group jp-C
   redistribute: 'yes'
   producer: unknown
-  producer_raw: ''
   version: '1.6'
   encrypted: true
 - id: jp-a22-mhlw-ocrform-nofields
@@ -7161,7 +7116,6 @@ files:
   notes: tranche 1 (2026-12); group jp-A
   redistribute: 'yes'
   producer: unknown
-  producer_raw: ''
   version: '1.7'
   encrypted: false
 - id: jp-b07-mhlw-tokubetsu
@@ -7174,7 +7128,6 @@ files:
   notes: tranche 1 (2026-12); group jp-B
   redistribute: 'yes'
   producer: Acrobat
-  producer_raw: Adobe Acrobat Standard DC 15.6.30527
   version: '1.6'
   encrypted: true
 - id: jp-a23-mhlw-wp2023
@@ -7187,409 +7140,377 @@ files:
   notes: tranche 1 (2026-12); group jp-A; may contain third-party material
   redistribute: 'no'
   producer: Adobe PDF Library
-  producer_raw: Adobe PDF Library 16.0.7
   version: '1.4'
   encrypted: false
 - id: en-a-ia-alitilbokeofthepestilence00rylauoft
   sha256: e6618cce78ac18c0e64a967e22c4be0fc3c48c41e2fd2bdedb4d08a934375953
   category: scan
   source: https://archive.org/download/alitilbokeofthepestilence00rylauoft/alitilbokeofthepestilence00rylauoft.pdf
-  license: Public Domain
+  license: 'Public Domain (Internet Archive, Public Domain Mark)'
   expect: pass
   pages: 65
   notes: tranche 1 (2026-12); group en-A
   redistribute: 'yes'
   producer: HP scanner
-  producer_raw: Imaging Systems Lab of HP Labs
   version: '1.5'
   encrypted: false
 - id: en-a-ia-triadsofireland00meyeuoft
   sha256: fffa76dfad184f2abc9b4b959c1bb3b304a183fc46a7654da2263cd3282f80de
   category: scan
   source: https://archive.org/download/triadsofireland00meyeuoft/triadsofireland00meyeuoft.pdf
-  license: Public Domain
+  license: 'Public Domain (Internet Archive, Public Domain Mark)'
   expect: pass
   pages: 81
   notes: tranche 1 (2026-12); group en-A
   redistribute: 'yes'
   producer: MuPDF
-  producer_raw: Internet Archive PDF 1.4.25; including mupdf and pymupdf/skimage
   version: '1.5'
   encrypted: false
 - id: en-a-ia-herbertchiversartisticcityhouses0001
   sha256: a6c44a66e7e4ec61d46be0bda487c81046ab1db52c2bfb91eb9fed463a9dde21
   category: scan
   source: https://archive.org/download/HerbertChiversArtisticcityhouses0001/HerbertChiversArtisticcityhouses0001.pdf
-  license: Public Domain
+  license: 'Public Domain (Internet Archive, Public Domain Mark)'
   expect: pass
   pages: 34
   notes: tranche 1 (2026-12); group en-A
   redistribute: 'yes'
   producer: Recoded
-  producer_raw: Recoded by LuraDocument PDF v2.60
   version: '1.5'
   encrypted: false
 - id: en-a-ia-hist6thdivision00marduoft
   sha256: ab77f6738299dea479d0e3803ca4a899d39ab577e05f8e6646b049c6b485c0a5
   category: scan
   source: https://archive.org/download/hist6thdivision00marduoft/hist6thdivision00marduoft.pdf
-  license: Public Domain
+  license: 'Public Domain (Internet Archive, Public Domain Mark)'
   expect: pass
   pages: 141
   notes: tranche 1 (2026-12); group en-A
   redistribute: 'yes'
   producer: HP scanner
-  producer_raw: Imaging Systems Lab of HP Labs
   version: '1.5'
   encrypted: false
 - id: en-a-ntrs-19930082127
   sha256: 1c9a64e8f53b9e6cf94873d84b0d8165f20a9d3f62eeedc859b3ab7c8806a421
   category: scan
   source: https://ntrs.nasa.gov/api/citations/19930082127/downloads/19930082127.pdf
-  license: Public Domain (17 USC 105)
+  license: US Gov public domain
   expect: pass
   pages: 46
   notes: tranche 1 (2026-12); group en-A
   redistribute: 'yes'
   producer: Acrobat
-  producer_raw: Adobe Acrobat 9.54 Paper Capture Plug-in
   version: '1.6'
   encrypted: false
 - id: en-a-ntrs-19930082444
   sha256: 8cd7a222bfa9ebe2dedbbb369ebdfff5c08afa948c27fa5219eef50a15e59025
   category: scan
   source: https://ntrs.nasa.gov/api/citations/19930082444/downloads/19930082444.pdf
-  license: Public Domain (17 USC 105)
+  license: US Gov public domain
   expect: pass
   pages: 82
   notes: tranche 1 (2026-12); group en-A
   redistribute: 'yes'
   producer: Eastman
-  producer_raw: Eastman Kodak Company
   version: '1.6'
   encrypted: false
 - id: en-a-ia-canadiantwilight00trotuoft
   sha256: 588eb2a926db7ca96c2e1ef95f04a49a05b701315ca56d192c3cfc067370ae8f
   category: scan
   source: https://archive.org/download/canadiantwilight00trotuoft/canadiantwilight00trotuoft.pdf
-  license: Public Domain
+  license: 'Public Domain (Internet Archive, Public Domain Mark)'
   expect: pass
   pages: 136
   notes: tranche 1 (2026-12); group en-A
   redistribute: 'yes'
   producer: MuPDF
-  producer_raw: Internet Archive PDF 1.4.25; including mupdf and pymupdf/skimage
   version: '1.5'
   encrypted: false
 - id: en-a-ntrs-20050092351
   sha256: b7d6c0042c7737da6d97a59778a9d48631a456b1a3066d739201af0d6f103152
   category: scan
   source: https://ntrs.nasa.gov/api/citations/20050092351/downloads/20050092351.pdf
-  license: Public Domain (17 USC 105)
+  license: US Gov public domain
   expect: pass
   pages: 44
   notes: tranche 1 (2026-12); group en-A
   redistribute: 'yes'
   producer: Acrobat
-  producer_raw: Adobe Acrobat 9.32 Paper Capture Plug-in
   version: '1.6'
   encrypted: false
 - id: en-a-ntrs-20090025473
   sha256: 8a7b4e7ddd85b566fa4c2fe0c77619764f1e6fca60a91778deb26a74bdec3903
   category: scan
   source: https://ntrs.nasa.gov/api/citations/20090025473/downloads/20090025473.pdf
-  license: Public Domain (17 USC 105)
+  license: US Gov public domain
   expect: pass
   pages: 21
   notes: tranche 1 (2026-12); group en-A
   redistribute: 'yes'
   producer: Acrobat
-  producer_raw: Adobe Acrobat 7.1 Paper Capture Plug-in
   version: '1.7'
   encrypted: false
 - id: en-a-ntrs-19810068679
   sha256: 053122f0eda49416fb6d808294999f4a0982a58faf3f3a2d0a3221d24e4d2db0
   category: scan
   source: https://ntrs.nasa.gov/api/citations/19810068679/downloads/19810068679.pdf
-  license: Public Domain (17 USC 105)
+  license: US Gov public domain
   expect: pass
   pages: 49
   notes: tranche 1 (2026-12); group en-A
   redistribute: 'yes'
   producer: Eastman
-  producer_raw: Eastman Kodak Company
   version: '1.6'
   encrypted: false
 - id: en-a-govinfo-fr-1945-01-03
   sha256: f5670bd4765feedebbc8c9d142bcdb035f8b54dffa8474977d4d073322a78d2b
   category: scan
   source: https://www.govinfo.gov/content/pkg/FR-1945-01-03/pdf/FR-1945-01-03.pdf
-  license: Public Domain (17 USC 105)
+  license: US Gov public domain
   expect: pass
   pages: 46
   notes: tranche 1 (2026-12); group en-A
   redistribute: 'yes'
   producer: iText
-  producer_raw: iTextSharp™ 5.5.9 ©2000-2016 iText Group NV (AGPL-version)
   version: '1.5'
   encrypted: false
 - id: en-b-cdc-mm7301-h
   sha256: 7e9c6b33b3d9c33a21203ad8de8f7ab7fb169010e6ee33c7685180aa12f2c7fb
   category: office
   source: https://www.cdc.gov/mmwr/volumes/73/wr/pdfs/mm7301-H.pdf
-  license: Public Domain (17 USC 105)
+  license: US Gov public domain
   expect: pass
   pages: 26
   notes: tranche 1 (2026-12); group en-B; may contain third-party material
   redistribute: 'no'
   producer: Adobe PDF Library
-  producer_raw: Adobe PDF Library 17.0
   version: '1.6'
   encrypted: false
 - id: en-b-omb-m-24-10
   sha256: 89e548f806c3e2c6702ab9996f92344b5c05ec0f26e0d4874ddb402449c044fb
   category: office
   source: https://www.whitehouse.gov/wp-content/uploads/2024/03/M-24-10-Advancing-Governance-Innovation-and-Risk-Management-for-Agency-Use-of-Artificial-Intelligence.pdf
-  license: Public Domain (17 USC 105)
+  license: US Gov public domain
   expect: pass
   pages: 34
   notes: tranche 1 (2026-12); group en-B
   redistribute: 'yes'
   producer: Acrobat
-  producer_raw: Adobe Acrobat Pro (64-bit) 23 Paper Capture Plug-in
   version: '1.7'
   encrypted: false
 - id: en-b-fda-media71021
   sha256: 821788a1127a9215670e60a7010e35bf2eafb408cf346e74440fb73a01869792
   category: office
   source: https://www.fda.gov/media/71021/download
-  license: Public Domain (17 USC 105)
+  license: US Gov public domain
   expect: pass
   pages: 22
   notes: tranche 1 (2026-12); group en-B
   redistribute: 'yes'
   producer: Acrobat Distiller
-  producer_raw: Acrobat Distiller 8.2.5 (Windows)
   version: '1.4'
   encrypted: false
 - id: en-b-eia-steo-full
   sha256: c7ae559c6b1793a3e39ed30a0ffae867df4e5b56a705239eb51d8c2d7adfe2d5
   category: office
   source: https://www.eia.gov/outlooks/steo/pdf/steo_full.pdf
-  license: Public Domain (17 USC 105)
+  license: US Gov public domain
   expect: pass
   pages: 59
   notes: tranche 1 (2026-12); group en-B
   redistribute: 'yes'
   producer: Acrobat
-  producer_raw: Adobe Acrobat (32-bit) 26.3.22182
   version: '1.7'
   encrypted: false
 - id: en-b-bls-empsit
   sha256: 85892784e40097d17ece39acc7b90834141530c9a669b4941c96eca9af325ca6
   category: office
   source: https://www.bls.gov/news.release/pdf/empsit.pdf
-  license: Public Domain (17 USC 105)
+  license: US Gov public domain
   expect: pass
   pages: 39
   notes: tranche 1 (2026-12); group en-B
   redistribute: 'yes'
   producer: Acrobat
-  producer_raw: Adobe Acrobat (64-bit) 26.3.22110
   version: '1.7'
   encrypted: false
 - id: en-c-opm-sf2809
   sha256: 10ba6030b6f853c6e205e70b1d3bfee6a6d242e804e5c2fe930bc421a19ccbd6
   category: forms
   source: https://www.opm.gov/forms/pdf_fill/sf2809.pdf
-  license: Public Domain (17 USC 105)
+  license: US Gov public domain
   expect: pass
   pages: 18
   notes: tranche 1 (2026-12); group en-C
   redistribute: 'yes'
   producer: Acrobat Distiller
-  producer_raw: Acrobat Distiller 9.5.5 (Windows)
   version: '1.6'
   encrypted: false
 - id: en-c-dol-wh-380-e
   sha256: 9f09aac895386bd95767545012575300820d8e99140397139266c786052c5353
   category: forms
   source: https://www.dol.gov/sites/dolgov/files/WHD/legacy/files/WH-380-E.pdf
-  license: Public Domain (17 USC 105)
+  license: US Gov public domain
   expect: pass
   pages: 4
   notes: tranche 1 (2026-12); group en-C
   redistribute: 'yes'
   producer: Microsoft Office
-  producer_raw: Microsoft® Word for Microsoft 365
   version: '1.7'
   encrypted: false
 - id: en-c-uscis-i-90
   sha256: fd436062284fd572224509e0e17a795f915734f7e7c0fca8a161d0a9976f83a0
   category: forms
   source: https://www.uscis.gov/sites/default/files/document/forms/i-90.pdf
-  license: Public Domain (17 USC 105)
+  license: US Gov public domain
   expect: pass
   pages: 7
   notes: tranche 1 (2026-12); group en-C
   redistribute: 'yes'
   producer: LiveCycle Designer
-  producer_raw: Designer 6.5
   version: '1.7'
   encrypted: true
 - id: en-c-opm-sf2823
   sha256: d6718c0d87d30a9c9b550f308ceb76427a7a440a77e1a41b5ccec1a39c55d35a
   category: forms
   source: https://www.opm.gov/forms/pdf_fill/sf2823.pdf
-  license: Public Domain (17 USC 105)
+  license: US Gov public domain
   expect: pass
   pages: 3
   notes: tranche 1 (2026-12); group en-C
   redistribute: 'yes'
   producer: Acrobat Distiller
-  producer_raw: Acrobat Distiller 23.0 (Windows)
   version: '1.6'
   encrypted: false
 - id: en-c-opm-of0306
   sha256: 3229d821dd6b07b2f38c73fa5be4ce87276a09f03df881fab2be9ef3bd5b6261
   category: forms
   source: https://www.opm.gov/forms/pdf_fill/of0306.pdf
-  license: Public Domain (17 USC 105)
+  license: US Gov public domain
   expect: pass
   pages: 3
   notes: tranche 1 (2026-12); group en-C
   redistribute: 'yes'
   producer: Microsoft Office
-  producer_raw: Microsoft® Word for Microsoft 365
   version: '1.7'
   encrypted: false
 - id: en-c-uspto-sb0016
   sha256: 3b49d7da26f6e901e6ce1d675b3db302f31a3a76913ae54c3bfcaa299cc82efa
   category: forms
   source: https://www.uspto.gov/sites/default/files/documents/sb0016.pdf
-  license: Public Domain (17 USC 105)
+  license: US Gov public domain
   expect: pass
   pages: 3
   notes: tranche 1 (2026-12); group en-C
   redistribute: 'yes'
   producer: Adobe PDF Library
-  producer_raw: Adobe PDF Library 15.0
   version: '1.6'
   encrypted: false
 - id: en-b-ntrs-20230012948
   sha256: 2a5c33053b86598f072dc1fc89b7013ac548b1b6270d1487c5144065d5645119
   category: office
   source: https://ntrs.nasa.gov/api/citations/20230012948/downloads/20230012948.pdf
-  license: Public Domain (17 USC 105)
+  license: US Gov public domain
   expect: pass
   pages: 17
   notes: tranche 1 (2026-12); group en-B
   redistribute: 'yes'
   producer: Adobe PDF Library
-  producer_raw: Adobe PDF Library 20.5.50
   version: '1.6'
   encrypted: false
 - id: en-b-ntrs-20230012568
   sha256: 3846f93f14186485b78786a7ce0118a75714358a6f2a54ac3529bab6c08226fc
   category: office
   source: https://ntrs.nasa.gov/api/citations/20230012568/downloads/NASA-TM-20230012568_EAVES.pdf
-  license: Public Domain (17 USC 105)
+  license: US Gov public domain
   expect: pass
   pages: 41
   notes: tranche 1 (2026-12); group en-B
   redistribute: 'yes'
   producer: Microsoft Office
-  producer_raw: Microsoft Word
   version: '1.7'
   encrypted: false
 - id: en-b-ntrs-20230006677
   sha256: 8a26ddb3ba9a09f127858774992f527ad343c6bfc1e543fb8a1bd0e9453a1d40
   category: office
   source: https://ntrs.nasa.gov/api/citations/20230006677/downloads/NASA_TM_20230006677.pdf
-  license: Public Domain (17 USC 105)
+  license: US Gov public domain
   expect: pass
   pages: 34
   notes: tranche 1 (2026-12); group en-B
   redistribute: 'yes'
   producer: Adobe PDF Library
-  producer_raw: Adobe PDF Library 17.0
   version: '1.6'
   encrypted: false
 - id: en-b-ntrs-20240000151
   sha256: 2a59f7385299131f1531d5b3dff015aaaa2f1b8726d8c2a02897eac21704af17
   category: office
   source: https://ntrs.nasa.gov/api/citations/20240000151/downloads/Fries%20LPSC%202023%20MSR%20temperature%2001.pdf
-  license: Public Domain (17 USC 105)
+  license: US Gov public domain
   expect: pass
   pages: 2
   notes: tranche 1 (2026-12); group en-B
   redistribute: 'yes'
   producer: Microsoft Office
-  producer_raw: 'Microsoft: Print To PDF'
   version: '1.7'
   encrypted: false
 - id: en-b-cisa-ms-expanded-cloud-logging-playbook
   sha256: b973f728879996bb77cdd5c9d1f145e59da796f59bb39a18e6463fc43feaedaf
   category: office
   source: https://www.cisa.gov/sites/default/files/2026-11/ms-expanded-cloud-logging-playbook-508c.pdf
-  license: Public Domain (17 USC 105)
+  license: US Gov public domain
   expect: pass
   pages: 62
   notes: tranche 1 (2026-12); group en-B; may contain third-party material
   redistribute: 'no'
   producer: Microsoft Office
-  producer_raw: Microsoft® Word for Microsoft 365
   version: '1.7'
   encrypted: false
 - id: en-b-opm-salary-2024-gs
   sha256: 80a2940e8d62cde7b783734258c841ec3950223f666aef05b6823c7b4ca274ff
   category: office
   source: https://www.opm.gov/policy-data-oversight/pay-leave/salaries-wages/salary-tables/pdf/2024/GS.pdf
-  license: Public Domain (17 USC 105)
+  license: US Gov public domain
   expect: pass
   pages: 1
   notes: tranche 1 (2026-12); group en-B
   redistribute: 'yes'
   producer: PDFlib
-  producer_raw: PDFlib+PDI 9.2.0 (.NET/Win64)
   version: '1.7'
   encrypted: false
 - id: en-b-ntrs-20190004904
   sha256: acc997c5e95ec0df6319cb35c762d132b2e4398a7aecbe91e68a1eba1dc61e95
   category: office
   source: https://ntrs.nasa.gov/api/citations/20190004904/downloads/20190004904.pdf
-  license: Public Domain (17 USC 105)
+  license: US Gov public domain
   expect: pass
   pages: 1
   notes: tranche 1 (2026-12); group en-B; may contain third-party material
   redistribute: 'no'
   producer: Microsoft Office
-  producer_raw: Microsoft® PowerPoint® 2013
   version: '1.5'
   encrypted: false
 - id: en-b-ntrs-20205003030
   sha256: bf19c63617bbc6cbd6436dee6a0de0e5b328c1541836007fe23c3b932d6aec02
   category: office
   source: https://ntrs.nasa.gov/api/citations/20205003030/downloads/SDM2021_Large-Scale_Testing_Lessons_Learned_abstract_200601_SMCB-Draft6o.pdf
-  license: Public Domain (17 USC 105)
+  license: US Gov public domain
   expect: pass
   pages: 11
   notes: tranche 1 (2026-12); group en-B
   redistribute: 'yes'
   producer: Quartz (macOS)
-  producer_raw: macOS Version 10.14.6 (Build 18G5033) Quartz PDFContext
   version: '1.4'
   encrypted: false
 - id: en-b-ntrs-20200005045
   sha256: 63e7bb2fd8caaafee7a1f82b410ce3d92565f199f815f165ad3e444213d9a8bb
   category: office
   source: https://ntrs.nasa.gov/api/citations/20200005045/downloads/20200005045.pdf
-  license: Public Domain (17 USC 105)
+  license: US Gov public domain
   expect: pass
   pages: 8
-  notes: tranche 1 (2026-12); group en-B
-  redistribute: 'yes'
+  notes: tranche 1 (2026-12); group en-B; may contain third-party material
+  redistribute: 'no'
   producer: 'www.adlibsoftware.com:'
-  producer_raw: 'www.adlibsoftware.com: CTP (6.0.3.67246) OS (Windows 2012,2,0,64)'
   version: '1.7'
   encrypted: false

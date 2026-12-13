@@ -341,16 +341,18 @@ be invented.
 `japanese`, 15 `scan`, 14 `office`, 13 `forms`. Sources and licences:
 Japanese ministries' documents and forms under the Public Data Licence
 (PDL 1.0, CC BY 4.0 compatible; 29), US federal government works
-(public domain under 17 USC 105; 26), Internet Archive public-domain
-scans (5) and National Diet Library items whose protection term has
-expired (3). Producers include Acrobat Distiller 4–24, Microsoft Word,
+(`US Gov public domain`, 17 USC 105; 26), Internet Archive scans under
+the Public Domain Mark (5) and National Diet Library items whose
+protection term has expired (3). Producers include Acrobat Distiller 4–24, Microsoft Word,
 Excel and PowerPoint, Ichitaro / JUST PDF, DocuWorks, InDesign, scanner
 software (Kodak, HP, Paper Capture) and the Internet Archive's own
 tool; 19 are encrypted with an empty user password, several use
 vertical CMaps (`Identity-V`) and fonts without `/ToUnicode`. Every
 file was checked with qpdf, Poppler and MuPDF (all pages render in
-both) and registered `expect: pass`; 6 that may contain third-party
-material are `redistribute: no`, the others `yes`. The files are in the
+both) and registered `expect: pass`; 10 that may contain third-party
+material (white papers, reports with figures or screenshots) are
+`redistribute: no`, the others `yes`. Their manifest entries carry the
+producer family, not the raw `/Producer` string. The files are in the
 private store only; the manifest records source, licence and evidence.
 
 The redaction corpus keeps its population: `compat/redaction/selection.txt`

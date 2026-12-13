@@ -22,13 +22,17 @@ branch `corpus/tranche-1` (Linux) and release-verify's run of `1ccb4f4`
 with the E2 reference (macOS 27): `update-baseline --accept-regressions`
 (the new files' pages below the threshold are new, not regressions),
 then the 511 existing records restored from the previous baseline, so
-only records were added and the aggregate and attribution counts follow
-the new population. Each was then checked with `ci-regression.py check
+only records were added. The `aggregate` (stage counts, `by_config`,
+attribution) and `meta` are the new run's, of all 574 files: they are
+not recomputed from the kept records, which differ from that run on 16
+files (`ci-regression.py check` reads `files` and `meta`, release-verify
+only `aggregate.files`). Each was then checked with `ci-regression.py check
 --require-same-env` against its run, as the nightly and release-verify
 check it: no regressions. `corpus-full-darwin-arm64.json` (macOS 26)
 was not re-measured (no macOS 26 machine) and still records the 511
-files: on macOS 26 release-verify's comparison is `incomparable` until
-it is.
+files: on macOS 26 release-verify's strict comparison uses it and
+**fails** (the new files' pages below the threshold count as
+regressions) until it is re-measured there.
 
 ## Updating a baseline
 

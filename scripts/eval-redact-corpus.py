@@ -852,6 +852,7 @@ def main():
         sys.exit(__doc__)
     kasane = os.path.abspath(sys.argv[1])
     per_category = 4
+    per_category_given = False
     out_json = None
     extra_args = []
     pages_mode = "first"
@@ -860,7 +861,7 @@ def main():
     a = sys.argv[2:]
     while a:
         if a[0] == "--per-category":
-            per_category = int(a[1]); a = a[2:]
+            per_category = int(a[1]); per_category_given = True; a = a[2:]
         elif a[0] == "--json":
             out_json = a[1]; a = a[2:]
         elif a[0] == "--redact-arg":
@@ -882,6 +883,8 @@ def main():
     skipped = []
     files = manifest()
     chosen = selected(files)
+    if chosen is not None and per_category_given:
+        sys.exit("--per-category applies only without compat/redaction/selection.txt")
     for f in pick(files, per_category) if chosen is None else chosen:
         pdf = path_of(f)
         if pdf is None:
