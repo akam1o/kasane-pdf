@@ -5,8 +5,8 @@
 //! the Adobe-Japan1 collection. Nothing is guessed: names without
 //! meaning, symbol-only cmaps, ambiguous or private-use glyphs and
 //! oversized cmaps stay unresolved. `/ToUnicode` wins for the codes it
-//! defines; a code it does not define falls back to these, as Poppler,
-//! MuPDF and pdf.js read it.
+//! defines; a code it does not define falls back to these (as Poppler,
+//! MuPDF and pdf.js read simple fonts; for composites they show nothing).
 //!
 //! Fonts: `fixtures/unicode_fallback/make_fonts.py` (synthetic boxes),
 //! `fixtures/type1_cff.bin` (see NOTICE).
@@ -417,7 +417,8 @@ fn a_tounicode_on_a_composite_font_wins_for_its_codes() {
                 1 beginbfchar <0001> <005A> endbfchar endcmap end end";
     objs.push((10, stream_obj("", cmap.as_bytes())));
     let got = text(&pdf("<00010007>", objs));
-    // CID 7 is absent from the CMap: the glyph drawn (é) decides.
+    // CID 7 is absent from the CMap: the glyph drawn (é) decides, as
+    // without a CMap (Poppler and MuPDF show nothing for it).
     assert_eq!(
         got,
         vec![

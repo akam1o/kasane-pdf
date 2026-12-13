@@ -54,9 +54,13 @@ pub(crate) struct ToUnicode {
     /// `/ToUnicode /Identity-H` (a predefined CMap *name* rather than
     /// a stream): every code maps to the scalar of the same value.
     identity: bool,
-    /// A `bfchar`/`bfrange` entry could not be read and was skipped:
+    /// A `bfchar`/`bfrange` entry whose source codes could not be read
+    /// was skipped:
     /// which codes it meant to map is not known.
     skipped: bool,
+    /// Codes (inclusive ranges) of skipped entries whose source was read
+    /// but whose destination was not: the CMap maps them, unreadably.
+    invalid: Vec<(u32, u32)>,
 }
 
 /// What a ToUnicode CMap says about one code.
@@ -136,9 +140,11 @@ impl ToUnicode {
     /// What the CMap says about `code`: its text (`Mapped("")` for a
     /// mapping to the empty string), [`CmapText::Invalid`] for a
     /// mapping that is not valid UTF-16BE (a lone surrogate), or
-    /// [`CmapText::Absent`] when it does not define the code. A CMap
-    /// that skipped a malformed entry defines no code for certain:
-    /// every code it does not map is then `Invalid`.
+    /// [`CmapText::Absent`] when it does not define the code. A code of
+    /// a skipped entry whose destination could not be read is `Invalid`;
+    /// a CMap that skipped an entry whose source codes could not be read
+    /// defines no code for certain, so every code it does not map is
+    /// then `Invalid`.
     pub(crate) fn text(&self, code: u32) -> CmapText {
         if self.identity {
             return char::from_u32(code)
@@ -148,6 +154,13 @@ impl ToUnicode {
             // UTF-16BE → String; lone surrogates make it invalid.
             Some(u16s) => String::from_utf16(u16s).map_or(CmapText::Invalid, CmapText::Mapped),
             None if self.skipped => CmapText::Invalid,
+            None if self
+                .invalid
+                .iter()
+                .any(|(lo, hi)| (*lo..=*hi).contains(&code)) =>
+            {
+                CmapText::Invalid
+            }
             None => CmapText::Absent,
         }
     }
@@ -192,8 +205,8 @@ impl ToUnicode {
             entries: Vec::new(),
             identity: false,
             skipped: false,
+            invalid: Vec::new(),
         };
-        let warnings_before = warnings.len();
         let mut seen_codespace = false;
         let mut _entry_count: u64 = 0;
 
@@ -294,7 +307,6 @@ impl ToUnicode {
         out.entries.reverse();
         out.entries.sort_by_key(|m| m.code);
         out.entries.dedup_by_key(|m| m.code);
-        out.skipped = warnings.len() > warnings_before;
         Ok(out)
     }
 }
@@ -577,7 +589,15 @@ impl<'a> Parser<'a> {
             }
             let (code, utf16) = match (hex_uint(s), decode_utf16be(d)) {
                 (Ok(c), Ok(u)) => (c as u32, u),
-                (Err(e), _) | (_, Err(e)) => {
+                (Ok(c), Err(e)) => {
+                    out.invalid.push((c as u32, c as u32));
+                    warnings.push(Warning::MalformedToUnicodeEntry {
+                        detail: format!("bfchar <{}> <{}>: {e}", lossy(s), lossy(d)),
+                    });
+                    continue;
+                }
+                (Err(e), _) => {
+                    out.skipped = true;
                     warnings.push(Warning::MalformedToUnicodeEntry {
                         detail: format!("bfchar <{}> <{}>: {e}", lossy(s), lossy(d)),
                     });
@@ -633,6 +653,7 @@ impl<'a> Parser<'a> {
                 (Ok(l), Ok(h)) => (l as u32, h as u32),
                 (Err(e), _) | (_, Err(e)) => {
                     // Skip the whole entry, third operand included.
+                    out.skipped = true;
                     warnings.push(Warning::MalformedToUnicodeEntry {
                         detail: format!("bfrange <{}> <{}>: {e}", lossy(lo_b), lossy(hi_b)),
                     });
@@ -673,6 +694,7 @@ impl<'a> Parser<'a> {
                     let base = match decode_utf16be(d) {
                         Ok(b) => b,
                         Err(e) => {
+                            out.invalid.push((lo, hi));
                             warnings.push(Warning::MalformedToUnicodeEntry {
                                 detail: format!("bfrange dst <{}>: {e}", lossy(d)),
                             });
@@ -734,9 +756,13 @@ impl<'a> Parser<'a> {
                                         code: lo.wrapping_add(count as u32),
                                         utf16be: utf16,
                                     }),
-                                    Err(e) => warnings.push(Warning::MalformedToUnicodeEntry {
-                                        detail: format!("bfrange array <{}>: {e}", lossy(d)),
-                                    }),
+                                    Err(e) => {
+                                        let c = lo.wrapping_add(count as u32);
+                                        out.invalid.push((c, c));
+                                        warnings.push(Warning::MalformedToUnicodeEntry {
+                                            detail: format!("bfrange array <{}>: {e}", lossy(d)),
+                                        })
+                                    }
                                 }
                                 count += 1;
                             }
@@ -868,6 +894,7 @@ pub(crate) fn load_tounicode(
                 entries: Vec::new(),
                 identity: true,
                 skipped: false,
+                invalid: Vec::new(),
             }));
         }
         return Err(Error::Unsupported {

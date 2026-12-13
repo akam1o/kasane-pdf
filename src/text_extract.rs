@@ -45,7 +45,8 @@
 //! # Resolution
 //!
 //! `unicode` is `Some` when the character resolved via the font's
-//! `/ToUnicode` CMap or, without one, via an encoding glyph name and
+//! `/ToUnicode` CMap or, without one or for a code it does not define,
+//! via an encoding glyph name and
 //! the Adobe glyph-name rules, the embedded program's Unicode `cmap`,
 //! or the Adobe-Japan1 collection (§9.10.2; `resolved_via` names the
 //! source — see [`ResolveKind`]). It is `None` when no source answers

@@ -17,12 +17,15 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 - Text: a code a font's `/ToUnicode` does not define falls back to the
-  font's own mapping (glyph name, embedded program, character
-  collection), as Poppler, MuPDF and pdf.js read it; it was left
-  unresolved. A mapping that is not valid UTF-16BE stays unresolved,
-  and a CMap that skipped a malformed entry still decides every code.
-  Redaction's leftover-text check searches the text readers show for
-  those codes.
+  font's own mapping, as it would without a CMap; it was left
+  unresolved. For simple fonts (glyph names) this is how Poppler, MuPDF
+  and pdf.js read it; for composite fonts (character collection,
+  embedded program) readers show nothing, and kasane-pdf now reports
+  the glyph's text. A mapping that is not valid UTF-16BE stays
+  unresolved, as does the code of an entry whose destination is
+  malformed, and every code of a CMap that skipped an entry whose
+  source is (readers fall back to glyph names there). Redaction's
+  leftover-text check searches the text now resolved.
 - Image decoders updated: `hayro-ccitt` 0.6, `hayro-jbig2` 0.5,
   `hayro-jpeg2000` 0.6 (upstream fixes to Group 3 end-of-line and
   byte-aligned rows, JBIG2 refinement, halftone and pattern regions, and

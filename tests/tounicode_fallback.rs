@@ -1,9 +1,12 @@
 //! A `/ToUnicode` CMap that does not define every code the font shows:
 //! the codes it defines take its text; a code it does not define is read
 //! as a font without a CMap reads it (glyph name, program, character
-//! collection), as Poppler, MuPDF and pdf.js read it. A mapping that
-//! cannot be read is not replaced, and neither is any code of a CMap
-//! that skipped a malformed entry.
+//! collection) — for simple fonts as Poppler, MuPDF and pdf.js read it;
+//! for a composite font readers show nothing, and kasane-pdf reads the
+//! program or collection as it does without a CMap. A mapping that
+//! cannot be read is not replaced: the code of an entry whose
+//! destination is malformed, or every code of a CMap that skipped an
+//! entry whose source is.
 
 mod common;
 
@@ -121,6 +124,7 @@ fn a_truetype_code_the_cmap_does_not_define_reads_its_encoding() {
 #[test]
 fn an_empty_mapping_is_the_cmap_s_text() {
     // A mapping to the empty string is a mapping (§9.10.3), not a gap.
+    // Poppler reads it so; MuPDF falls back to the glyph name.
     assert_eq!(
         text(&type3(cmap(&["<61> <>", "<62> <0059>"]))),
         [
@@ -152,6 +156,27 @@ fn a_cmap_that_skipped_an_entry_decides_every_code() {
         [
             (s("X"), ResolveKind::ToUnicode),
             (None, ResolveKind::Unresolved)
+        ]
+    );
+}
+
+#[test]
+fn an_entry_with_a_malformed_destination_decides_only_its_code() {
+    // The source of the second entry is known: that code stays
+    // unresolved, the others fall back (readers fall back for it too;
+    // kasane-pdf does not replace a mapping it cannot read).
+    assert_eq!(
+        text(&type3(cmap(&["<61> <0058>", "<62> <00ZZ>"]))),
+        [
+            (s("X"), ResolveKind::ToUnicode),
+            (None, ResolveKind::Unresolved)
+        ]
+    );
+    assert_eq!(
+        text(&type3(cmap(&["<61> <0058>", "<63> <00ZZ>"]))),
+        [
+            (s("X"), ResolveKind::ToUnicode),
+            (s("b"), ResolveKind::EncodingFallback)
         ]
     );
 }

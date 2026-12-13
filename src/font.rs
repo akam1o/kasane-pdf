@@ -1183,9 +1183,9 @@ impl SimpleFont {
 
     /// Resolve `code` to a Unicode string, in the priority order of
     /// §9.10.2:
-    /// 1. `/ToUnicode` CMap — if present (a code it does not map has
-    ///    no text: "if these methods fail, there is no way to
-    ///    determine").
+    /// 1. `/ToUnicode` CMap — if present, for the codes it defines (a
+    ///    mapping it cannot read has no text); a code it does not define
+    ///    goes on to 2 and 3, as Poppler, MuPDF and pdf.js read it.
     /// 2. The encoding's glyph name through the Adobe glyph-name rules.
     /// 3. An embedded program only: the glyph the code selects, through
     ///    the program's Unicode `cmap` read backwards or its `post`
@@ -1460,7 +1460,8 @@ impl Type3Font {
         self.font_matrix.a * w * 1000.0
     }
 
-    /// Code → Unicode via `/ToUnicode`; without one, the encoding's
+    /// Code → Unicode via `/ToUnicode`; without one, or for a code it
+    /// does not define, the encoding's
     /// character name through the Adobe glyph-name rules (§9.10.2
     /// method 2 applies to every simple font). Names outside the glyph
     /// list (`g12`, `a65`, `rect`) mean nothing and stay unresolved.
@@ -1489,9 +1490,12 @@ impl Type3Font {
 /// (its text, or `None` for a mapping that cannot be read), `None` when
 /// it does not define the code. §9.10.2 puts the CMap first; a code it
 /// does not define is read the way a font without one is read — its
-/// glyph name, program or character collection — as Poppler, MuPDF and
-/// pdf.js read it. A CMap that skipped a malformed entry decides every
-/// code ([`crate::tounicode::CmapText::Invalid`]).
+/// glyph name, program or character collection. For simple fonts that
+/// is how Poppler, MuPDF and pdf.js read it; for a composite font they
+/// show nothing, and the program or collection is kasane-pdf's own
+/// reading, as without a CMap. A code of an entry whose destination is
+/// malformed, or every code of a CMap that skipped an entry whose source
+/// is, stays undecided ([`crate::tounicode::CmapText::Invalid`]).
 fn tounicode_text(
     tu: &crate::tounicode::ToUnicode,
     code: u32,
@@ -2636,8 +2640,9 @@ impl CompositeFont {
         }
     }
 
-    /// Code (and its byte length) → Unicode: `/ToUnicode` when present
-    /// (a code it does not map has no text); otherwise the CID through
+    /// Code (and its byte length) → Unicode: `/ToUnicode` when present,
+    /// for the codes it defines; otherwise (and for a code it does not
+    /// define — readers show nothing for it) the CID through
     /// the font's Adobe character collection (§9.10.2 method 3) and the
     /// glyph through the embedded program (`cmap` read backwards, or the
     /// glyph name of a name-keyed CFF). When both answer and disagree
@@ -2896,8 +2901,9 @@ impl Font {
     }
 
     /// Code → Unicode string, or `None` when unresolvable.
-    /// ToUnicode first for both kinds; simple fonts fall back to
-    /// the encoding-name→AGL path, composites do not.
+    /// ToUnicode first for both kinds, for the codes it defines; then
+    /// the font's own mapping (glyph names for simple fonts, the
+    /// character collection and program for composites).
     pub(crate) fn unicode(&self, code: u32) -> Option<(String, UnicodeSource)> {
         match self {
             Font::Simple(f) => f.unicode(code as u8),
