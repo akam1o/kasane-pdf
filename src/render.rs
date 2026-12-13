@@ -3044,9 +3044,12 @@ impl<'a> Renderer<'a> {
             }
             Operation::SetTextRise(v) => self.gs.text.rise = *v,
             Operation::SetTextFont { font, size } => {
-                if !(size.is_finite() && *size > 0.0) {
+                // §9.3.1: the size is a scale factor; a negative one
+                // mirrors the glyphs (both axes), as the readers draw it.
+                // Zero would make every glyph and advance degenerate.
+                if !(size.is_finite() && *size != 0.0) {
                     return Err(Error::Structure(format!(
-                        "Tf size {size} is not a positive finite number"
+                        "Tf size {size} is not a finite non-zero number"
                     )));
                 }
                 let f = crate::font::load_font(self.doc, &self.resources, font, self.limits)?;
@@ -3795,9 +3798,9 @@ impl<'a> Renderer<'a> {
                     let size = self.doc.deref(&arr[1])?.as_number().ok_or_else(|| {
                         Error::Structure("ExtGState /Font size must be a number".into())
                     })?;
-                    if !(size.is_finite() && size > 0.0) {
+                    if !(size.is_finite() && size != 0.0) {
                         return Err(Error::Structure(format!(
-                            "ExtGState /Font size {size} is not a positive finite number"
+                            "ExtGState /Font size {size} is not a finite non-zero number"
                         )));
                     }
                     let fobj = self.doc.deref(&arr[0])?;
@@ -8308,7 +8311,7 @@ impl<'a> Renderer<'a> {
             .font
             .clone()
             .ok_or_else(|| Error::Structure("Tj before Tf — no font selected".into()))?;
-        if !(self.gs.text.font_size.is_finite() && self.gs.text.font_size > 0.0) {
+        if !(self.gs.text.font_size.is_finite() && self.gs.text.font_size != 0.0) {
             return Err(Error::Structure("Tj before Tf — no font size".into()));
         }
         let mut pos = 0;
@@ -8335,7 +8338,7 @@ impl<'a> Renderer<'a> {
             .font
             .clone()
             .ok_or_else(|| Error::Structure("TJ before Tf — no font selected".into()))?;
-        if !(self.gs.text.font_size.is_finite() && self.gs.text.font_size > 0.0) {
+        if !(self.gs.text.font_size.is_finite() && self.gs.text.font_size != 0.0) {
             return Err(Error::Structure("TJ before Tf — no font size".into()));
         }
         for item in items {

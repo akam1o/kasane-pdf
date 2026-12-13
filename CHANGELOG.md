@@ -14,6 +14,11 @@ versions follow [Semantic Versioning](https://semver.org/).
   image or a `/Matte` of the wrong length is a structure error;
   `/Matte` on an Indexed image stays unsupported. Redaction still
   refuses to rewrite such an image.
+- Rendering and text: a negative `Tf` size (§9.3.1: a scale factor)
+  mirrors the glyphs on both axes and runs the advance the other way,
+  as the readers draw it; it was refused as a structure error. A zero
+  size stays an error. Redaction refuses such text as unsupported (its
+  walker measures glyphs drawn upright).
 
 ### Changed
 - Image decoders updated: `hayro-ccitt` 0.6, `hayro-jbig2` 0.5,
