@@ -1196,7 +1196,7 @@ impl SimpleFont {
     pub(crate) fn unicode(&self, code: u8) -> Option<(String, UnicodeSource)> {
         if let Some(tu) = &self.tounicode {
             return tu
-                .decode(code as u32)
+                .decode(code as u32, 1)
                 .map(|s| (s, UnicodeSource::ToUnicode));
         }
         if let Some(t) = self.glyph_name(code).and_then(glyph_name_text) {
@@ -1465,7 +1465,7 @@ impl Type3Font {
     pub(crate) fn unicode(&self, code: u8) -> Option<(String, UnicodeSource)> {
         if let Some(tu) = &self.tounicode {
             return tu
-                .decode(code as u32)
+                .decode(code as u32, 1)
                 .map(|s| (s, UnicodeSource::ToUnicode));
         }
         let name = std::str::from_utf8(self.encoding[code as usize].as_deref()?).ok()?;
@@ -1754,7 +1754,7 @@ impl Type1Font {
     pub(crate) fn unicode(&self, code: u8) -> Option<(String, UnicodeSource)> {
         if let Some(tu) = &self.tounicode {
             return tu
-                .decode(code as u32)
+                .decode(code as u32, 1)
                 .map(|s| (s, UnicodeSource::ToUnicode));
         }
         let name = match self.glyph_name_bytes(code) {
@@ -2297,13 +2297,11 @@ fn load_composite_font(
     let tounicode = crate::tounicode::load_tounicode(doc, dict, limits)?;
     if let Some(t) = &tounicode {
         let two_byte = cmap.as_ref().map(|c| c.is_two_byte()).unwrap_or(true);
-        if two_byte && t.code_len() != 2 {
+        if two_byte && !t.has_width(2) {
             return Err(Error::Unsupported {
                 feature: "ToUnicode codespace",
-                detail: format!(
-                    "Type 0 ToUnicode must use 2-byte codes; got {}-byte",
-                    t.code_len()
-                ),
+                detail: "Type 0 ToUnicode must declare 2-byte codes; it declares 1-byte codes only"
+                    .into(),
             });
         }
     }
@@ -2623,7 +2621,7 @@ impl CompositeFont {
     /// font drawn with the CJK fallback has no program of its own.
     pub(crate) fn unicode(&self, code: u32, len: usize) -> Option<(String, UnicodeSource)> {
         if let Some(tu) = &self.tounicode {
-            return tu.decode(code).map(|s| (s, UnicodeSource::ToUnicode));
+            return tu.decode(code, len).map(|s| (s, UnicodeSource::ToUnicode));
         }
         let cid = self.cid(code, len);
         let from_collection = self.collection.and_then(|m| m.get(&cid)).cloned();

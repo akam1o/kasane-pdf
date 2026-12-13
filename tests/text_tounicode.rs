@@ -617,3 +617,48 @@ fn tounicode_size_limit() {
     .unwrap_err();
     assert!(matches!(err, Error::LimitExceeded { .. }), "{err:?}");
 }
+
+#[test]
+fn a_mixed_codespace_maps_each_code_by_its_width() {
+    // A codespace of 1-byte <00>–<EF> beside 2-byte <F000>–<FFFF>, as
+    // Distiller writes for simple fonts (Adobe TN 5014 allows mixed
+    // widths): the font's 1-byte codes take the 1-byte entries; the
+    // 2-byte entry for 0x0041 is another code and does not apply.
+    let cmap = b"begincmap
+        2 begincodespacerange
+        <00> <EF>
+        <F000> <FFFF>
+        endcodespacerange
+        3 beginbfchar
+        <41> <0058>
+        <0041> <0059>
+        <F041> <005A>
+        endbfchar
+        1 beginbfrange
+        <42> <43> <0061>
+        endbfrange
+        endcmap";
+    let pdf = pdf_with_font(b"BT /F1 20 Tf 10 80 Td (ABC) Tj ET", Some(cmap));
+    let doc = Document::from_bytes(&pdf).unwrap();
+    let t = extract_text(&doc, &doc.pages()[0], &TextOptions::default()).unwrap();
+    let got: Vec<_> = t.chars.iter().map(|c| c.unicode.as_deref()).collect();
+    assert_eq!(got, [Some("X"), Some("a"), Some("b")]);
+}
+
+#[test]
+fn a_mixed_codespace_entry_of_an_undeclared_width_is_refused() {
+    // Only 1- and 2-byte codes are declared; a 3-byte source is not one.
+    let cmap = b"begincmap
+        2 begincodespacerange
+        <00> <EF>
+        <F000> <FFFF>
+        endcodespacerange
+        1 beginbfchar
+        <F00041> <0058>
+        endbfchar
+        endcmap";
+    let pdf = pdf_with_font(b"BT /F1 20 Tf 10 80 Td (A) Tj ET", Some(cmap));
+    let doc = Document::from_bytes(&pdf).unwrap();
+    let e = extract_text(&doc, &doc.pages()[0], &TextOptions::default()).unwrap_err();
+    assert!(matches!(e, Error::Unsupported { .. }), "{e:?}");
+}

@@ -6,6 +6,13 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- Text and rendering: a `/ToUnicode` CMap whose codespace mixes 1- and
+  2-byte ranges (Adobe TN 5014; Distiller writes `<00> <EF>` beside
+  `<F000> <FFFF>` for simple fonts) is read — each mapping keeps its
+  source's width and a code takes the mapping of its own width. It was
+  refused as unsupported, failing the page.
+
 ### Changed
 - Image decoders updated: `hayro-ccitt` 0.6, `hayro-jbig2` 0.5,
   `hayro-jpeg2000` 0.6 (upstream fixes to Group 3 end-of-line and

@@ -1775,3 +1775,31 @@ fn redaction_refuses_vertical_text() {
         "{r:?}"
     );
 }
+
+#[test]
+fn a_mixed_codespace_on_a_composite_font_maps_two_byte_codes() {
+    // Identity-H codes are 2 bytes: the CMap's 2-byte entry for 0x0041
+    // applies, its 1-byte entry for 0x41 does not.
+    let cmap = b"begincmap
+        2 begincodespacerange
+        <00> <7F>
+        <8000> <FFFF>
+        endcodespacerange
+        2 beginbfchar
+        <41> <0058>
+        <0041> <0059>
+        endbfchar
+        endcmap";
+    let bytes = pdf_type0(
+        b"BT /F1 24 Tf 20 60 Td <0041> Tj ET",
+        "Identity-H",
+        "CIDFontType2",
+        Some(None),
+        None,
+        None,
+        Some(cmap),
+        "",
+    );
+    let t = extract_bytes(&bytes).unwrap();
+    assert_eq!(t.chars[0].unicode.as_deref(), Some("Y"));
+}
