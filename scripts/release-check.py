@@ -72,7 +72,7 @@ FULL_EVENTS = {"push", "workflow_dispatch"}
 PR = ".github/workflows/pr.yml"
 NIGHTLY = ".github/workflows/nightly.yml"
 CODEQL = ".github/workflows/codeql-release.yml"
-CORPUS_JOB = "full compatibility + round-trip (511)"
+CORPUS_JOB = "full compatibility + round-trip (574)"
 CORPUS_STEPS = ("redaction corpus —", "full run", "regression check")
 
 
