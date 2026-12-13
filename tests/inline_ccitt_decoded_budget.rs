@@ -70,13 +70,18 @@ fn the_accepted_trial_is_paid_besides_the_render() {
 #[test]
 fn a_discarded_trial_is_paid() {
     // The first EI ends the data after 8 of 16 rows: discarded (8
-    // bytes). The second takes in ` EI ` as data too (read as codes that
-    // leave the rows as they are), then 16 more V0: the image is closed
-    // (16), and the render decodes it (16).
-    let (pdf, content) = page(b"\xff EI \xff\xff EI Q");
+    // bytes). The second takes in ` EI ` as data too, which is not valid
+    // Group 4 data (the decoder rejects damaged data): discarded as well,
+    // after its 8 rows. Before the second trial the whole image must
+    // still fit what the first left; then the parse fails on the data.
+    // (Strict decoding makes ` EI ` invalid data, so this no longer
+    // covers a discarded trial followed by an accepted one.)
+    let (pdf, content) = page(b"\xff EI \xff EI Q");
     let (n, r) = first_beyond_the_budget(&pdf);
-    r.unwrap();
-    assert_eq!(n, content + 8 + IMAGE + IMAGE);
+    assert_eq!(n, content + 8 + IMAGE);
+    assert!(matches!(r, Err(Error::Parse(_))), "{r:?}");
+    // One byte less: refused for the budget at the second trial.
+    assert!(refused(&render(&pdf, n - 1)));
 }
 
 #[test]

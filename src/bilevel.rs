@@ -12,13 +12,20 @@
 //! `/Decode [1 0]` and `/ImageMask` then apply to these samples exactly
 //! as they would to raw 1 bpc data.
 //!
-//! Safety: both crates are `#![forbid(unsafe_code)]` and bound every
-//! internal bitmap to 65 535 × 65 535; on top of that the page bitmap
-//! here is allocated only after `/Width` × `/Height` pass the
+//! Safety: both crates are `#![forbid(unsafe_code)]`; JBIG2 bitmaps are
+//! bounded to 2²² pixels a side and the decoder's working memory to
+//! `max_total_decoded_bytes`. On top of that the page bitmap here is
+//! allocated only after `/Width` × `/Height` pass the
 //! `max_image_dimension` / `max_image_total_samples` / `max_image_bytes`
 //! limits, the JBIG2 page size must equal the dictionary's, every pixel
 //! write is clipped to the buffer, and a stream that does not deliver
 //! every row fails rather than yielding a partial image.
+//!
+//! Both decoders run in their strict modes: data that violates T.4 /
+//! T.6 / T.88 (a damaged CCITT row, a run past the row's end, a reserved
+//! JBIG2 flag) is an error, never decoded into a guess — image redaction
+//! rewrites these samples, and the readers repair damaged data each in
+//! their own way.
 
 use crate::error::Error;
 use crate::limits::Limits;
@@ -106,36 +113,23 @@ impl PackedRows {
     }
 }
 
-impl hayro_jbig2::Decoder for PackedRows {
-    fn push_pixel(&mut self, black: bool) {
-        if black {
-            self.black(1);
-        } else {
-            self.white(1);
-        }
-    }
-    fn push_pixel_chunk(&mut self, black: bool, chunk_count: u32) {
-        let n = chunk_count.saturating_mul(8);
-        if black {
-            self.black(n);
-        } else {
-            self.white(n);
-        }
-    }
-    fn next_line(&mut self) {
-        PackedRows::next_line(self);
-    }
-}
-
 impl hayro_ccitt::Decoder for PackedRows {
-    fn push_pixels(&mut self, white: bool, count: u32) {
-        if white {
-            self.white(count);
-        } else {
-            self.black(count);
+    /// A row as the ascending positions where its colour changes,
+    /// starting from white.
+    fn push_row(&mut self, changes: &[u32]) {
+        let mut black = false;
+        for &at in changes {
+            let count = at.saturating_sub(self.x);
+            if black {
+                self.black(count);
+            } else {
+                self.white(count);
+            }
+            black = !black;
         }
-    }
-    fn next_line(&mut self) {
+        if black {
+            self.black(self.width.saturating_sub(self.x));
+        }
         PackedRows::next_line(self);
     }
 }
@@ -150,7 +144,10 @@ pub(crate) fn jbig2_decode(
     height: u32,
     limits: &Limits,
 ) -> Result<Vec<u8>, Error> {
-    let image = jbig2_image(data, globals)?;
+    let settings = jbig2_settings(limits);
+    let globals = jbig2_globals(globals, &settings, limits)?;
+    let mut file = None;
+    let image = jbig2_page(data, globals.as_ref(), &settings, &mut file, limits)?;
     if image.width() != width || image.height() != height {
         return Err(Error::Structure(format!(
             "JBIG2 page is {}x{} but the image dictionary says {width}x{height}",
@@ -178,7 +175,10 @@ pub(crate) fn jbig2_decode_recovering(
     height: u32,
     limits: &Limits,
 ) -> Result<(Vec<u8>, Option<PageSize>), Error> {
-    let image = jbig2_image(data, globals)?;
+    let settings = jbig2_settings(limits);
+    let globals = jbig2_globals(globals, &settings, limits)?;
+    let mut file = None;
+    let image = jbig2_page(data, globals.as_ref(), &settings, &mut file, limits)?;
     let page = (image.width(), image.height());
     if page == (width, height) {
         return Ok((jbig2_rows(&image, limits)?, None));
@@ -209,40 +209,104 @@ pub(crate) fn jbig2_decode_recovering(
     Ok((rows, Some(page)))
 }
 
-fn jbig2_image<'a>(
+/// A JBIG2 decoder error: the decoder's memory limit is the decoded-bytes
+/// limit, anything else is the data's fault.
+fn jbig2_error(e: hayro_jbig2::DecodeError, limits: &Limits, what: &str) -> Error {
+    match e {
+        hayro_jbig2::DecodeError::MemoryLimitExceeded => Error::LimitExceeded {
+            limit: "max_total_decoded_bytes",
+            max: limits.max_total_decoded_bytes,
+        },
+        e => Error::Parse(format!("JBIG2Decode: {what}{e}")),
+    }
+}
+
+/// The decoder's settings: data that violates T.88 is an error, never
+/// decoded into a guess (as with CCITT). Decoding the globals and
+/// decoding the page may each hold up to `max_total_decoded_bytes` of
+/// working memory; that memory is not charged to the operation's
+/// decoded-bytes budget (the page's rows are).
+fn jbig2_settings(limits: &Limits) -> hayro_jbig2::DecodeSettings {
+    hayro_jbig2::DecodeSettings {
+        strict: true,
+        memory_limit: Some(usize::try_from(limits.max_total_decoded_bytes).unwrap_or(usize::MAX)),
+        cancel: None,
+    }
+}
+
+/// The decoded `/JBIG2Globals` segments.
+fn jbig2_globals(
+    globals: Option<&[u8]>,
+    settings: &hayro_jbig2::DecodeSettings,
+    limits: &Limits,
+) -> Result<Option<hayro_jbig2::Globals>, Error> {
+    globals
+        .map(|g| hayro_jbig2::Globals::new(g, settings))
+        .transpose()
+        .map_err(|e| jbig2_error(e, limits, "/JBIG2Globals: "))
+}
+
+/// The page `data` holds. `file` keeps a file-organisation stream's
+/// parsed segments alive for the page that borrows them.
+fn jbig2_page<'a>(
     data: &'a [u8],
-    globals: Option<&'a [u8]>,
-) -> Result<hayro_jbig2::Image<'a>, Error> {
+    globals: Option<&'a hayro_jbig2::Globals>,
+    settings: &hayro_jbig2::DecodeSettings,
+    file: &'a mut Option<hayro_jbig2::File<'a>>,
+    limits: &Limits,
+) -> Result<hayro_jbig2::Page<'a>, Error> {
     // §7.4.7 says the embedded stream carries segments only, yet some
     // producers prepend the T.88 Annex D.4 file header (`97 4A 42 32 0D
     // 0A 1A 0A`). Its signature is unambiguous, so such a stream is read
     // in the file organisation instead of being refused as a bad segment.
     const FILE_HEADER: &[u8] = b"\x97JB2\r\n\x1a\n";
-    if data.starts_with(FILE_HEADER) {
-        if globals.is_some() {
-            return Err(Error::Structure(
-                "JBIG2Decode: stream has a file header and /JBIG2Globals (the globals cannot be placed)".into(),
-            ));
-        }
-        hayro_jbig2::Image::new(data)
-    } else {
-        hayro_jbig2::Image::new_embedded(data, globals)
+    let err = |e| jbig2_error(e, limits, "");
+    if !data.starts_with(FILE_HEADER) {
+        return hayro_jbig2::Page::new_embedded(data, globals, settings).map_err(err);
     }
-    .map_err(|e| Error::Parse(format!("JBIG2Decode: {e}")))
+    if globals.is_some() {
+        return Err(Error::Structure(
+            "JBIG2Decode: stream has a file header and /JBIG2Globals (the globals cannot be placed)".into(),
+        ));
+    }
+    let f = file.insert(hayro_jbig2::File::new(data, settings).map_err(err)?);
+    // One image is one page: which page of several to draw is not said.
+    match f.page_count() {
+        1 => Ok(f.page(0).expect("one page")),
+        n => Err(Error::Structure(format!(
+            "JBIG2Decode: stream in the file organisation has {n} pages, an image is one"
+        ))),
+    }
 }
 
 /// The page's packed rows (0 = black), all of them, within `limits`.
-fn jbig2_rows(image: &hayro_jbig2::Image<'_>, limits: &Limits) -> Result<Vec<u8>, Error> {
+fn jbig2_rows(image: &hayro_jbig2::Page<'_>, limits: &Limits) -> Result<Vec<u8>, Error> {
     let (width, height) = (image.width(), image.height());
+    // The limits are checked on the page's size before it is decoded.
     let mut rows = PackedRows::new(width, height, limits)?;
-    image
-        .decode(&mut rows)
-        .map_err(|e| Error::Parse(format!("JBIG2Decode: {e}")))?;
-    if rows.y < height {
+    let bitmap = image.decode().map_err(|e| jbig2_error(e, limits, ""))?;
+    if (bitmap.width(), bitmap.height()) != (width, height) {
         return Err(Error::Parse(format!(
-            "JBIG2Decode: page delivered {} of {height} rows",
-            rows.y
+            "JBIG2Decode: page decoded as {}x{}, declared {width}x{height}",
+            bitmap.width(),
+            bitmap.height()
         )));
+    }
+    // Words of 32 pixels, the first in the most significant bit, black
+    // as 1; bits past the width are unspecified and stay white here.
+    for (y, words) in bitmap.rows().enumerate() {
+        let row = &mut rows.data[y * rows.row_bytes..][..rows.row_bytes];
+        for (i, b) in row.iter_mut().enumerate() {
+            let black = words
+                .get(i / 4)
+                .map_or(0, |w| (w >> (24 - 8 * (i % 4))) as u8);
+            *b = !black;
+        }
+        if width % 8 != 0 {
+            if let Some(last) = row.last_mut() {
+                *last |= 0xFF >> (width % 8);
+            }
+        }
     }
     Ok(rows.data)
 }
@@ -350,20 +414,23 @@ pub(crate) fn ccitt_decode_measured(
     let encoding = match p.k {
         k if k < 0 => hayro_ccitt::EncodingMode::Group4,
         0 => hayro_ccitt::EncodingMode::Group3_1D,
-        k => hayro_ccitt::EncodingMode::Group3_2D { k: k as u32 },
+        _ => hayro_ccitt::EncodingMode::Group3_2D,
     };
     let rows_to_decode = if p.rows > 0 { p.rows } else { height };
     let mut rows = PackedRows::new(width, height, limits)?;
-    let mut ctx = hayro_ccitt::DecoderContext::new(hayro_ccitt::DecodeSettings {
+    let settings = hayro_ccitt::DecodeSettings {
         columns: width,
         rows: rows_to_decode,
         end_of_block: p.end_of_block,
         end_of_line: p.end_of_line,
         rows_are_byte_aligned: p.byte_align,
         encoding,
-        invert_black: false,
-    });
-    let result = hayro_ccitt::decode(data, &mut rows, &mut ctx);
+        // A damaged row is an error, not repaired (see
+        // `/DamagedRowsBeforeError` in `ccitt_parms`).
+        strict: true,
+        cancel: None,
+    };
+    let result = hayro_ccitt::decode(data, &mut rows, &settings);
     *decoded = rows.y.min(height) as u64 * rows.row_bytes as u64;
     // A fault after every row the image needs has been delivered (e.g.
     // garbage past the EOFB, or /Rows larger than /Height) changes no

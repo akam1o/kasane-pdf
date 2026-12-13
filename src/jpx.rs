@@ -101,7 +101,9 @@ pub(crate) fn decode(
     let decoded = image
         .decode(&mut ctx)
         .map_err(|e| Error::Parse(format!("JPXDecode: {e:?}")))?;
-    let buf = decoded.data_u8();
+    let buf = decoded
+        .data_u8()
+        .map_err(|e| Error::Parse(format!("JPXDecode: {e:?}")))?;
     let expect = samples as usize * channels;
     if buf.len() != expect {
         return Err(Error::Parse(format!(
