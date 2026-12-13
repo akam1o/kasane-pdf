@@ -22,6 +22,13 @@ measurements are not all `success` or `empty` is `incomplete` and fails
 the comparison. The results here predate the states (v0.11 V1); the
 comparison requires them of every new run regardless.
 
+`selection.txt` lists the files evaluated (one manifest id a line, in
+evaluation order); `scripts/eval-redact-corpus.py` evaluates exactly
+those, and `--per-category` applies only without it. It holds the
+selection these results were measured on, so growing the corpus does
+not change the redaction population: a file joins by being added there,
+with the results re-measured and reviewed.
+
 | file | what |
 |---|---|
 | `eval-default.json` | `scripts/eval-redact-corpus.py`, default options |

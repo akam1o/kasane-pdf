@@ -7,6 +7,19 @@ versions follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- Rendering: a soft mask's `/Matte` (ISO 32000-1 §11.6.5.3) is read: the
+  image's colour, preblended with the matte colour, is un-blended,
+  c = m + (c′ − m)/α, on the decoded values in the image's own colour
+  space before conversion, at 16-bit precision whatever the image's
+  depth (it was refused as unsupported). A mask of another size than its
+  image or a `/Matte` of the wrong length is a structure error;
+  `/Matte` on an Indexed image stays unsupported. Redaction still
+  refuses to rewrite such an image.
+- Rendering and text: a negative `Tf` size (§9.3.1: a scale factor)
+  mirrors the glyphs on both axes and runs the advance the other way,
+  as the readers draw it; it was refused as a structure error. A zero
+  size stays an error. Redaction refuses such text as unsupported (its
+  walker measures glyphs drawn upright).
 - The writers keep a document's encryption: `rewrite`, `rewrite_with`,
   `Edit::rewrite`, `Edit::save_incremental` and
   `Edit::save_incremental_checked` write an encrypted document (Standard

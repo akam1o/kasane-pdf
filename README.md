@@ -338,7 +338,7 @@ consults fonts installed on the host system.
 ## Compatibility
 
 Support is measured, not asserted. The compatibility runner
-(`compat/runner`) processes a corpus of 511 PDFs drawn from public
+(`compat/runner`) processes a corpus of 574 PDFs drawn from public
 test suites (pdf.js, PDFium, veraPDF, Poppler, pdfbox) and real-world
 documents (arXiv papers, government forms, browser prints, scans,
 Japanese documents), and cross-checks against Poppler and qpdf. The
@@ -393,8 +393,8 @@ and the remaining blockers are in
 - **Rendering gaps:** a shading pattern's `/ExtGState` override,
   transfer functions other than `/Default`, non-embedded CJK fonts
   outside the Adobe-Japan1
-  fallback, Type 3 fonts in text clipping modes, `/Matte`
-  pre-blended soft masks, non-default transfer functions. ICC profiles
+  fallback, Type 3 fonts in text clipping modes, `/Matte` on an
+  Indexed image's soft mask, non-default transfer functions. ICC profiles
   the engine cannot evaluate exactly fall back to the alternate space
   and are reported.
 - **No colour management** beyond exact matrix/TRC ICC profiles; no

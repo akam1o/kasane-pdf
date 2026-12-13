@@ -3044,9 +3044,12 @@ impl<'a> Renderer<'a> {
             }
             Operation::SetTextRise(v) => self.gs.text.rise = *v,
             Operation::SetTextFont { font, size } => {
-                if !(size.is_finite() && *size > 0.0) {
+                // §9.3.1: the size is a scale factor; a negative one
+                // mirrors the glyphs (both axes), as the readers draw it.
+                // Zero would make every glyph and advance degenerate.
+                if !(size.is_finite() && *size != 0.0) {
                     return Err(Error::Structure(format!(
-                        "Tf size {size} is not a positive finite number"
+                        "Tf size {size} is not a finite non-zero number"
                     )));
                 }
                 let f = crate::font::load_font(self.doc, &self.resources, font, self.limits)?;
@@ -3795,9 +3798,9 @@ impl<'a> Renderer<'a> {
                     let size = self.doc.deref(&arr[1])?.as_number().ok_or_else(|| {
                         Error::Structure("ExtGState /Font size must be a number".into())
                     })?;
-                    if !(size.is_finite() && size > 0.0) {
+                    if !(size.is_finite() && size != 0.0) {
                         return Err(Error::Structure(format!(
-                            "ExtGState /Font size {size} is not a positive finite number"
+                            "ExtGState /Font size {size} is not a finite non-zero number"
                         )));
                     }
                     let fobj = self.doc.deref(&arr[0])?;
@@ -5481,8 +5484,8 @@ impl<'a> Renderer<'a> {
     /// `/ImageMask` stencils in the fill colour, `/SMask` soft masks
     /// (straight alpha; nearest-resampled when the mask size differs)
     /// and stencil / colour-key `/Mask`. Refused: `/OC`,
-    /// `/SMaskInData ≠ 0`, `/Matte` (pre-blended soft masks) and
-    /// non-separable blend modes.
+    /// `/SMaskInData ≠ 0` on a non-JPX image and non-separable blend
+    /// modes.
     fn do_image(&mut self, dict: &Dict, raw: &[u8], name: &[u8]) -> Result<(), Error> {
         self.paint_image(dict, raw, name)
     }
@@ -6167,7 +6170,33 @@ impl<'a> Renderer<'a> {
             _ => None,
         };
         let paints_nothing = cs.paints_nothing();
-        let mut conv = SampleConverter::new(cs.clone(), bpc, &decode, self.paint_target)?;
+        let max_sample = (1u64 << bpc) - 1;
+        // §11.6.5.3: a soft mask with /Matte says the colour samples were
+        // preblended with the matte colour, c′ = m + α·(c − m). They are
+        // un-blended here, c = m + (c′ − m)/α, on the decoded values in
+        // the image's own colour space before any conversion, with the
+        // mask's alpha on the image's grid, which is then also the alpha
+        // applied below. The result goes to the converter as a 16-bit
+        // sample over the same /Decode range, so a low bit depth is not
+        // rounded back to its few levels (a 2-bit sample un-blended at
+        // α 0.6 lies between them).
+        let matte = match smask_obj.as_ref().and_then(|o| o.as_stream()) {
+            Some((sd, _)) if sd.contains_key(b"Matte".as_slice()) => {
+                let m = matte_samples(dict, sd, &cs, ncomps, &decode, self.doc)?;
+                let alpha = self.decode_soft_mask(smask_obj.as_ref().expect("a stream"), w, h)?;
+                Some((m, alpha))
+            }
+            _ => None,
+        };
+        // The sample depth the converter reads: 16 bits for un-blended
+        // samples.
+        let conv_max = if matte.is_some() { 65535 } else { max_sample };
+        let mut conv = SampleConverter::new(
+            cs.clone(),
+            if matte.is_some() { 16 } else { bpc },
+            &decode,
+            self.paint_target,
+        )?;
         let mut comps = vec![0u32; ncomps];
         // /SMaskInData 2 (Table 87, §7.4.9): the colour channels are
         // premultiplied with the opacity channel — preblended with a
@@ -6177,7 +6206,6 @@ impl<'a> Renderer<'a> {
             Some(j) if smask_in_data == 2 => j.alpha.as_deref(),
             _ => None,
         };
-        let max_sample = (1u64 << bpc) - 1;
         for y in 0..h {
             let row_bit = y as u64 * row_bytes * 8;
             for x in 0..w {
@@ -6185,6 +6213,7 @@ impl<'a> Renderer<'a> {
                 for (c, slot) in comps.iter_mut().enumerate() {
                     *slot = read_bits(&data, base + c as u64 * bpc as u64, bpc);
                 }
+                // Before un-blending: a colour key matches stored samples.
                 let masked = color_key
                     .as_ref()
                     .map(|r| {
@@ -6194,10 +6223,24 @@ impl<'a> Renderer<'a> {
                             .all(|(v, (lo, hi))| *v >= *lo && *v <= *hi)
                     })
                     .unwrap_or(false);
+                if let Some((m, alpha)) = &matte {
+                    let a = alpha[y * w + x];
+                    for ((v, mc), (lo, hi)) in comps.iter_mut().zip(m).zip(&decode) {
+                        let t = *v as f64 / max_sample as f64;
+                        // A constant component (lo = hi) stays as it is.
+                        if hi == lo || a == 0 {
+                            *v = (t * 65535.0).round() as u32;
+                            continue;
+                        }
+                        let c = lo + t * (hi - lo);
+                        let u = mc + (c - mc) * 255.0 / a as f64;
+                        *v = ((u - lo) / (hi - lo) * 65535.0).round().clamp(0.0, 65535.0) as u32;
+                    }
+                }
                 if let Some(a) = premultiplied.and_then(|al| al.get(y * w + x)).copied() {
                     if a != 0 && a != 255 {
                         for v in comps.iter_mut() {
-                            *v = (*v as u64 * 255 / a as u64).min(max_sample) as u32;
+                            *v = (*v as u64 * 255 / a as u64).min(conv_max) as u32;
                         }
                     }
                 }
@@ -6230,7 +6273,13 @@ impl<'a> Renderer<'a> {
             // mask's resolution — capped at what the page raster shows
             // and at the image limits — with the image's colour samples
             // repeated (nearest) onto that grid.
-            let (tw, th) = self.soft_mask_grid(sm, w, h)?;
+            // A /Matte mask is applied on the image's grid, where the
+            // colour was un-blended with it.
+            let (tw, th) = if matte.is_some() {
+                (w, h)
+            } else {
+                self.soft_mask_grid(sm, w, h)?
+            };
             if (tw, th) != (w, h) {
                 let mut up = vec![0u8; tw * th * 4];
                 for y in 0..th {
@@ -6252,7 +6301,10 @@ impl<'a> Renderer<'a> {
                     rgba: up,
                 });
             }
-            let alpha = self.decode_soft_mask(sm, w, h)?;
+            let alpha = match matte {
+                Some((_, alpha)) => alpha,
+                None => self.decode_soft_mask(sm, w, h)?,
+            };
             for (i, a) in alpha.iter().enumerate() {
                 rgba[i * 4 + 3] = mul255(rgba[i * 4 + 3], *a);
             }
@@ -6381,8 +6433,8 @@ impl<'a> Renderer<'a> {
 
     /// Decode an image `/SMask` (§11.6.5.3) into a `w × h` alpha
     /// plane (0–255), nearest-resampled when the mask's own size
-    /// differs. The mask must be a one-component image; `/Matte`
-    /// (pre-blended colour) is refused rather than approximated.
+    /// differs. The mask must be a one-component image; its `/Matte`
+    /// is read by the image (see `matte_samples`).
     /// `sm`: the image's /SMask, resolved.
     /// `decode_image_source` has already turned a null /SMask, and
     /// (recovering) any other non-stream value, into no soft mask.
@@ -6396,12 +6448,6 @@ impl<'a> Renderer<'a> {
                     "image /SMask is not an image XObject".into(),
                 ));
             }
-        }
-        if sd.contains_key(b"Matte".as_slice()) {
-            return Err(Error::Unsupported {
-                feature: "pre-blended soft-mask image (/Matte)",
-                detail: "un-premultiplying against /Matte is not implemented".into(),
-            });
         }
         // A JPX-encoded soft mask: one 8-bit channel from the codestream.
         let sm_filters = crate::filter::normalize_filters(sd.get(b"Filter".as_slice()))?;
@@ -8282,7 +8328,7 @@ impl<'a> Renderer<'a> {
             .font
             .clone()
             .ok_or_else(|| Error::Structure("Tj before Tf — no font selected".into()))?;
-        if !(self.gs.text.font_size.is_finite() && self.gs.text.font_size > 0.0) {
+        if !(self.gs.text.font_size.is_finite() && self.gs.text.font_size != 0.0) {
             return Err(Error::Structure("Tj before Tf — no font size".into()));
         }
         let mut pos = 0;
@@ -8309,7 +8355,7 @@ impl<'a> Renderer<'a> {
             .font
             .clone()
             .ok_or_else(|| Error::Structure("TJ before Tf — no font selected".into()))?;
-        if !(self.gs.text.font_size.is_finite() && self.gs.text.font_size > 0.0) {
+        if !(self.gs.text.font_size.is_finite() && self.gs.text.font_size != 0.0) {
             return Err(Error::Structure("TJ before Tf — no font size".into()));
         }
         for item in items {
@@ -9621,6 +9667,48 @@ struct ImageSource {
     w: u32,
     h: u32,
     rgba: Vec<u8>,
+}
+
+/// The matte colour of a soft mask's `/Matte` (§11.6.5.3): one value
+/// per colour component of `image`, in its colour space (the range its
+/// `/Decode` maps samples to, which the matte need not lie in). The mask
+/// must have the image's size; an Indexed image has no colour
+/// components to un-blend.
+fn matte_samples(
+    image: &Dict,
+    mask: &Dict,
+    cs: &ColorSpace,
+    ncomps: usize,
+    decode: &[(f64, f64)],
+    doc: &Document,
+) -> Result<Vec<f64>, Error> {
+    if matches!(cs, ColorSpace::Indexed { .. }) {
+        return Err(Error::Unsupported {
+            feature: "pre-blended soft-mask image (/Matte)",
+            detail: "on an Indexed image".into(),
+        });
+    }
+    let dim = |d: &Dict, k: &[u8]| d.get(k).and_then(|o| o.as_i64());
+    if dim(mask, b"Width") != dim(image, b"Width") || dim(mask, b"Height") != dim(image, b"Height")
+    {
+        return Err(Error::Structure(
+            "a soft mask with /Matte must have its image's /Width and /Height".into(),
+        ));
+    }
+    let values: Vec<f64> = match mask.get(b"Matte".as_slice()).map(|o| doc.deref(o)) {
+        Some(Ok(Object::Array(a))) => a
+            .iter()
+            .filter_map(|o| doc.deref(o).ok().and_then(|o| o.as_number()))
+            .collect(),
+        _ => Vec::new(),
+    };
+    if values.len() != ncomps || decode.len() != ncomps {
+        return Err(Error::Structure(format!(
+            "soft mask /Matte has {} numbers, the image {ncomps} colour components",
+            values.len()
+        )));
+    }
+    Ok(values)
 }
 
 /// Read `bpc` bits (1/2/4/8/16) at bit offset `bit` (MSB first, as

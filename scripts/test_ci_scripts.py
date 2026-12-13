@@ -954,7 +954,7 @@ class ReleaseCheck(unittest.TestCase):
 
     rc = load("release_check", "scripts/release-check.py")
     SHA = "a" * 40
-    CORPUS_OK = {"name": "full compatibility + round-trip (511)", "conclusion": "success", "steps": [
+    CORPUS_OK = {"name": "full compatibility + round-trip (574)", "conclusion": "success", "steps": [
         {"name": "redaction corpus — four option sets", "conclusion": "success"},
         {"name": "full run (all pages)", "conclusion": "success"},
         {"name": "regression check and quality gate", "conclusion": "success"}]}
@@ -972,6 +972,15 @@ class ReleaseCheck(unittest.TestCase):
 
     def problems(self, runs, jobs, ancestor=True, nightly=False):
         return self.rc.verdict(self.SHA, runs, jobs, ancestor, nightly)
+
+    def test_the_corpus_job_is_found_whatever_the_corpus_size(self):
+        runs, jobs = self.base()
+        runs = runs + [self.run_(5, path="nightly.yml", event="workflow_dispatch")]
+        for name in ("full compatibility + round-trip (511)", "full compatibility + round-trip (700)"):
+            jobs[5] = [dict(self.CORPUS_OK, name=name)]
+            self.assertEqual(self.problems(runs, jobs, nightly=True), [], name)
+        jobs[5] = [dict(self.CORPUS_OK, name="another job")]
+        self.assertNotEqual(self.problems(runs, jobs, nightly=True), [])
 
     def test_full_gate_and_codeql_on_the_commit_pass(self):
         runs, jobs = self.base()
@@ -1468,6 +1477,39 @@ class RendererBaselines(unittest.TestCase):
         self.assertEqual(self.run_check()[1].splitlines()[0], "PROBLEM: no_inputs")
         with contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(crb.main(["--dump", str(self.d / "absent")]), 2)
+
+class RedactSelection(unittest.TestCase):
+    """The redaction corpus evaluates the committed selection, in its
+    order, whatever the manifest gains; an id it cannot evaluate is an
+    error, never silently dropped."""
+
+    def setUp(self):
+        self.mod = load("eval_redact_corpus", "scripts/eval-redact-corpus.py")
+        self.files = [
+            {"id": "b", "category": "office", "expect": "pass", "encrypted": "false", "producer": "x"},
+            {"id": "a", "category": "office", "expect": "pass", "encrypted": "false", "producer": "y"},
+            {"id": "c", "category": "scan", "expect": "pass", "encrypted": "true", "producer": "z"},
+        ]
+
+    def write(self, text):
+        d = tempfile.mkdtemp()
+        p = os.path.join(d, "selection.txt")
+        with open(p, "w", encoding="utf-8") as fh:
+            fh.write(text)
+        return p
+
+    def test_order_and_comments(self):
+        p = self.write("# header\nb\n\na  # note\n")
+        self.assertEqual([f["id"] for f in self.mod.selected(self.files, p)], ["b", "a"])
+
+    def test_without_a_file_the_rule_applies(self):
+        self.assertIsNone(self.mod.selected(self.files, "/nonexistent/selection.txt"))
+
+    def test_an_id_it_cannot_evaluate_is_an_error(self):
+        for fid in ("missing", "c"):
+            with self.assertRaises(SystemExit):
+                self.mod.selected(self.files, self.write(fid + "\n"))
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=1)

@@ -2823,7 +2823,16 @@ impl<'a> DiagWalker<'a> {
             .font
             .clone()
             .ok_or_else(|| Error::Structure("Tj before Tf — no font selected".into()))?;
-        if !(self.gs.text.font_size.is_finite() && self.gs.text.font_size > 0.0) {
+        let size = self.gs.text.font_size;
+        if size.is_finite() && size < 0.0 {
+            // Drawn mirrored (§9.3.1); the walker measures glyphs as drawn
+            // upright and does not redact such text.
+            return Err(Error::Unsupported {
+                feature: "redaction of text with a negative font size",
+                detail: format!("Tf {size}"),
+            });
+        }
+        if !(size.is_finite() && size > 0.0) {
             return Err(Error::Structure("Tj before Tf — no font size".into()));
         }
         let mut pos = 0;
