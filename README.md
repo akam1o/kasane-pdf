@@ -338,7 +338,7 @@ consults fonts installed on the host system.
 ## Compatibility
 
 Support is measured, not asserted. The compatibility runner
-(`compat/runner`) processes a corpus of 511 PDFs drawn from public
+(`compat/runner`) processes a corpus of 574 PDFs drawn from public
 test suites (pdf.js, PDFium, veraPDF, Poppler, pdfbox) and real-world
 documents (arXiv papers, government forms, browser prints, scans,
 Japanese documents), and cross-checks against Poppler and qpdf. The

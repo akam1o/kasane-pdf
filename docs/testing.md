@@ -371,7 +371,7 @@ categories, counts).
 ### Release verification
 
 The part of the release gate that CI cannot run on every push — the
-private corpora (redaction 117 × 4, compatibility 511), the external
+private corpora (redaction 117 × 4, compatibility 574), the external
 renderers, 900 s of fuzzing per target, the 10,000-seed model with the
 security regressions — runs locally with `scripts/release-verify.py run
 --ref <sha>`, which records each check against the commit (full SHA and
@@ -475,7 +475,7 @@ fixture compatibility smoke. What it leaves to later gates, and why:
 | MSRV, semver-checks | full gate, on the merge commit | `main` is red before any release; fix forward (a release requires a green full gate on its commit) |
 | redaction model at 10,000 seeds (160 on pull requests) | full gate | as above; the failing seed is printed and reproduces locally |
 | the packaged crate's tests (pull requests compile every target of it) | full gate | only fixtures read at run time and missing from the package are not caught earlier; fix the `include` list |
-| redaction corpus, 511-file compatibility | nightly (credentials; not on pull requests) | the nightly fails the next morning; the release gate requires it green on the release commit |
+| redaction corpus, 574-file compatibility | nightly (credentials; not on pull requests) | the nightly fails the next morning; the release gate requires it green on the release commit |
 
 ## Compatibility suite
 
