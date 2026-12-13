@@ -253,10 +253,11 @@ fn the_passes_of_a_cmyk_group_decode_and_pay_twice() {
 
 #[test]
 fn the_budget_is_checked_before_the_decode() {
-    // A codestream whose header is whole but whose data is cut short:
-    // with room the decode fails on it; without, the budget refuses it
-    // first — the decode was not attempted.
-    let cut = &RGB_J2K[..RGB_J2K.len() - 20];
+    // A codestream whose header is whole but whose tile data is cut
+    // short (past what the decoder recovers from): with room the decode
+    // fails on it; without, the budget refuses it first — the decode was
+    // not attempted.
+    let cut = &RGB_J2K[..RGB_J2K.len() - 38];
     let (pdf, content) = page(DO, &[("A", jpx("", cut))], "");
     match render(&pdf, 1 << 20) {
         Err(Error::LimitExceeded { .. }) | Ok(()) => panic!("the cut codestream decoded"),

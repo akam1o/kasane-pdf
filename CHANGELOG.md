@@ -6,6 +6,36 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+- Image decoders updated: `hayro-ccitt` 0.6, `hayro-jbig2` 0.5,
+  `hayro-jpeg2000` 0.6 (upstream fixes to Group 3 end-of-line and
+  byte-aligned rows, JBIG2 refinement, halftone and pattern regions, and
+  malformed-input time and memory use). CCITT and JBIG2 data are decoded
+  in the decoders' strict modes: data that violates T.4 / T.6 / T.88 is
+  an error, as a damaged CCITT row already was. Some data that decoded
+  before is now refused, for example:
+  - CCITT: an invalid run code (it was retried with the other colour's
+    code table), a code that runs past the end of its row, Group 3 data
+    with end-of-line markers that misses one between rows; an inline
+    image whose data is refused leaves no `EI` to end it, so the page's
+    content fails to parse;
+  - JBIG2: reserved flag bits, a missing referred-to segment, a
+    necessary extension segment, an MMR region that stops short of its
+    height, arithmetic-coded data read far past its end (it was padded);
+    a stream with the file header must hold exactly one page (pages were
+    merged); a page-information segment in `/JBIG2Globals` (which holds
+    global segments only, §7.4.7) is no longer read.
+
+  Newly read: JBIG2 text regions with more instances, bitmaps up to 2²²
+  pixels a side (the image limits still apply), Group 4 rows preceded by
+  end-of-line markers; JPEG 2000 progression-order changes, regions of
+  interest, PPM markers across segments, more than 4 channels, and a
+  codestream cut short is drawn from the data that is there (lenient, as
+  before; JPEG 2000 is not rewritten by image redaction). The JBIG2
+  decoder's working memory is limited to `max_total_decoded_bytes` for
+  the globals and for the page (`Error::LimitExceeded`). On the 511-file
+  compatibility corpus no file's result changes.
+
 ## [0.15.0] - 2026-12-13
 
 ### Added

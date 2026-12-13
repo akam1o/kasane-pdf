@@ -39,9 +39,9 @@ is used under the Apache-2.0 or MIT option.
 | `digest` | 0.11.3 | MIT OR Apache-2.0 | <https://github.com/RustCrypto/traits> |
 | `fdeflate` | 0.3.7 | MIT OR Apache-2.0 | <https://github.com/image-rs/fdeflate> |
 | `flate2` | 1.1.10 | MIT OR Apache-2.0 | <https://github.com/rust-lang/flate2-rs> |
-| `hayro-ccitt` | 0.4.0 | Apache-2.0 OR MIT | <https://github.com/LaurenzV/hayro> |
-| `hayro-jbig2` | 0.3.1 | Apache-2.0 OR MIT | <https://github.com/LaurenzV/hayro> |
-| `hayro-jpeg2000` | 0.4.1 | Apache-2.0 OR MIT | <https://github.com/LaurenzV/hayro> |
+| `hayro-ccitt` | 0.6.0 | Apache-2.0 OR MIT | <https://github.com/LaurenzV/hayro> |
+| `hayro-jbig2` | 0.5.0 | Apache-2.0 OR MIT | <https://github.com/LaurenzV/hayro> |
+| `hayro-jpeg2000` | 0.6.0 | Apache-2.0 OR MIT | <https://github.com/LaurenzV/hayro> |
 | `hybrid-array` | 0.4.15 | MIT OR Apache-2.0 | <https://github.com/RustCrypto/hybrid-array> |
 | `inout` | 0.2.5 | MIT OR Apache-2.0 | <https://github.com/RustCrypto/utils> |
 | `jpeg-decoder` | 0.3.2 | MIT OR Apache-2.0 | <https://github.com/image-rs/jpeg-decoder> |
