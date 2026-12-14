@@ -33,6 +33,7 @@ cross-reference format are not part of the meaning.
 | a reference to an undefined object stays null, in the same array position or under the same key | ✅ | ✅ | ✅ for every object the `Document` read before the save ¹ | ✅ for every reachable object | `tests/rewrite_undefined.rs`, `tests/edit_undefined_refs.rs`, `tests/incremental_checked.rs`, `tests/edit_model.rs` |
 | an object the edit made never takes the number of an undefined object the input refers to | — | ✅ (or the write is refused, below) | ✅ for every object the `Document` read before the save ¹ | ✅ for every reachable object (or refused, below) | `tests/edit_undefined_refs.rs`, `tests/incremental_checked.rs`, `tests/edit_model.rs` |
 | each page keeps its annotations, unchanged and in order; added ones follow, each with its `/Rect`, `/P` (the page) and appearance | ✅ (nothing added) | ✅ | ✅ | ✅ | `tests/rewrite_roundtrip.rs`, `tests/edit_model.rs`, `rewrite_graph` ² |
+| an encrypted input is written with its encryption: same `/Encrypt`, `/ID` and passwords, every string and stream encrypted | ✅ | ✅ | ✅ | ✅ | `tests/encrypted_write.rs` |
 | the input bytes are a prefix of the output | — | — | ✅ | ✅ | `tests/incremental_save.rs`, `tests/edit_model.rs` |
 | `/Info` set with `Edit::set_info` is the output's `/Info` | — | ❌ not carried (see below) | ✅ | ✅ | `tests/incremental_save.rs`, `tests/edit_model.rs` |
 | the same input, edits and reads of the `Document` before the write give the same bytes ³ | ✅ | ✅ | ✅ (0.15.0) | ✅ — reads of reachable objects make no difference | `tests/rewrite_roundtrip.rs::rewrite_is_deterministic`, `tests/incremental_save.rs::the_same_edit_gives_the_same_bytes`, `tests/incremental_checked.rs::the_bytes_do_not_depend_on_what_the_caller_read`, `tests/edit_model.rs` |
@@ -103,7 +104,7 @@ the input's content.
 
 | Condition | Writers | Error |
 |---|---|---|
-| encrypted input (opened with its password) | all | `Unsupported` (`refusal_reason()` = `Encrypted`) — the writers do not encrypt, and saving would drop or break the encryption |
+| encrypted input whose revision-4 key was zero-padded in recovery mode | all | `Unsupported` (`refusal_reason()` = `Encrypted`) — output encrypted with that key would not decrypt as its `/Encrypt` dictionary specifies. Any other encrypted input is written encrypted as it is ([`../encryption.md`](../encryption.md), *Writing*); `redact` refuses every encrypted input |
 | any signature | `rewrite`, `Edit::rewrite` | `SignaturePolicy` (`/Perms` `/DocMDP`, `/UR`, `/UR3`; an XFA packet with an XML signature) or `Unsupported` (a signed `/Sig` field, an XFA packet that cannot be checked); `refusal_reason()` = `Signature` for each — [`rewriting.md`](rewriting.md) |
 | a signature whose `/ByteRange` is not intact, a `/FieldMDP`, or a change the signatures' permissions do not allow | both incremental saves | `SignaturePolicy` — checked first, so an encrypted signed file gives this — [`editing-incremental.md`](editing-incremental.md) |
 | a recovered document (`from_bytes_recovering`) | both incremental saves | `Unsupported` — `/Prev` would point at damage |

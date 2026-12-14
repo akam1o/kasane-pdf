@@ -266,7 +266,8 @@ pub enum RefusalReason {
     /// A signature (`/Perms`, a signed field, an XFA XML signature, or an
     /// XFA packet that cannot be checked for one).
     Signature,
-    /// The document is encrypted; the writers do not encrypt.
+    /// The document is encrypted and this write cannot keep its
+    /// encryption (redaction, usage-rights removal, a recovered key).
     Encrypted,
     /// A document-level executable entry point (catalog `/AA`, a
     /// JavaScript `/OpenAction`, `/Names /JavaScript`), refused by the

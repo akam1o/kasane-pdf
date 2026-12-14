@@ -36,7 +36,7 @@ verbatim** and appends a new revision after them:
 | xref-stream input | ✅ | appends an uncompressed `/Type /XRef` stream (`/W [1 4 2]`, `/Index`) that also lists itself; offsets > 4 GiB are refused |
 | multiple revisions | ✅ | a saved file can be loaded and saved again; each revision keeps the previous one verbatim (`tests/incremental_save.rs::remove_modify_and_field_value`) |
 | recovered documents | ❌ | `Error::Unsupported` — the xref offsets are reconstructions, so `/Prev` would point at damage; use the full rewrite |
-| encrypted documents | ❌ | `Error::Unsupported` (`refusal_reason()` = `Encrypted`) — the writers do not encrypt; `Error::Encrypted` is the error of opening without the password |
+| encrypted documents | ✅ | the new revision is encrypted with the document's key and methods, its trailer repeats `/Encrypt` and `/ID` ([`../encryption.md`](../encryption.md), *Writing*); a key zero-padded in recovery mode is refused (a recovered document is refused anyway); `Error::Encrypted` is the error of opening without the password |
 | non-zero-generation references | ❌ | `Error::Unsupported` — the serialiser writes `n 0 R`; refusing is safer than mis-linking |
 | deleted objects | — | an incremental save cannot remove bytes; `remove_annotation` drops the page's reference, the annotation object stays in the file (and is reachable to a forensic reader — use the full rewrite to drop it) |
 
