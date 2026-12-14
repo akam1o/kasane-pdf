@@ -34,8 +34,25 @@ versions follow [Semantic Versioning](https://semver.org/).
   filter with a method other than its type's default. With RC4, written
   objects reuse the keystreams of the input's objects of the same
   number (`docs/encryption.md`, *Writing*).
+- Text and rendering: a `/ToUnicode` CMap whose codespace mixes 1- and
+  2-byte ranges (Adobe TN 5014; Distiller writes `<00> <EF>` beside
+  `<F000> <FFFF>` for simple fonts) is read. A mapping's source must be
+  of a declared width; codes are looked up by value whatever their
+  width, as Poppler and MuPDF do (a value defined at both widths takes
+  its later definition). It was refused as unsupported, failing the
+  page. Type 3 redaction still refuses such a CMap.
 
 ### Changed
+- Text: a code a font's `/ToUnicode` does not define falls back to the
+  font's own mapping, as it would without a CMap; it was left
+  unresolved. For simple fonts (glyph names) this is how Poppler, MuPDF
+  and pdf.js read it; for composite fonts (character collection,
+  embedded program) readers show nothing, and kasane-pdf now reports
+  the glyph's text. A mapping that is not valid UTF-16BE stays
+  unresolved, as does the code of an entry whose destination is
+  malformed, and every code of a CMap that skipped an entry whose
+  source is (readers fall back to glyph names there). Redaction's
+  leftover-text check searches the text now resolved.
 - Image decoders updated: `hayro-ccitt` 0.6, `hayro-jbig2` 0.5,
   `hayro-jpeg2000` 0.6 (upstream fixes to Group 3 end-of-line and
   byte-aligned rows, JBIG2 refinement, halftone and pattern regions, and

@@ -244,11 +244,16 @@ are on the [roadmap](architecture.md#roadmap).
   word or line grouping, or search.
 - A code the font cannot map to Unicode is reported as `None`, never
   guessed — including codes whose `/ToUnicode` entry was malformed
-  and skipped (recorded as `Warning::MalformedToUnicodeEntry`). A code
-  the CMap defines twice takes its later definition. Text
+  and skipped (recorded as `Warning::MalformedToUnicodeEntry`): the
+  entry's own code when its source could be read, every code the CMap
+  does not map when it could not. Poppler and MuPDF fall back to the
+  font's glyph names for those codes instead. A code the CMap defines
+  twice takes its later definition. Text
   drawn through optional content that is OFF is excluded;
   `/ActualText` replaces the drawn codes.
-- Without `/ToUnicode` (`ResolveKind` tells which source answered):
+- Without `/ToUnicode`, or for a code it does not define
+  (`ResolveKind` tells which source answered; for a composite font
+  readers show nothing for such a code):
   glyph names through the Adobe Glyph List, the embedded program's
   Unicode `cmap` read backwards, and Adobe-Japan1 CIDs (with
   `cjk-fallback`). Unresolved on purpose: names without glyph-list

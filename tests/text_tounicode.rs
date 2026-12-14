@@ -300,8 +300,9 @@ fn tounicode_multi_scalar() {
 }
 
 #[test]
-fn tounicode_missing_entry_unresolved() {
-    // <41> mapped, <42> not — second char is unresolved.
+fn tounicode_missing_entry_reads_the_encoding() {
+    // <41> mapped, <42> not — the second char is read as a font without
+    // a CMap reads it (WinAnsi B), as Poppler, MuPDF and pdf.js read it.
     let cmap = b"begincmap
         1 begincodespacerange
         <00> <FF>
@@ -314,8 +315,11 @@ fn tounicode_missing_entry_unresolved() {
     let doc = Document::from_bytes(&pdf).unwrap();
     let t = extract_text(&doc, &doc.pages()[0], &TextOptions::default()).unwrap();
     assert_eq!(t.chars[0].unicode.as_deref(), Some("A"));
-    assert_eq!(t.chars[1].unicode, None);
-    assert_eq!(t.chars[1].resolved_via, kasane_pdf::ResolveKind::Unresolved);
+    assert_eq!(t.chars[1].unicode.as_deref(), Some("B"));
+    assert_eq!(
+        t.chars[1].resolved_via,
+        kasane_pdf::ResolveKind::EncodingFallback
+    );
 }
 
 #[test]
@@ -616,4 +620,85 @@ fn tounicode_size_limit() {
     )
     .unwrap_err();
     assert!(matches!(err, Error::LimitExceeded { .. }), "{err:?}");
+}
+
+#[test]
+fn a_mixed_codespace_maps_codes_by_value() {
+    // A codespace of 1-byte <00>–<EF> beside 2-byte <F000>–<FFFF>, as
+    // Distiller writes for simple fonts (Adobe TN 5014 allows mixed
+    // widths). Codes are looked up by value, as Poppler and MuPDF do:
+    // 0x41 is defined twice (<41>, then <0041>), the later wins.
+    let cmap = b"begincmap
+        2 begincodespacerange
+        <00> <EF>
+        <F000> <FFFF>
+        endcodespacerange
+        3 beginbfchar
+        <41> <0058>
+        <0041> <0059>
+        <F041> <005A>
+        endbfchar
+        1 beginbfrange
+        <42> <43> <0061>
+        endbfrange
+        endcmap";
+    let pdf = pdf_with_font(b"BT /F1 20 Tf 10 80 Td (ABC) Tj ET", Some(cmap));
+    let doc = Document::from_bytes(&pdf).unwrap();
+    let t = extract_text(&doc, &doc.pages()[0], &TextOptions::default()).unwrap();
+    let got: Vec<_> = t.chars.iter().map(|c| c.unicode.as_deref()).collect();
+    assert_eq!(got, [Some("Y"), Some("a"), Some("b")]);
+}
+
+#[test]
+fn a_mixed_codespace_reads_the_array_form_of_bfrange() {
+    let cmap = b"begincmap
+        2 begincodespacerange
+        <00> <EF>
+        <F000> <FFFF>
+        endcodespacerange
+        2 beginbfrange
+        <41> <42> [<0070> <0071>]
+        <F041> <F042> [<0072> <0073>]
+        endbfrange
+        endcmap";
+    let pdf = pdf_with_font(b"BT /F1 20 Tf 10 80 Td (AB) Tj ET", Some(cmap));
+    let doc = Document::from_bytes(&pdf).unwrap();
+    let t = extract_text(&doc, &doc.pages()[0], &TextOptions::default()).unwrap();
+    let got: Vec<_> = t.chars.iter().map(|c| c.unicode.as_deref()).collect();
+    assert_eq!(got, [Some("p"), Some("q")]);
+}
+
+#[test]
+fn a_mapping_before_the_codespace_is_refused() {
+    // It has no width to be checked against.
+    let cmap = b"begincmap
+        1 beginbfchar
+        <41> <0058>
+        endbfchar
+        1 begincodespacerange
+        <00> <FF>
+        endcodespacerange
+        endcmap";
+    let pdf = pdf_with_font(b"BT /F1 20 Tf 10 80 Td (A) Tj ET", Some(cmap));
+    let doc = Document::from_bytes(&pdf).unwrap();
+    let e = extract_text(&doc, &doc.pages()[0], &TextOptions::default()).unwrap_err();
+    assert!(matches!(e, Error::Unsupported { .. }), "{e:?}");
+}
+
+#[test]
+fn a_mixed_codespace_entry_of_an_undeclared_width_is_refused() {
+    // Only 1- and 2-byte codes are declared; a 3-byte source is not one.
+    let cmap = b"begincmap
+        2 begincodespacerange
+        <00> <EF>
+        <F000> <FFFF>
+        endcodespacerange
+        1 beginbfchar
+        <F00041> <0058>
+        endbfchar
+        endcmap";
+    let pdf = pdf_with_font(b"BT /F1 20 Tf 10 80 Td (A) Tj ET", Some(cmap));
+    let doc = Document::from_bytes(&pdf).unwrap();
+    let e = extract_text(&doc, &doc.pages()[0], &TextOptions::default()).unwrap_err();
+    assert!(matches!(e, Error::Unsupported { .. }), "{e:?}");
 }
