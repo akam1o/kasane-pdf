@@ -229,6 +229,24 @@ pub enum RecoveryRule {
     /// (an incremental save leaves it as it is); region redaction
     /// refuses such a document.
     TemplateReadAsPage,
+    /// A `/FlateDecode` stream whose deflate data is complete (its final
+    /// block ends) but whose Adler-32 checksum does not match, or is
+    /// missing or incomplete (RFC 1950 requires it; §7.4.4.2), is
+    /// decoded as written — as Poppler, MuPDF and pdf.js read it: the
+    /// streams read through the document (content, forms, fonts,
+    /// profiles) and image data. Deflate data that is corrupt, or ends
+    /// before its final block, stays an error; so does such a stream in
+    /// a cross-reference or object stream, a function, or an image
+    /// region edit. Redaction refuses a document whose output would
+    /// copy such a stream unchanged.
+    FlateChecksumIgnored,
+    /// A `Tj` or `TJ` in a text object before any font is selected
+    /// (§9.3.1 requires `Tf` first) shows nothing: no glyph drawn or
+    /// extracted, the text position not moved, `TJ` numbers not
+    /// applied — as Poppler, MuPDF and pdf.js read it. `'` and `"`
+    /// without a font stay errors (MuPDF still moves to the next line);
+    /// region redaction refuses such content.
+    IgnoredShowWithoutFont,
 }
 
 impl fmt::Display for RecoveryRule {
@@ -268,6 +286,10 @@ impl fmt::Display for RecoveryRule {
             }
             RecoveryRule::TemplateReadAsPage => {
                 "/Type /Template page object in the page tree read as a page"
+            }
+            RecoveryRule::IgnoredShowWithoutFont => "Tj or TJ without a font shows nothing",
+            RecoveryRule::FlateChecksumIgnored => {
+                "Flate stream with a wrong or missing Adler-32 checksum decoded as written"
             }
         })
     }

@@ -2724,6 +2724,11 @@ impl<'a> Renderer<'a> {
                     Ok(())
                 }
             }
+            Operation::ShowText(_) | Operation::ShowTextAdjusted(_)
+                if self.skips_show_without_font(op.name()) =>
+            {
+                Ok(())
+            }
             Operation::ShowText(s) => self.show_text(s),
             Operation::ShowTextAdjusted(items) => self.show_text_adjusted(items),
             Operation::NextLineShowText(s) => {
@@ -3085,6 +3090,8 @@ impl<'a> Renderer<'a> {
             // T* ≡ 0 -Tl Td
             Operation::NextLine => self.next_line(),
             // Showing.
+            Operation::ShowText(_) | Operation::ShowTextAdjusted(_)
+                if self.skips_show_without_font(op.name()) => {}
             Operation::ShowText(s) => self.show_text(s)?,
             Operation::ShowTextAdjusted(items) => self.show_text_adjusted(items)?,
             Operation::NextLineShowText(s) => {
@@ -6704,12 +6711,13 @@ impl<'a> Renderer<'a> {
                 // and their predictors share the stream decoder.
                 _ => {
                     let mut warnings = Vec::new();
-                    let out = crate::filter::apply_one_filter(
+                    let out = crate::filter::apply_one_filter_with(
                         name,
                         parm,
                         &buf,
                         self.limits,
                         &mut warnings,
+                        self.doc.recovery_mode(),
                     )?;
                     for w in warnings {
                         self.doc.push_warning(w);
@@ -8315,6 +8323,21 @@ impl<'a> Renderer<'a> {
     // ----------------------------------------------------------------
     // Text rendering (§9.4)
     // ----------------------------------------------------------------
+
+    /// Recovery rule [`crate::RecoveryRule::IgnoredShowWithoutFont`]: a
+    /// `Tj` or `TJ` in a text object with no font selected shows
+    /// nothing and moves nothing, as Poppler, MuPDF and pdf.js read it.
+    /// `'` and `"` stay errors (MuPDF still moves to the next line).
+    fn skips_show_without_font(&self, name: &str) -> bool {
+        let skip = self.doc.recovery_mode() && self.in_text && self.gs.text.font.is_none();
+        if skip {
+            self.doc.push_warning(crate::Warning::RecoveryApplied {
+                rule: crate::RecoveryRule::IgnoredShowWithoutFont,
+                detail: name.to_string(),
+            });
+        }
+        skip
+    }
 
     /// `Tj string`: paint each byte's glyph at the current text
     /// position, advancing `Tm` per §9.4.4.

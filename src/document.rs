@@ -1148,7 +1148,13 @@ impl Document {
             dict
         };
         let mut warnings = Vec::new();
-        let out = filter::decode_stream(dict, raw, &self.limits, &mut warnings)?;
+        let out = filter::decode_stream_with(
+            dict,
+            raw,
+            &self.limits,
+            &mut warnings,
+            self.recovery_mode(),
+        )?;
         self.warnings.borrow_mut().extend(warnings);
         self.charge_decoded(out.len() as u64)?;
         Ok(out)

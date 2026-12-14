@@ -44,6 +44,18 @@ pub(crate) fn decode_stream(
     limits: &Limits,
     warnings: &mut Vec<Warning>,
 ) -> Result<Vec<u8>, Error> {
+    decode_stream_with(dict, data, limits, warnings, false)
+}
+
+/// [`decode_stream`], applying the filters' recovery rules when
+/// `recover` (a document opened in recovery mode).
+pub(crate) fn decode_stream_with(
+    dict: &Dict,
+    data: &[u8],
+    limits: &Limits,
+    warnings: &mut Vec<Warning>,
+    recover: bool,
+) -> Result<Vec<u8>, Error> {
     let filters = normalize_filters(dict.get(b"Filter".as_slice()))?;
     if filters.is_empty() {
         return Ok(data.to_vec());
@@ -60,7 +72,7 @@ pub(crate) fn decode_stream(
     let mut buf = data.to_vec();
     for (i, fname) in filters.iter().enumerate() {
         let parm = parms.get(i).and_then(|o| o.as_ref());
-        buf = apply_one_filter(fname, parm, &buf, limits, warnings)?;
+        buf = apply_one_filter_with(fname, parm, &buf, limits, warnings, recover)?;
         if buf.len() as u64 > limits.max_stream_bytes {
             return Err(Error::LimitExceeded {
                 limit: "max_stream_bytes (decoded)",
@@ -153,8 +165,21 @@ pub(crate) fn apply_one_filter(
     limits: &Limits,
     warnings: &mut Vec<Warning>,
 ) -> Result<Vec<u8>, Error> {
+    apply_one_filter_with(name, parms, buf, limits, warnings, false)
+}
+
+/// [`apply_one_filter`], applying the filter's recovery rules when
+/// `recover`.
+pub(crate) fn apply_one_filter_with(
+    name: &[u8],
+    parms: Option<&Dict>,
+    buf: &[u8],
+    limits: &Limits,
+    warnings: &mut Vec<Warning>,
+    recover: bool,
+) -> Result<Vec<u8>, Error> {
     match name {
-        b"FlateDecode" | b"Fl" => flate_decode(buf, parms, limits, warnings),
+        b"FlateDecode" | b"Fl" => flate_decode(buf, parms, limits, warnings, recover),
         b"BrotliDecode" => brotli_decode(buf, parms, limits),
         b"LZWDecode" | b"LZW" => lzw_decode(buf, parms, limits),
         b"ASCII85Decode" | b"A85" => ascii85_decode(buf, limits, warnings),
@@ -495,6 +520,7 @@ fn flate_decode(
     parms: Option<&Dict>,
     limits: &Limits,
     warnings: &mut Vec<Warning>,
+    recover: bool,
 ) -> Result<Vec<u8>, Error> {
     // No data at all is no content (as readers read it), not a broken
     // stream.
@@ -519,9 +545,21 @@ fn flate_decode(
         let before_out = out.len();
         let before_in = d.total_in();
         let rest = &buf[(d.total_in() as usize).min(buf.len())..];
-        status = d
-            .decompress_vec(rest, &mut out, FlushDecompress::None)
-            .map_err(|_| Error::Parse("FlateDecode failed: corrupt deflate stream".into()))?;
+        status = match d.decompress_vec(rest, &mut out, FlushDecompress::None) {
+            Ok(s) => s,
+            Err(_) => {
+                if recover {
+                    // The first decode's output is not needed again.
+                    drop(std::mem::take(&mut out));
+                    if let Some(out) = deflate_without_checksum(buf, limits, warnings)? {
+                        return apply_predictor(out, parms, limits);
+                    }
+                }
+                return Err(Error::Parse(
+                    "FlateDecode failed: corrupt deflate stream".into(),
+                ));
+            }
+        };
         if out.len() > cap {
             return Err(Error::LimitExceeded {
                 limit: "max_stream_bytes (decoded)",
@@ -546,6 +584,15 @@ fn flate_decode(
             warnings.push(Warning::UnterminatedFlateStream {
                 decoded_bytes: out.len(),
             });
+        } else if let Some(out) = recover
+            .then(|| {
+                drop(std::mem::take(&mut out));
+                deflate_without_checksum(buf, limits, warnings)
+            })
+            .transpose()?
+            .flatten()
+        {
+            return apply_predictor(out, parms, limits);
         } else {
             return Err(Error::Parse(
                 "FlateDecode failed: incomplete deflate stream".into(),
@@ -554,6 +601,68 @@ fn flate_decode(
     }
 
     apply_predictor(out, parms, limits)
+}
+
+/// Recovery rule [`crate::RecoveryRule::FlateChecksumIgnored`]: `buf`
+/// read as a zlib stream whose deflate data is complete — the final
+/// block ends — followed by a wrong, partial or missing Adler-32
+/// checksum, as Poppler, MuPDF and pdf.js read it. Bytes after the
+/// final block are not read, as after a complete zlib stream (a
+/// `/Length` that counts the end-of-line). `None` when the header is not
+/// a zlib header or the deflate data is corrupt or ends before its
+/// final block.
+fn deflate_without_checksum(
+    buf: &[u8],
+    limits: &Limits,
+    warnings: &mut Vec<Warning>,
+) -> Result<Option<Vec<u8>>, Error> {
+    let [cmf, flg, ..] = *buf else {
+        return Ok(None);
+    };
+    // CM 8 (deflate), a window of at most 32 KiB, the header check, no
+    // preset dictionary (RFC 1950 §2.2).
+    if cmf & 0x0F != 8
+        || cmf >> 4 > 7
+        || (u16::from(cmf) << 8 | u16::from(flg)) % 31 != 0
+        || flg & 0x20 != 0
+    {
+        return Ok(None);
+    }
+    let data = &buf[2..];
+    let mut d = Decompress::new(false);
+    let mut out: Vec<u8> = Vec::new();
+    let cap = limits.max_stream_bytes as usize;
+    loop {
+        if out.capacity() - out.len() < 32 * 1024 {
+            out.reserve(64 * 1024);
+        }
+        let before_out = out.len();
+        let before_in = d.total_in();
+        let rest = &data[(d.total_in() as usize).min(data.len())..];
+        let Ok(status) = d.decompress_vec(rest, &mut out, FlushDecompress::None) else {
+            return Ok(None);
+        };
+        if out.len() > cap {
+            return Err(Error::LimitExceeded {
+                limit: "max_stream_bytes (decoded)",
+                max: limits.max_stream_bytes,
+            });
+        }
+        if status == Status::StreamEnd {
+            break;
+        }
+        if out.len() == before_out && d.total_in() == before_in {
+            return Ok(None);
+        }
+    }
+    warnings.push(Warning::RecoveryApplied {
+        rule: crate::RecoveryRule::FlateChecksumIgnored,
+        detail: format!(
+            "{} decoded bytes; the Adler-32 checksum does not match or is missing",
+            out.len()
+        ),
+    });
+    Ok(Some(out))
 }
 
 /// `/BrotliDecode` (PDF Association EXTN-BROTLI-1 §5): RFC 7932 data,
