@@ -306,7 +306,10 @@ established by `tests/redact_recovery.rs` (R0 in
   - an invalid appearance on an annotation outside the rects, kept as
     it is;
   - a Flate stream whose checksum is wrong or missing, its deflate data
-    complete (R9): the content is read in full.
+    complete (R9), when the redaction rewrites it (the page's content,
+    a form it edits): the content is read in full. A stream it would
+    copy unchanged keeps the bad checksum, and the output's strict
+    check refuses it.
 
   The output then parses strictly, the two variants of every case are
   byte-identical, and no copy of the secret remains — neither in the

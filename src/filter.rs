@@ -72,10 +72,7 @@ pub(crate) fn decode_stream_with(
     let mut buf = data.to_vec();
     for (i, fname) in filters.iter().enumerate() {
         let parm = parms.get(i).and_then(|o| o.as_ref());
-        buf = match fname.as_slice() {
-            b"FlateDecode" | b"Fl" => flate_decode(&buf, parm, limits, warnings, recover)?,
-            _ => apply_one_filter(fname, parm, &buf, limits, warnings)?,
-        };
+        buf = apply_one_filter_with(fname, parm, &buf, limits, warnings, recover)?;
         if buf.len() as u64 > limits.max_stream_bytes {
             return Err(Error::LimitExceeded {
                 limit: "max_stream_bytes (decoded)",
@@ -168,8 +165,21 @@ pub(crate) fn apply_one_filter(
     limits: &Limits,
     warnings: &mut Vec<Warning>,
 ) -> Result<Vec<u8>, Error> {
+    apply_one_filter_with(name, parms, buf, limits, warnings, false)
+}
+
+/// [`apply_one_filter`], applying the filter's recovery rules when
+/// `recover`.
+pub(crate) fn apply_one_filter_with(
+    name: &[u8],
+    parms: Option<&Dict>,
+    buf: &[u8],
+    limits: &Limits,
+    warnings: &mut Vec<Warning>,
+    recover: bool,
+) -> Result<Vec<u8>, Error> {
     match name {
-        b"FlateDecode" | b"Fl" => flate_decode(buf, parms, limits, warnings, false),
+        b"FlateDecode" | b"Fl" => flate_decode(buf, parms, limits, warnings, recover),
         b"BrotliDecode" => brotli_decode(buf, parms, limits),
         b"LZWDecode" | b"LZW" => lzw_decode(buf, parms, limits),
         b"ASCII85Decode" | b"A85" => ascii85_decode(buf, limits, warnings),
@@ -539,6 +549,8 @@ fn flate_decode(
             Ok(s) => s,
             Err(_) => {
                 if recover {
+                    // The first decode's output is not needed again.
+                    drop(std::mem::take(&mut out));
                     if let Some(out) = deflate_without_checksum(buf, limits, warnings)? {
                         return apply_predictor(out, parms, limits);
                     }
@@ -573,7 +585,10 @@ fn flate_decode(
                 decoded_bytes: out.len(),
             });
         } else if let Some(out) = recover
-            .then(|| deflate_without_checksum(buf, limits, warnings))
+            .then(|| {
+                drop(std::mem::take(&mut out));
+                deflate_without_checksum(buf, limits, warnings)
+            })
             .transpose()?
             .flatten()
         {
@@ -591,10 +606,11 @@ fn flate_decode(
 /// Recovery rule [`crate::RecoveryRule::FlateChecksumIgnored`]: `buf`
 /// read as a zlib stream whose deflate data is complete — the final
 /// block ends — followed by a wrong, partial or missing Adler-32
-/// checksum, as Poppler, MuPDF and pdf.js read it. `None` when the
-/// header is not a zlib header, the deflate data is corrupt or ends
-/// before its final block, or more than the checksum's four bytes
-/// follow it.
+/// checksum, as Poppler, MuPDF and pdf.js read it. Bytes after the
+/// final block are not read, as after a complete zlib stream (a
+/// `/Length` that counts the end-of-line). `None` when the header is not
+/// a zlib header or the deflate data is corrupt or ends before its
+/// final block.
 fn deflate_without_checksum(
     buf: &[u8],
     limits: &Limits,
@@ -640,15 +656,12 @@ fn deflate_without_checksum(
         }
     }
     let trailing = data.len() - (d.total_in() as usize).min(data.len());
-    if trailing > 4 {
-        return Ok(None);
-    }
     warnings.push(Warning::RecoveryApplied {
         rule: crate::RecoveryRule::FlateChecksumIgnored,
         detail: format!(
             "{} decoded bytes; {}",
             out.len(),
-            if trailing == 4 {
+            if trailing >= 4 {
                 "the Adler-32 checksum does not match"
             } else {
                 "the Adler-32 checksum is missing or incomplete"

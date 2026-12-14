@@ -1438,3 +1438,149 @@ fn a_show_without_a_font_shows_nothing_only_in_recovery() {
         assert!(e.to_string().contains("no font selected"), "{op}: {e}");
     }
 }
+
+fn zlib(data: &[u8]) -> Vec<u8> {
+    use std::io::Write;
+    let mut z = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::default());
+    z.write_all(data).unwrap();
+    z.finish().unwrap()
+}
+
+/// `zlib(data)` with its Adler-32 checksum changed.
+fn bad_checksum(data: &[u8]) -> Vec<u8> {
+    let mut z = zlib(data);
+    let n = z.len();
+    z[n - 1] ^= 0xFF;
+    z
+}
+
+#[test]
+fn a_flate_checksum_is_recovered_for_content_and_images() {
+    let blue = b"0 0 1 rg 0 0 100 100 re f";
+    let cases: Vec<(&str, Vec<u8>)> = vec![
+        ("wrong", bad_checksum(blue)),
+        ("missing", {
+            let z = zlib(blue);
+            z[..z.len() - 4].to_vec()
+        }),
+        // A /Length that counts the end-of-line: bytes after the
+        // checksum are not read, as after a correct one.
+        ("wrong, then an end-of-line", {
+            let mut z = bad_checksum(blue);
+            z.extend_from_slice(b"\r\n\r\n\n");
+            z
+        }),
+    ];
+    for (name, data) in cases {
+        let pdf = build_pdf(&[
+            (1, b"<< /Type /Catalog /Pages 2 0 R >>".to_vec()),
+            (2, b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_vec()),
+            (
+                3,
+                b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Resources << >> \
+                  /Contents 4 0 R >>"
+                    .to_vec(),
+            ),
+            (4, stream_obj("/Filter /FlateDecode", &data)),
+        ]);
+        let strict = Document::from_bytes(&pdf).unwrap();
+        assert!(render(&strict).is_err(), "{name}");
+        let rec = Document::from_bytes_recovering(&pdf).unwrap();
+        let r = render(&rec).unwrap_or_else(|e| panic!("{name}: {e}"));
+        assert_eq!(px(&r, 50, 50), (0, 0, 255), "{name}");
+        assert_eq!(
+            recovery_rules(&rec),
+            vec![RecoveryRule::FlateChecksumIgnored],
+            "{name}"
+        );
+    }
+    // Image data, with a PNG predictor: a 2 × 1 RGB image, red then blue.
+    // PNG filter type 0 (None) on the one row.
+    let rows = [0u8, 255, 0, 0, 0, 0, 255];
+    let pdf = build_pdf(&[
+        (1, b"<< /Type /Catalog /Pages 2 0 R >>".to_vec()),
+        (2, b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_vec()),
+        (
+            3,
+            b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] \
+              /Resources << /XObject << /Im 5 0 R >> >> /Contents 4 0 R >>"
+                .to_vec(),
+        ),
+        (4, stream_obj("", b"q 100 0 0 100 0 0 cm /Im Do Q")),
+        (
+            5,
+            stream_obj(
+                "/Type /XObject /Subtype /Image /Width 2 /Height 1 /ColorSpace /DeviceRGB \
+                 /BitsPerComponent 8 /Filter /FlateDecode \
+                 /DecodeParms << /Predictor 15 /Colors 3 /Columns 2 >>",
+                &bad_checksum(&rows),
+            ),
+        ),
+    ]);
+    let strict = Document::from_bytes(&pdf).unwrap();
+    assert!(render(&strict).is_err());
+    let rec = Document::from_bytes_recovering(&pdf).unwrap();
+    let r = render(&rec).unwrap();
+    assert_eq!(px(&r, 25, 50), (255, 0, 0));
+    assert_eq!(px(&r, 75, 50), (0, 0, 255));
+    assert_eq!(
+        recovery_rules(&rec),
+        vec![RecoveryRule::FlateChecksumIgnored]
+    );
+}
+
+#[test]
+fn flate_data_that_is_not_a_complete_zlib_stream_stays_an_error() {
+    let blue = b"0 0 1 rg 0 0 100 100 re f";
+    let mut fdict = bad_checksum(blue);
+    // FLG with FDICT set (and the header check kept): a preset
+    // dictionary no reader has.
+    fdict[1] = 0xBB;
+    assert_eq!((u16::from(fdict[0]) << 8 | u16::from(fdict[1])) % 31, 0);
+    let mut cinfo = bad_checksum(blue);
+    cinfo[0] = 0x88; // a 64 KiB window: not a zlib header
+    let truncated = {
+        let z = zlib(&blue.repeat(50));
+        z[..z.len() / 2].to_vec()
+    };
+    for (name, data) in [
+        ("FDICT", fdict),
+        ("CINFO 8", cinfo),
+        ("truncated", truncated),
+    ] {
+        let pdf = build_pdf(&[
+            (1, b"<< /Type /Catalog /Pages 2 0 R >>".to_vec()),
+            (2, b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_vec()),
+            (
+                3,
+                b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Resources << >> \
+                  /Contents 4 0 R >>"
+                    .to_vec(),
+            ),
+            (4, stream_obj("/Filter /FlateDecode", &data)),
+        ]);
+        let rec = Document::from_bytes_recovering(&pdf).unwrap();
+        let e = render(&rec).unwrap_err();
+        assert!(e.to_string().contains("FlateDecode failed"), "{name}: {e}");
+    }
+}
+
+#[test]
+fn a_show_without_a_font_adds_no_clip() {
+    // `7 Tr` (clip only): the glyphs shown without a font add nothing
+    // to the clip, so the fill after `ET` covers the page, as in
+    // Poppler and MuPDF.
+    let pdf = page(
+        b"BT 7 Tr 10 50 Td (AB) Tj ET 0 0 1 rg 0 0 100 100 re f",
+        "",
+        &[],
+    );
+    let rec = Document::from_bytes_recovering(&pdf).unwrap();
+    let r = render(&rec).unwrap();
+    assert_eq!(px(&r, 90, 90), (0, 0, 255));
+    assert_eq!(px(&r, 5, 5), (0, 0, 255));
+    assert_eq!(
+        recovery_rules(&rec),
+        vec![RecoveryRule::IgnoredShowWithoutFont]
+    );
+}

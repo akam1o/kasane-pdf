@@ -715,16 +715,20 @@ fn show_without_a_font() {
     );
 }
 
+fn zlib_bytes(data: &[u8]) -> Vec<u8> {
+    use std::io::Write;
+    let mut z = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::default());
+    z.write_all(data).unwrap();
+    z.finish().unwrap()
+}
+
 /// A change made to encoded stream data.
 type Tweak = fn(&mut Vec<u8>);
 
 /// A page whose content stream is Flate-encoded, its zlib data then
 /// changed by `tweak`.
 fn flate_page(content: &str, tweak: Tweak) -> Vec<u8> {
-    use std::io::Write;
-    let mut z = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::default());
-    z.write_all(content.as_bytes()).unwrap();
-    let mut data = z.finish().unwrap();
+    let mut data = zlib_bytes(content.as_bytes());
     tweak(&mut data);
     let mut objs = vec![
         (1, b"<< /Type /Catalog /Pages 2 0 R >>".to_vec()),
@@ -764,6 +768,36 @@ fn flate_stream_with_a_bad_checksum() {
             recovery(true, &[RecoveryRule::FlateChecksumIgnored], Redacted),
         );
     }
+    // A stream the redaction copies unchanged — a form drawn outside the
+    // rect — keeps its bad checksum in the output, which the output's
+    // strict check cannot decode: the redaction refuses.
+    case(
+        "Flate checksum wrong in an untouched form",
+        |v| {
+            let mut form = zlib_bytes(b"0 0 1 rg 0 0 10 10 re f");
+            let n = form.len();
+            form[n - 1] ^= 0xFF;
+            doc(
+                &format!("{KEPT} {} q 1 0 0 1 170 170 cm /Fm Do Q", shown(v)),
+                "/XObject << /Fm 30 0 R >>",
+                "",
+                true,
+                vec![(
+                    30,
+                    stream_obj(
+                        "/Type /XObject /Subtype /Form /BBox [0 0 10 10] /Filter /FlateDecode",
+                        &form,
+                    ),
+                )],
+            )
+        },
+        strict(false, Refused("FlateDecode failed")),
+        recovery(
+            true,
+            &[RecoveryRule::FlateChecksumIgnored],
+            Refused("cannot be checked"),
+        ),
+    );
     // Deflate data that ends inside a block, or is corrupt, stays an
     // error in both modes.
     let broken: [(&str, Tweak); 2] = [

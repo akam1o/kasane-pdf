@@ -37,7 +37,7 @@ together with its cases there (R0 in
 | `ImageSamplesReadAtDictionarySize` (R4, v0.11) | an image whose JBIG2 page or JPEG frame is not the dictionary's size | the samples read as rows of the dictionary's size | refused where the image meets a rect |
 | `NestedBeginTextResetsMatrices` (R8) | a `BT` inside a text object | the text and line matrices reset; the text object goes on | refused |
 | `TemplateReadAsPage` (R6, in part) | a page tree node without `/Kids` whose `/Type` is `/Template`, linked to the root by `/Parent`, not named by the trailer | a page, with what it inherits; written as `/Type /Page` | refused |
-| `FlateChecksumIgnored` (R9) | a Flate stream whose deflate data is complete but whose Adler-32 checksum is wrong, missing or partial | decoded as written | as for the stream's content: allowed (the content is read in full) |
+| `FlateChecksumIgnored` (R9) | a Flate stream read through the document or as image data whose deflate data is complete but whose Adler-32 checksum is wrong, missing or partial | decoded as written | allowed when the redaction rewrites every such stream (a page's content, a form it edits); refused when the output would copy one unchanged |
 | `IgnoredShowWithoutFont` (R10) | a `Tj` or `TJ` in a text object before any `Tf` | shows nothing, moves nothing | refused |
 
 ## R1 — operators with the wrong number of operands
@@ -68,7 +68,7 @@ is not invented either:
 - a `Tj` after a dropped `Tf` has no font (R10 then shows nothing for
   it, as for any `Tj` without a font).
 
-Such a page (the `l`) still fails to render with that error. It is not drawn
+A page with such an `l` still fails to render with that error. It is not drawn
 under a guessed state.
 
 **Not recovered** (an error in both modes):
@@ -335,17 +335,29 @@ decode what follows, MuPDF stops and may lose the last output), and
 data that ends inside a block is drawn as its decodable prefix by all
 three but is not taken up here: both stay errors.
 
-**Recovery mode.** The data after a valid zlib header is decoded as raw
-deflate; when the final block ends and at most four bytes follow it,
-the output is used and `FlateChecksumIgnored` records the decoded size
-and whether the checksum was wrong or missing. Any other failure is the
-strict error. A stream that ends after a sync flush (`00 00 FF FF`)
-stays a `Warning::UnterminatedFlateStream` in both modes, as before.
+**Recovery mode.** The data after a valid zlib header (deflate, a window
+of at most 32 KiB, the header check, no preset dictionary) is decoded as
+raw deflate; when the final block ends, the output is used and
+`FlateChecksumIgnored` records the decoded size and whether the
+checksum was wrong or missing. Bytes after the checksum's place are not
+read, as after a correct checksum (a `/Length` that counts the
+end-of-line). Any other failure is the strict error. A stream that ends
+after a sync flush (`00 00 FF FF`) stays a
+`Warning::UnterminatedFlateStream` in both modes, as before.
+
+**Scope.** The streams read through the document — content streams,
+forms, Type 3 glyphs, patterns, font programs, ICC profiles, JBIG2
+globals — and image data (image XObjects, inline images, soft masks).
+Not cross-reference or object streams, function streams, or the image
+data an image region edit decodes: there such a stream stays an error.
 
 **Region redaction** reads the content as decoded, in full: the walker
-sees every operation, so a page whose content stream had a bad checksum
-is redacted as any page is (the output's streams are written with
-correct checksums).
+sees every operation. A stream the redaction rewrites (the page's
+content, a form it edits) is written with a correct checksum, and the
+page is redacted as any page is. A stream it copies unchanged (a form
+or image outside the rects, a font program) keeps its bad checksum,
+which the output's strict check cannot decode: the redaction refuses
+(`a stream that cannot be checked`).
 
 ## R10 — a show without a font
 

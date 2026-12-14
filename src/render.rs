@@ -6711,12 +6711,13 @@ impl<'a> Renderer<'a> {
                 // and their predictors share the stream decoder.
                 _ => {
                     let mut warnings = Vec::new();
-                    let out = crate::filter::apply_one_filter(
+                    let out = crate::filter::apply_one_filter_with(
                         name,
                         parm,
                         &buf,
                         self.limits,
                         &mut warnings,
+                        self.doc.recovery_mode(),
                     )?;
                     for w in warnings {
                         self.doc.push_warning(w);

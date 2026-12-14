@@ -10,10 +10,13 @@ versions follow [Semantic Versioning](https://semver.org/).
 - Recovery mode: two rules (`RecoveryRule::FlateChecksumIgnored`,
   `RecoveryRule::IgnoredShowWithoutFont`). A Flate stream whose deflate
   data is complete but whose Adler-32 checksum is wrong or missing is
-  decoded as written; a `Tj` or `TJ` before any `Tf` shows nothing and
-  moves nothing — each as Poppler, MuPDF and pdf.js read it. Strict
-  mode is unchanged. Redaction reads the first in full and refuses the
-  second (`docs/recovery-mode.md`, R9 and R10).
+  decoded as written (content, forms, fonts, profiles and image data;
+  not cross-reference, object or function streams); a `Tj` or `TJ`
+  before any `Tf` shows nothing and moves nothing — each as Poppler,
+  MuPDF and pdf.js read it. Strict mode is unchanged. Redaction reads
+  the first in full where it rewrites the stream and refuses where its
+  output would copy it unchanged; it refuses the second
+  (`docs/recovery-mode.md`, R9 and R10).
 - Rendering: a soft mask's `/Matte` (ISO 32000-1 §11.6.5.3) is read: the
   image's colour, preblended with the matte colour, is un-blended,
   c = m + (c′ − m)/α, on the decoded values in the image's own colour

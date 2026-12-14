@@ -232,9 +232,13 @@ pub enum RecoveryRule {
     /// A `/FlateDecode` stream whose deflate data is complete (its final
     /// block ends) but whose Adler-32 checksum does not match, or is
     /// missing or incomplete (RFC 1950 requires it; §7.4.4.2), is
-    /// decoded as written — as Poppler, MuPDF and pdf.js read it.
-    /// Deflate data that is corrupt, or ends before its final block,
-    /// stays an error, as do more than four bytes after it.
+    /// decoded as written — as Poppler, MuPDF and pdf.js read it: the
+    /// streams read through the document (content, forms, fonts,
+    /// profiles) and image data. Deflate data that is corrupt, or ends
+    /// before its final block, stays an error; so does such a stream in
+    /// a cross-reference or object stream, a function, or an image
+    /// region edit. Redaction refuses a document whose output would
+    /// copy such a stream unchanged.
     FlateChecksumIgnored,
     /// A `Tj` or `TJ` in a text object before any font is selected
     /// (§9.3.1 requires `Tf` first) shows nothing: no glyph drawn or
