@@ -1387,3 +1387,54 @@ fn a_nested_begin_text_keeps_one_text_clip() {
     // Above the glyphs the clip hides the fill.
     assert_eq!(px(&r, r.width() / 2, 0), (255, 255, 255));
 }
+
+#[test]
+fn a_show_without_a_font_shows_nothing_only_in_recovery() {
+    // `Tj` and `TJ` before any `Tf`: Poppler, MuPDF and pdf.js show
+    // nothing and do not move the text position (nor apply the TJ
+    // numbers). The `X` shown after `Tf` starts where `Td` put it.
+    let content = b"BT 10 20 Td (AB) Tj [(CD) -5000 (EF)] TJ /F1 10 Tf (X) Tj ET";
+    let pdf = build_pdf(&[
+        (1, b"<< /Type /Catalog /Pages 2 0 R >>".to_vec()),
+        (2, b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_vec()),
+        (
+            3,
+            b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] \
+              /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>"
+                .to_vec(),
+        ),
+        (4, stream_obj("", content)),
+        (
+            5,
+            b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"
+                .to_vec(),
+        ),
+    ]);
+    let strict = Document::from_bytes(&pdf).unwrap();
+    let e = extract_text(&strict, &strict.pages()[0], &TextOptions::default()).unwrap_err();
+    assert!(e.to_string().contains("no font selected"), "{e}");
+    let rec = Document::from_bytes_recovering(&pdf).unwrap();
+    let t = extract_text(&rec, &rec.pages()[0], &TextOptions::default()).unwrap();
+    let text: String = t
+        .chars
+        .iter()
+        .filter_map(|c| c.unicode.as_deref())
+        .collect();
+    assert_eq!(text, "X");
+    assert_eq!(t.chars[0].origin, (10.0, 20.0));
+    assert_eq!(
+        recovery_rules(&rec),
+        vec![
+            RecoveryRule::IgnoredShowWithoutFont,
+            RecoveryRule::IgnoredShowWithoutFont
+        ]
+    );
+    // `'` and `"` without a font stay errors: readers disagree on
+    // whether the line still moves.
+    for op in ["(AB) '", "1 2 (AB) \""] {
+        let pdf = page(format!("BT {op} ET").as_bytes(), "", &[]);
+        let rec = Document::from_bytes_recovering(&pdf).unwrap();
+        let e = render(&rec).unwrap_err();
+        assert!(e.to_string().contains("no font selected"), "{op}: {e}");
+    }
+}

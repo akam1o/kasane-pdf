@@ -37,6 +37,8 @@ together with its cases there (R0 in
 | `ImageSamplesReadAtDictionarySize` (R4, v0.11) | an image whose JBIG2 page or JPEG frame is not the dictionary's size | the samples read as rows of the dictionary's size | refused where the image meets a rect |
 | `NestedBeginTextResetsMatrices` (R8) | a `BT` inside a text object | the text and line matrices reset; the text object goes on | refused |
 | `TemplateReadAsPage` (R6, in part) | a page tree node without `/Kids` whose `/Type` is `/Template`, linked to the root by `/Parent`, not named by the trailer | a page, with what it inherits; written as `/Type /Page` | refused |
+| `FlateChecksumIgnored` (R9) | a Flate stream whose deflate data is complete but whose Adler-32 checksum is wrong, missing or partial | decoded as written | as for the stream's content: allowed (the content is read in full) |
+| `IgnoredShowWithoutFont` (R10) | a `Tj` or `TJ` in a text object before any `Tf` | shows nothing, moves nothing | refused |
 
 ## R1 — operators with the wrong number of operands
 
@@ -63,9 +65,10 @@ extractor skip it, and `IgnoredWrongOperandCount` records the operator,
 the expected and found counts, and the byte offset. What depends on it
 is not invented either:
 - an `l` after a dropped `m` has no current point;
-- a `Tj` after a dropped `Tf` has no font.
+- a `Tj` after a dropped `Tf` has no font (R10 then shows nothing for
+  it, as for any `Tj` without a font).
 
-Such a page still fails to render with that error. It is not drawn
+Such a page (the `l`) still fails to render with that error. It is not drawn
 under a guessed state.
 
 **Not recovered** (an error in both modes):
@@ -314,3 +317,53 @@ its steps writes the input out and reads it again. The
 other page-tree damage examined with it (a cycle, a node without
 `/Kids`, a missing `/Root`, a page dictionary that does not parse) has
 no reading the major readers share, and stays an error.
+
+## R9 — a Flate stream with a bad checksum
+
+**The construct.** A `/FlateDecode` stream whose deflate data is
+complete — the final block ends — but whose zlib trailer, the Adler-32
+checksum of the decoded data (RFC 1950; §7.4.4.2 requires a zlib
+stream), does not match, or is cut short or missing. Strict mode
+refuses the stream: `FlateDecode failed: corrupt deflate stream` (a
+wrong checksum) or `incomplete deflate stream` (a missing one).
+
+**Readers agree.** Measured on synthetic pages with Poppler 26.10,
+MuPDF 1.28 and pdf.js: all three draw the full content, whether the
+checksum is wrong or missing. Deflate data that is itself corrupt (an
+invalid code or block type) has no shared reading (Poppler and pdf.js
+decode what follows, MuPDF stops and may lose the last output), and
+data that ends inside a block is drawn as its decodable prefix by all
+three but is not taken up here: both stay errors.
+
+**Recovery mode.** The data after a valid zlib header is decoded as raw
+deflate; when the final block ends and at most four bytes follow it,
+the output is used and `FlateChecksumIgnored` records the decoded size
+and whether the checksum was wrong or missing. Any other failure is the
+strict error. A stream that ends after a sync flush (`00 00 FF FF`)
+stays a `Warning::UnterminatedFlateStream` in both modes, as before.
+
+**Region redaction** reads the content as decoded, in full: the walker
+sees every operation, so a page whose content stream had a bad checksum
+is redacted as any page is (the output's streams are written with
+correct checksums).
+
+## R10 — a show without a font
+
+**The construct.** A `Tj` or `TJ` in a text object before any `Tf`
+(§9.3.1: the font and size have no initial value). Strict mode refuses
+the page: `Tj before Tf — no font selected`.
+
+**Readers agree.** Measured with Poppler 26.10, MuPDF 1.28 and pdf.js:
+nothing is drawn or extracted, the text position does not move, the
+numbers of a `TJ` are not applied, and a clipping mode (`7 Tr`) adds no
+clip. For `'` and `"` they differ: Poppler and pdf.js skip the whole
+operator, MuPDF still moves to the next line (and applies `"`'s
+spacing); both stay errors.
+
+**Recovery mode.** The `Tj` or `TJ` shows nothing; `IgnoredShowWithoutFont`
+records the operator. A `Tj` after a `Tf` that R1 dropped is read the
+same way.
+
+**Region redaction** refuses such content: the redaction walker
+measures every show and has no font for it.
+

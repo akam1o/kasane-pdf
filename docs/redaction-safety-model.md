@@ -304,7 +304,9 @@ established by `tests/redact_recovery.rs` (R0 in
   - an invalid `/Differences` entry in a font used only inside the
     rects;
   - an invalid appearance on an annotation outside the rects, kept as
-    it is.
+    it is;
+  - a Flate stream whose checksum is wrong or missing, its deflate data
+    complete (R9): the content is read in full.
 
   The output then parses strictly, the two variants of every case are
   byte-identical, and no copy of the secret remains — neither in the
@@ -326,6 +328,7 @@ established by `tests/redact_recovery.rs` (R0 in
   - an undefined marked-content property;
   - an ignored soft mask;
   - an invalid `/Differences` entry in a font that stays in the output;
+  - a `Tj` or `TJ` without a font (R10);
   - a `BT` inside a text object (R8) on a page it edits or in what that
     page draws (`redact`; the content editors write it as a `Tm`);
   - a template page (`/Type /Template`) in the page tree, read as a

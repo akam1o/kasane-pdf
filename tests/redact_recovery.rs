@@ -521,13 +521,17 @@ fn wrong_operand_count() {
         |v| format!("q 2 0 0 2 0 cm {} Q {KEPT}", shown(v)),
         "expects 6 operand(s), found 5",
     );
-    // Likewise the text that follows has no font: the render says so.
-    wrong_renders(
+    // Likewise the text that follows has no font: it shows nothing
+    // (`IgnoredShowWithoutFont`), and the redaction refuses.
+    case(
         "Tf with one operand drawing the secret",
-        |v| format!("BT 12 Tf 80 100 Td ({}) Tj ET {KEPT}", secret(v)),
-        "expects 2 operand(s), found 1",
-        false,
-        "no font selected",
+        |v| page(&format!("BT 12 Tf 80 100 Td ({}) Tj ET {KEPT}", secret(v))),
+        strict(false, Refused("expects 2 operand(s), found 1")),
+        recovery(
+            true,
+            &[R::IgnoredWrongOperandCount, R::IgnoredShowWithoutFont],
+            Refused("no font selected"),
+        ),
     );
     // The operator showing the secret itself.
     wrong(
@@ -693,6 +697,88 @@ fn invalid_images_and_decoders() {
         |v| vec![0x78, 0x9c, 0xff, v as u8, 1, 2, 3],
         "FlateDecode failed",
     );
+}
+
+#[test]
+fn show_without_a_font() {
+    // Recovery shows nothing for it, as the readers do; the redaction
+    // walker, which measures every show, refuses it.
+    case(
+        "Tj before Tf",
+        |v| page(&format!("BT 10 50 Td (ZZZ) Tj ET {KEPT} {}", shown(v))),
+        strict(false, Refused("no font selected")),
+        recovery(
+            true,
+            &[RecoveryRule::IgnoredShowWithoutFont],
+            Refused("no font selected"),
+        ),
+    );
+}
+
+/// A change made to encoded stream data.
+type Tweak = fn(&mut Vec<u8>);
+
+/// A page whose content stream is Flate-encoded, its zlib data then
+/// changed by `tweak`.
+fn flate_page(content: &str, tweak: Tweak) -> Vec<u8> {
+    use std::io::Write;
+    let mut z = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::default());
+    z.write_all(content.as_bytes()).unwrap();
+    let mut data = z.finish().unwrap();
+    tweak(&mut data);
+    let mut objs = vec![
+        (1, b"<< /Type /Catalog /Pages 2 0 R >>".to_vec()),
+        (2, b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_vec()),
+        (
+            3,
+            b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] \
+              /Resources << /Font << /F1 20 0 R >> >> /Contents 4 0 R >>"
+                .to_vec(),
+        ),
+        (4, stream_obj("/Filter /FlateDecode", &data)),
+    ];
+    objs.extend(font_objs());
+    build_pdf(&objs)
+}
+
+#[test]
+fn flate_stream_with_a_bad_checksum() {
+    // The deflate data is complete; only the Adler-32 trailer is wrong
+    // or missing. Every reader draws the content as written, which is
+    // what the redaction walker then sees in full.
+    let tweaks: [(&str, Tweak); 3] = [
+        ("wrong", |d| {
+            let n = d.len();
+            d[n - 1] ^= 0xFF;
+        }),
+        ("missing", |d| d.truncate(d.len() - 4)),
+        ("partial", |d| d.truncate(d.len() - 2)),
+    ];
+    for (name, tweak) in tweaks {
+        let tag = format!("Flate checksum {name}");
+        let make = move |v: u32| flate_page(&format!("{KEPT} {}", shown(v)), tweak);
+        case(
+            &tag,
+            make,
+            strict(false, Refused("FlateDecode failed")),
+            recovery(true, &[RecoveryRule::FlateChecksumIgnored], Redacted),
+        );
+    }
+    // Deflate data that ends inside a block, or is corrupt, stays an
+    // error in both modes.
+    let broken: [(&str, Tweak); 2] = [
+        ("truncated", |d| d.truncate(d.len() / 2)),
+        ("corrupt", |d| d[2] = 0xFF),
+    ];
+    for (name, tweak) in broken {
+        let make = move |v: u32| flate_page(&format!("{KEPT} {}", shown(v)), tweak);
+        case(
+            &format!("Flate data {name}"),
+            make,
+            strict(false, Refused("FlateDecode failed")),
+            recovery(false, &[], Refused("FlateDecode failed")),
+        );
+    }
 }
 
 /// R4: a page drawing an image whose JBIG2 page or JPEG frame is not
