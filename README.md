@@ -59,8 +59,8 @@ named destinations, an explicit recovery mode.
 **Encrypted documents** (read only) — the Standard security handler,
 revisions 2–6: RC4, AES-128 and AES-256, crypt filters, the empty,
 user or owner password (`Document::open` with `OpenOptions`), Unicode
-passwords. Permissions are reported, not enforced; the writers refuse
-encrypted documents. See [`docs/encryption.md`](docs/encryption.md).
+passwords. Permissions are reported, not enforced; the writers keep the
+encryption as it is (redaction refuses encrypted documents). See [`docs/encryption.md`](docs/encryption.md).
 
 **Rendering** (`render_page` → premultiplied RGBA8 buffer, `to_png`) — paths,
 clipping, every colour-space family of §8.6 (Device, Cal, Lab,
@@ -372,7 +372,8 @@ and the remaining blockers are in
 
 - **Encrypted documents** are read through the Standard security
   handler (R2–R6) with the empty user password or a password passed to
-  `Document::open`; they are never written (the writers refuse them).
+  `Document::open`; the writers keep their encryption as it is, and
+  `redact` refuses them.
   Public-key and third-party handlers are refused. Permissions are
   reported, not enforced, and an empty user password means the file has
   no confidentiality ([`docs/encryption.md`](docs/encryption.md)).

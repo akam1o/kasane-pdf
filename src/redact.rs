@@ -408,6 +408,14 @@ fn redact_steps(
     // Before any step that writes the input out and reads it again: the
     // written page says `/Type /Page`, and what was recovered would no
     // longer show.
+    // Redaction verifies its output by reading it again, without a
+    // password: an encrypted document is refused before anything is done.
+    if doc.is_encrypted() {
+        return Err(crate::incremental::encrypted_write_refused(
+            "redaction verifies its output by reading it again, which an encrypted output \
+             would need the password for",
+        ));
+    }
     if let Some(r) = doc.template_pages().first() {
         return Err(Error::Unsupported {
             feature: "redaction of a template page in the page tree (recovery mode)",
@@ -480,7 +488,10 @@ fn redact_without_usage_rights(
 ) -> Result<Redaction, Error> {
     let limits = &options.limits;
     if doc.is_encrypted() {
-        return Err(crate::incremental::encrypted_write_refused());
+        return Err(crate::incremental::encrypted_write_refused(
+            "redaction verifies its output by reading it again, which an encrypted output \
+             would need the password for",
+        ));
     }
     let plan = crate::usage_rights::assess(doc, limits)?.ok_or_else(|| {
         crate::usage_rights::not_removable("/Perms names /UR or /UR3 but no signature was found")

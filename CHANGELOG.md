@@ -20,6 +20,20 @@ versions follow [Semantic Versioning](https://semver.org/).
   as the readers draw it; it was refused as a structure error. A zero
   size stays an error. Redaction refuses such text as unsupported (its
   walker measures glyphs drawn upright).
+- The writers keep a document's encryption: `rewrite`, `rewrite_with`,
+  `Edit::rewrite`, `Edit::save_incremental` and
+  `Edit::save_incremental_checked` write an encrypted document (Standard
+  security handler, R2–R6, RC4 / AES-128 / AES-256) encrypted with its
+  own key and methods, its `/Encrypt` dictionary and `/ID` carried, so
+  the output opens with the same passwords. They refused every
+  encrypted document. AES initialisation vectors are derived from the
+  key, the object and the plaintext (reproducible output, no random
+  source). `/P` is kept and, as before, not enforced. Still refused
+  (`refusal_reason()` = `Encrypted`): `redact`, usage-rights removal, a
+  key zero-padded in recovery mode, a stream naming its own crypt
+  filter with a method other than its type's default. With RC4, written
+  objects reuse the keystreams of the input's objects of the same
+  number (`docs/encryption.md`, *Writing*).
 - Text and rendering: a `/ToUnicode` CMap whose codespace mixes 1- and
   2-byte ranges (Adobe TN 5014; Distiller writes `<00> <EF>` beside
   `<F000> <FFFF>` for simple fonts) is read. A mapping's source must be

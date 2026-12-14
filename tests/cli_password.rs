@@ -103,14 +103,24 @@ fn missing_password_file_argument_is_a_usage_error() {
 }
 
 #[test]
-fn writers_refuse_an_encrypted_input() {
+fn a_rewrite_keeps_the_encryption() {
+    // The output is encrypted as the input is: it opens with the same
+    // (here empty) password and reports the same encryption.
     let dir = tmpdir("password-rewrite");
     let out = bin()
         .args(["rewrite", &enc("enc_r6_aes256_empty.pdf"), "--output"])
         .arg(dir.join("out.pdf"))
         .output()
         .unwrap();
-    assert_eq!(out.status.code(), Some(1));
-    assert!(String::from_utf8_lossy(&out.stderr).contains("writing an encrypted document"));
-    assert!(!dir.join("out.pdf").exists());
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let written = std::fs::read(dir.join("out.pdf")).unwrap();
+    let input = std::fs::read(enc("enc_r6_aes256_empty.pdf")).unwrap();
+    let a = kasane_pdf::Document::from_bytes(&written).unwrap();
+    let b = kasane_pdf::Document::from_bytes(&input).unwrap();
+    assert_eq!(a.encryption(), b.encryption());
 }

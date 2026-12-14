@@ -262,10 +262,15 @@ impl Document {
         self.crypt.as_ref().map(|c| c.key_for_test())
     }
 
-    /// Whether the document is encrypted (the writers refuse such
-    /// documents).
+    /// Whether the document is encrypted (the writers keep its
+    /// encryption; redaction refuses it).
     pub(crate) fn is_encrypted(&self) -> bool {
         self.crypt.is_some()
+    }
+
+    /// The security handler of an encrypted document.
+    pub(crate) fn crypt(&self) -> Option<&crate::crypt::Crypt> {
+        self.crypt.as_ref()
     }
 
     /// Drop the object-stream cache filled while the `/Encrypt`

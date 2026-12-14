@@ -1320,13 +1320,16 @@ fn recovered_encryption_key_is_not_redacted() {
     assert!(Document::from_bytes(&pdf).is_err());
     let d = Document::open(&pdf, &OpenOptions::new().with_recovery(true)).unwrap();
     assert!(rules(&d).contains(&R::PaddedShortEncryptionKey));
-    // Its text is in a non-embedded font, which region removal refuses
-    // first (whatever the rect); behind it the writer refuses the
-    // encryption.
+    // Redaction refuses an encrypted document before anything else.
     for rect in [RECT, (1.0, 1.0, 2.0, 2.0)] {
         let e = redact(&d, &[(0, vec![rect])], &RedactOptions::new()).unwrap_err();
-        assert!(e.to_string().contains("non-embedded font"), "{e}");
+        assert!(
+            e.to_string().contains("writing an encrypted document"),
+            "{e}"
+        );
     }
+    // The writers keep an encryption only with the key its /Encrypt
+    // dictionary specifies, not with the padded one.
     let e = kasane_pdf::rewrite(&d).unwrap_err();
     assert!(
         e.to_string().contains("writing an encrypted document"),

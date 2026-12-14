@@ -134,7 +134,15 @@ pub(crate) fn write(
     let mut emit = |out: &mut Vec<u8>, num: u32, gen: u16, obj: &Object| -> Result<(), Error> {
         offsets.insert(num, (out.len() as u64, gen));
         out.extend_from_slice(format!("{num} {gen} obj\n").as_bytes());
-        write_object(obj, &remap, out, 0)?;
+        match doc.crypt() {
+            Some(c) => write_object(
+                &c.encrypt_object(IndirectRef::new(num, gen), obj)?,
+                &remap,
+                out,
+                0,
+            )?,
+            None => write_object(obj, &remap, out, 0)?,
+        }
         out.extend_from_slice(b"\nendobj\n");
         if out.len() as u64 > limits.max_output_bytes {
             return Err(Error::LimitExceeded {
@@ -169,6 +177,11 @@ pub(crate) fn write(
     }
     if let Some(id) = merged.get(b"ID".as_slice()) {
         tdict.insert(b"ID".to_vec(), id.clone());
+    }
+    // The revision is encrypted as the document is (§7.5.6: the trailer
+    // repeats /Encrypt); its /ID[0] is part of the key (Algorithm 2).
+    if let (Some(_), Some(e)) = (doc.crypt(), merged.get(b"Encrypt".as_slice())) {
+        tdict.insert(b"Encrypt".to_vec(), e.clone());
     }
     tdict.insert(b"Prev".to_vec(), Object::Integer(prev as i64));
 
@@ -288,8 +301,10 @@ pub(crate) fn appendable(doc: &Document) -> Result<Appendable, Error> {
         });
     }
     let merged = doc.trailer();
-    if merged.contains_key(b"Encrypt".as_slice()) || doc.is_encrypted() {
-        return Err(encrypted_write_refused());
+    // An encrypted document is written with its own key and methods
+    // (`Crypt::encrypt_object`).
+    if let Some(e) = encryption_not_writable(doc) {
+        return Err(e);
     }
     let prev = doc.startxref().ok_or_else(|| {
         Error::Structure("document has no startxref to chain the new revision to".into())
@@ -400,12 +415,25 @@ fn check_generations(obj: &Object, synth: &HashSet<(u32, u16)>, depth: usize) ->
     }
 }
 
-/// The writers do not produce encrypted output: an appended revision
-/// would have to be encrypted with the document's key, and a rewrite
-/// would silently drop the encryption.
-pub(crate) fn encrypted_write_refused() -> Error {
+/// An encrypted document that this write cannot keep encrypted as it is
+/// (`detail` says why); writing it would drop or break the encryption.
+pub(crate) fn encrypted_write_refused(detail: &str) -> Error {
     Error::Unsupported {
         feature: "writing an encrypted document",
-        detail: "the writers do not encrypt; saving would drop or break the encryption".into(),
+        detail: detail.into(),
+    }
+}
+
+/// Why a document's encryption cannot be kept by the writers, if it
+/// cannot: its key was zero-padded in recovery mode (a reader following
+/// the `/Encrypt` dictionary would not decrypt the output), or the
+/// trailer names an `/Encrypt` the document did not install.
+pub(crate) fn encryption_not_writable(doc: &Document) -> Option<Error> {
+    match doc.crypt() {
+        Some(c) => c.unwritable().map(encrypted_write_refused),
+        None if doc.trailer().contains_key(b"Encrypt".as_slice()) => Some(encrypted_write_refused(
+            "the trailer names an /Encrypt dictionary that was not used",
+        )),
+        None => None,
     }
 }

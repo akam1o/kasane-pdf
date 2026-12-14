@@ -429,7 +429,16 @@ fn encrypted_is_refused() {
     let doc = Document::from_bytes(&bytes).unwrap();
     let rw = rewrite_with(&doc, &RewriteOptions::new().with_usage_rights(U::Remove)).unwrap_err();
     let rd = redact(&doc, &[(0, vec![RECT])], &remove()).unwrap_err();
-    assert_eq!(format!("{rw:?}"), format!("{rd:?}"));
+    for e in [rw, rd] {
+        assert!(
+            matches!(&e, Error::Unsupported { feature, .. } if *feature == "writing an encrypted document"),
+            "{e:?}"
+        );
+        assert_eq!(
+            e.refusal_reason(),
+            Some(kasane_pdf::RefusalReason::Encrypted)
+        );
+    }
 }
 
 /// An image both pages draw, half inside a rect on page 1: page 1 gets

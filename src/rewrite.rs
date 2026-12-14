@@ -14,8 +14,10 @@
 //! such.
 //!
 //! Refusals (before any byte is written):
-//! * encrypted input (opened with its password) — the writer does not
-//!   encrypt.
+//! * encrypted input whose key was zero-padded in recovery mode (an
+//!   encrypted input is otherwise written encrypted as it is: the
+//!   `/Encrypt` dictionary and `/ID` carried, every string and stream
+//!   encrypted under its new number).
 //! * `/Perms` `/DocMDP`/`/UR`/`/UR3` signature lock dictionaries and
 //!   `/AcroForm` signature fields that actually hold a `/V` — digital
 //!   signatures cannot survive a rewrite, so writing a file that
@@ -247,9 +249,29 @@ fn rewrite_core(
     remove_usage_rights: bool,
 ) -> Result<(Vec<u8>, ObjectMap, crate::rewrite_policy::VersionChange), Error> {
     let _budget = doc.decoded_budget_scope();
-    if doc.is_encrypted() {
-        return Err(crate::incremental::encrypted_write_refused());
+    if let Some(e) = crate::incremental::encryption_not_writable(doc) {
+        return Err(e);
     }
+    // The /Encrypt dictionary, written directly in the trailer (never
+    // encrypted). A reference in it could not be carried.
+    let encrypt_dict = match doc.crypt() {
+        Some(_) => {
+            let e = doc.trailer().get(b"Encrypt".as_slice()).cloned();
+            let d =
+                doc.deref(&e.ok_or_else(|| Error::Structure("trailer has no /Encrypt".into()))?)?;
+            let d = d
+                .as_dict()
+                .cloned()
+                .ok_or_else(|| Error::Structure("/Encrypt is not a dictionary".into()))?;
+            if has_ref(&Object::Dict(d.clone())) {
+                return Err(crate::incremental::encrypted_write_refused(
+                    "the /Encrypt dictionary refers to other objects",
+                ));
+            }
+            Some(d)
+        }
+        None => None,
+    };
     check_refusals(
         doc,
         carry,
@@ -340,6 +362,12 @@ fn rewrite_core(
         }
     }
 
+    // Every stream written has been read: one that named a crypt filter
+    // the writer could not keep refuses the write now.
+    if let Some(e) = crate::incremental::encryption_not_writable(doc) {
+        return Err(e);
+    }
+
     // ---- Phase 2: emit, in new-number order ----
     let (declared, version) = effective_version(doc)?;
     let mut out: Vec<u8> = Vec::new();
@@ -357,7 +385,16 @@ fn rewrite_core(
     offsets.push(0); // object 0 is the free head
     for (new_num, obj) in &sorted {
         offsets.push(out.len() as u64);
-        write_indirect_object(*new_num, obj, &remap, &mut out)?;
+        match doc.crypt() {
+            // Encrypted under its new number (Algorithm 1 keys on it).
+            Some(c) => write_indirect_object(
+                *new_num,
+                &c.encrypt_object(IndirectRef::new(*new_num, 0), obj)?,
+                &remap,
+                &mut out,
+            )?,
+            None => write_indirect_object(*new_num, obj, &remap, &mut out)?,
+        }
         if out.len() as u64 > limits.max_output_bytes {
             return Err(Error::LimitExceeded {
                 limit: "max_output_bytes",
@@ -387,7 +424,10 @@ fn rewrite_core(
     // /Prev, /XRefStm and other save-history keys are not carried into
     // a single-revision file; /ID is written for 2.0 only (required
     // there), so 1.x output is unchanged.
-    let id = (version >= (2, 0))
+    // An encrypted document keeps its /ID: its first string is part of
+    // the key (Algorithm 2), so the output decrypts only with it.
+    let input_id = doc.trailer().get(b"ID".as_slice()).cloned();
+    let id = (version >= (2, 0) && encrypt_dict.is_none())
         .then(|| trailer_id(doc, &out[..xref_pos as usize], !overrides.strip_info));
     out.extend_from_slice(b"trailer\n<<\n");
     out.extend_from_slice(format!("/Size {size}\n").as_bytes());
@@ -410,6 +450,41 @@ fn rewrite_core(
     if let Some((second, first)) = id {
         let hex = |b: &[u8]| b.iter().map(|c| format!("{c:02X}")).collect::<String>();
         out.extend_from_slice(format!("/ID [<{}> <{}>]\n", hex(&first), hex(&second)).as_bytes());
+    }
+    if let Some(d) = &encrypt_dict {
+        // A direct array of two strings is carried as it is. Otherwise
+        // (indirect, malformed or absent) an /ID is required anyway with
+        // /Encrypt (Table 15): one is made for R5/R6, whose key does not
+        // depend on it; R2–R4 cannot have opened without a direct one.
+        let direct = match &input_id {
+            Some(Object::Array(a))
+                if a.len() == 2 && a.iter().all(|s| matches!(s, Object::String(_))) =>
+            {
+                Some(Object::Array(a.clone()))
+            }
+            _ => None,
+        };
+        let id = match direct {
+            Some(id) => id,
+            None if doc.crypt().is_some_and(|c| c.info().revision >= 5) => {
+                let digest = crate::crypt::md5(&[&out[..xref_pos as usize]]);
+                Object::Array(vec![
+                    Object::String(digest.to_vec()),
+                    Object::String(digest.to_vec()),
+                ])
+            }
+            None => {
+                return Err(crate::incremental::encrypted_write_refused(
+                    "the trailer /ID that the key depends on is not a direct pair of strings",
+                ))
+            }
+        };
+        out.extend_from_slice(b"/ID ");
+        crate::serialize::write_object(&id, &|_| None, &mut out, 0)?;
+        out.push(b'\n');
+        out.extend_from_slice(b"/Encrypt ");
+        crate::serialize::write_object(&Object::Dict(d.clone()), &|_| None, &mut out, 0)?;
+        out.push(b'\n');
     }
     out.extend_from_slice(b">>\n");
     out.extend_from_slice(format!("startxref\n{xref_pos}\n%%EOF\n").as_bytes());
@@ -1277,4 +1352,14 @@ fn check_refusals(
         }
     }
     Ok(())
+}
+
+/// Whether `o` holds an indirect reference anywhere.
+fn has_ref(o: &Object) -> bool {
+    match o {
+        Object::Ref(_) => true,
+        Object::Array(a) => a.iter().any(has_ref),
+        Object::Dict(d) | Object::Stream { dict: d, .. } => d.values().any(has_ref),
+        _ => false,
+    }
 }

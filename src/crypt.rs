@@ -5,8 +5,11 @@
 //! The ciphers and hashes come from RustCrypto (`aes`, `cbc`, `rc4`,
 //! `md-5`, `sha2`); what is implemented here is the PDF protocol on top
 //! of them — the padding string, Algorithms 2, 2.A, 2.B, 4–7, object
-//! keys and the crypt-filter selection. Only decryption is implemented;
-//! the writers refuse encrypted documents.
+//! keys and the crypt-filter selection. The writers encrypt what they
+//! write with the document's own key and methods ([`Crypt::encrypt_object`]),
+//! keeping its `/Encrypt` dictionary and `/ID`; AES initialisation
+//! vectors are derived from the object key and the plaintext, so the same
+//! input gives the same output.
 //!
 //! Secrets (the password, the file key, object keys) are held in
 //! `Zeroizing` buffers and never formatted: `Debug` on [`Crypt`] and on
@@ -63,8 +66,8 @@ pub enum Authentication {
 /// **Permissions are not security.** `/P` lists what the author asks a
 /// conforming reader to allow; anyone who can open the document can
 /// read all of its content. kasane-pdf reports the bits and does not
-/// use them to grant or withhold anything (its writers refuse every
-/// encrypted document).
+/// use them to grant or withhold anything (its writers keep `/P` as it
+/// is and do not check it).
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EncryptionInfo {
@@ -111,6 +114,17 @@ pub(crate) struct Crypt {
     /// The `/Encrypt` dictionary's own object (never decrypted).
     encrypt_ref: Option<IndirectRef>,
     info: EncryptionInfo,
+    /// The key was zero-padded (recovery mode): what decrypts the input
+    /// is not what the `/Encrypt` dictionary specifies, so nothing may be
+    /// encrypted with it.
+    padded: bool,
+    /// A stream read so far named its own crypt filter (§7.4.10) with a
+    /// method other than `/Identity` and other than the one its type
+    /// takes by default. The filter entry is removed on reading, so a
+    /// writer would encrypt it with the default — weaker, or none (an
+    /// embedded file under `/EFF /Identity`, metadata under
+    /// `/EncryptMetadata false`).
+    named_filter: std::cell::Cell<bool>,
 }
 
 impl std::fmt::Debug for Crypt {
@@ -504,6 +518,61 @@ fn inflate_starts(prefix: &[u8]) -> bool {
         && z.total_out() > 0
 }
 
+/// Encrypt `data` with `method` under `key` (the object key, or the file
+/// key for AES-256). An AES initialisation vector is derived, not drawn:
+/// the first 16 bytes of SHA-256 over the key, the object, the place
+/// (`what`) and the plaintext. Equal ciphertexts therefore reveal only
+/// equal plaintexts at the same place of the same object; in exchange the
+/// output is reproducible and needs no random source.
+fn encrypt_bytes(
+    method: CryptMethod,
+    key: &[u8],
+    data: &[u8],
+    r: IndirectRef,
+    what: &[u8],
+) -> Vec<u8> {
+    match method {
+        CryptMethod::Identity => data.to_vec(),
+        CryptMethod::Rc4 => {
+            let mut out = data.to_vec();
+            rc4(key, &mut out);
+            out
+        }
+        CryptMethod::Aes128 | CryptMethod::Aes256 => {
+            let mut h = Sha256::new();
+            h.update(b"kasane-pdf AES IV\0");
+            h.update(key);
+            h.update(r.number.to_be_bytes());
+            h.update(r.generation.to_be_bytes());
+            h.update(what);
+            h.update(data);
+            let digest = h.finalize();
+            let iv = &digest[..16];
+            let mut out = iv.to_vec();
+            // PKCS#7 always adds 1–16 bytes.
+            let n = data.len();
+            let mut buf = data.to_vec();
+            buf.resize(n - n % 16 + 16, 0);
+            let ct = if method == CryptMethod::Aes128 {
+                cbc::Encryptor::<aes::Aes128>::new_from_slices(key, iv)
+                    .expect("16-byte key and IV")
+                    .encrypt_padded::<Pkcs7>(&mut buf, n)
+                    .expect("room for the padding")
+                    .len()
+            } else {
+                cbc::Encryptor::<aes::Aes256>::new_from_slices(key, iv)
+                    .expect("32-byte key and IV")
+                    .encrypt_padded::<Pkcs7>(&mut buf, n)
+                    .expect("room for the padding")
+                    .len()
+            };
+            buf.truncate(ct);
+            out.extend_from_slice(&buf);
+            out
+        }
+    }
+}
+
 /// Decrypt `data` with `method` under `key` (the object key, or the
 /// file key for AES-256). Output is never longer than the input.
 fn decrypt_bytes(method: CryptMethod, key: &[u8], data: &[u8]) -> Result<Vec<u8>, Error> {
@@ -825,6 +894,8 @@ impl Crypt {
                 filters,
                 encrypt_metadata,
                 encrypt_ref,
+                padded: false,
+                named_filter: std::cell::Cell::new(false),
                 info: EncryptionInfo {
                     version,
                     revision,
@@ -864,6 +935,7 @@ impl Crypt {
     pub(crate) fn pad_short_key(&mut self) -> Warning {
         let bits = self.key.len() * 8;
         self.key.resize(16, 0);
+        self.padded = true;
         Warning::RecoveryApplied {
             rule: RecoveryRule::PaddedShortEncryptionKey,
             detail: format!("{bits}-bit key; only the padded key decrypts the data"),
@@ -930,13 +1002,15 @@ impl Crypt {
                 if ty == Some(b"XRef") {
                     return Ok(Object::Stream { dict, data });
                 }
-                let is_metadata = ty == Some(b"Metadata");
-                let is_embedded = ty == Some(b"EmbeddedFile");
+                let default = self.default_stream_method(ty);
                 let method = match self.take_crypt_filter(&mut dict)? {
-                    Some(m) => m,
-                    None if is_metadata && !self.encrypt_metadata => CryptMethod::Identity,
-                    None if is_embedded => self.eff,
-                    None => self.stmf,
+                    Some(m) => {
+                        if m != CryptMethod::Identity && m != default {
+                            self.named_filter.set(true);
+                        }
+                        m
+                    }
+                    None => default,
                 };
                 let dict = self.decrypt_dict(r, dict)?;
                 let data = decrypt_bytes(method, &self.object_key(r, method), &data)?;
@@ -979,6 +1053,103 @@ impl Crypt {
                 self.decrypt_value(r, v)?
             };
             out.insert(k, v);
+        }
+        Ok(out)
+    }
+
+    /// Whether the writers may encrypt with this handler: not after the
+    /// key was zero-padded in recovery mode (a reader following the
+    /// `/Encrypt` dictionary would not decrypt the output).
+    /// Why the writers cannot encrypt with this handler, if they cannot.
+    pub(crate) fn unwritable(&self) -> Option<&'static str> {
+        if self.padded {
+            Some(
+                "the key was zero-padded in recovery mode; output encrypted with it would not \
+                 decrypt as its /Encrypt dictionary specifies",
+            )
+        } else if self.named_filter.get() {
+            Some(
+                "a stream names its own crypt filter (/Crypt) with another method than its type \
+                 takes by default; it would be written weaker or in the clear",
+            )
+        } else {
+            None
+        }
+    }
+
+    /// The method a stream of type `ty` takes without a `/Crypt` filter.
+    fn default_stream_method(&self, ty: Option<&[u8]>) -> CryptMethod {
+        match ty {
+            Some(b"Metadata") if !self.encrypt_metadata => CryptMethod::Identity,
+            Some(b"EmbeddedFile") => self.eff,
+            _ => self.stmf,
+        }
+    }
+
+    /// Encrypt the strings and stream data of `obj`, a plaintext object
+    /// written as the indirect object `r` — the inverse of
+    /// [`Crypt::decrypt_object`], with its exceptions: cross-reference
+    /// streams, signature `/Contents`, the metadata stream under
+    /// `/EncryptMetadata false`. A stream is encrypted with the stream
+    /// method (embedded files with `/EFF`); a `/Crypt` filter was removed
+    /// when it was read, so its data takes the default method.
+    pub(crate) fn encrypt_object(&self, r: IndirectRef, obj: &Object) -> Result<Object, Error> {
+        match obj {
+            Object::Stream { dict, data } => {
+                let ty = dict.get(b"Type".as_slice()).and_then(|o| o.as_name());
+                if ty == Some(b"XRef") {
+                    return Ok(obj.clone());
+                }
+                let method = self.default_stream_method(ty);
+                let dict = self.encrypt_dict(r, dict)?;
+                let data = encrypt_bytes(method, &self.object_key(r, method), data, r, b"stream");
+                Ok(Object::Stream { dict, data })
+            }
+            other => self.encrypt_value(r, other),
+        }
+    }
+
+    fn encrypt_value(&self, r: IndirectRef, obj: &Object) -> Result<Object, Error> {
+        Ok(match obj {
+            Object::String(s) => Object::String(encrypt_bytes(
+                self.strf,
+                &self.object_key(r, self.strf),
+                s,
+                r,
+                b"string",
+            )),
+            Object::Array(a) => Object::Array(
+                a.iter()
+                    .map(|o| self.encrypt_value(r, o))
+                    .collect::<Result<_, _>>()?,
+            ),
+            Object::Dict(d) => Object::Dict(self.encrypt_dict(r, d)?),
+            // A stream is an indirect object (§7.3.8); one nested in a
+            // value would be written inline, unencrypted.
+            Object::Stream { .. } => {
+                return Err(Error::Structure(format!(
+                    "object {} {} holds a stream as a direct value",
+                    r.number, r.generation
+                )))
+            }
+            other => other.clone(),
+        })
+    }
+
+    fn encrypt_dict(&self, r: IndirectRef, d: &Dict) -> Result<Dict, Error> {
+        let is_sig = matches!(
+            d.get(b"Type".as_slice()).and_then(|o| o.as_name()),
+            Some(b"Sig") | Some(b"DocTimeStamp")
+        ) || (d.contains_key(b"ByteRange".as_slice())
+            && d.contains_key(b"Contents".as_slice()));
+        let mut out = Dict::new();
+        for (k, v) in d {
+            let v = if is_sig && k == b"Contents" {
+                v.clone()
+            } else {
+                self.encrypt_value(r, v)?
+            };
+            out.insert(k.clone(), v);
         }
         Ok(out)
     }

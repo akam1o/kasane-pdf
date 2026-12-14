@@ -11,8 +11,9 @@ are on the [roadmap](architecture.md#roadmap).
   AES-128, AES-256, crypt filters) with the empty user password or a
   password given through `Document::open` (SASLprep for R5/R6,
   PDFDocEncoding for R2–R4). Not implemented: public-key and
-  third-party handlers, writing encrypted output (the writers refuse
-  encrypted documents), rebuilding the cross-reference table of a
+  third-party handlers, changing or removing the encryption (the
+  writers keep it as it is; `redact` refuses encrypted documents),
+  rebuilding the cross-reference table of a
   damaged encrypted file. The undocumented Acrobat padding of R4 keys
   shorter than 128 bits is a recovery rule: strict mode refuses a file
   that needs it. See
