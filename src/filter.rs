@@ -655,17 +655,11 @@ fn deflate_without_checksum(
             return Ok(None);
         }
     }
-    let trailing = data.len() - (d.total_in() as usize).min(data.len());
     warnings.push(Warning::RecoveryApplied {
         rule: crate::RecoveryRule::FlateChecksumIgnored,
         detail: format!(
-            "{} decoded bytes; {}",
-            out.len(),
-            if trailing >= 4 {
-                "the Adler-32 checksum does not match"
-            } else {
-                "the Adler-32 checksum is missing or incomplete"
-            }
+            "{} decoded bytes; the Adler-32 checksum does not match or is missing",
+            out.len()
         ),
     });
     Ok(Some(out))
