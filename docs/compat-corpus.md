@@ -371,6 +371,20 @@ F1 ≥ 0.9), rewrite 43, full PASS 31. Render SSIM ≥ 0.95 on 20 of the
 baselines were extended with the 63 files' records; the 511 files'
 records are unchanged.
 
+After the fixes for those causes (PRs #140 `/Matte` and negative `Tf`,
+#141 writing encrypted documents, #142 mixed ToUnicode codespaces and
+the fallback for codes a ToUnicode does not define), measured at
+`5678fdf` (nightly 49185845483, Linux; release-verify, macOS 27; the
+two agree): the 63 files parse 63, render 59, text 62, rewrite 61, full
+PASS 57. Over all 574: render 509 (was 500), text 527 (523), rewrite
+501 (480); of the 488 `expect: pass` files 408 pass every stage (380).
+Still failing among the 63 (6): two signed documents (a full rewrite
+refused by design; one's incremental save refused for an unevaluated
+`/FieldMDP` lock), a page whose JPX image has more channels than its
+colour space, a text annotation without an appearance stream, a colour
+operator inside a path object (strict mode; recovery mode renders it)
+and a malformed annotation `/Rect`.
+
 ## Corpus composition (511 files, run-1792715480)
 
 The corpus grew from 106 to **511** files with `compat/collect-corpus.py`

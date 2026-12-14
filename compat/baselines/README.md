@@ -34,6 +34,25 @@ files: on macOS 26 release-verify's strict comparison uses it and
 **fails** (the new files' pages below the threshold count as
 regressions) until it is re-measured there.
 
+**After the tranche-1 fixes (`5678fdf`).** Both were then replaced
+whole (`update-baseline --write`) from the runs of main at `5678fdf`:
+the nightly 49185845483 (Linux) and release-verify's run with E2 on
+macOS 27. Changes: 21 files' rewrite, 8 render and 3 text from
+unsupported to pass, 5 more stages from error to pass, and
+`pdfium-bad_page_type`'s 3 skipped stages passing; 10 pages' SSIM higher; first attributions
+of pages the earlier runs did not sample. Accepted with
+`--accept-unverified --accept-regressions`: the pages first measured
+below the threshold, all three files' first renders (they were
+`render unsupported`), drawn identically on both platforms:
+`en-b-ntrs-20230012568` p. 30, a three-way disagreement (kasane-pdf is
+closer to Poppler than the references to each other); `en-c-opm-sf2823`
+pp. 1–2 and `en-b-eia-steo-full` p. 28 (CMYK JPEG images), where
+Poppler and MuPDF 1.28 agree against kasane-pdf (MuPDF 1.27 sides with
+kasane-pdf) — the documented naive DeviceCMYK → RGB conversion, left to
+the colour investigation (roadmap Q3); and `issue13520`'s SSIM under the old CMYK rule, which
+`cmyk-group-v1` supersedes (it improved under that rule). Each passes
+`ci-regression.py check --require-same-env` against its run.
+
 ## Updating a baseline
 
 Only by a person, with a commit: `scripts/ci-regression.py
