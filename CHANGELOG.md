@@ -59,6 +59,12 @@ versions follow [Semantic Versioning](https://semver.org/).
   page. Type 3 redaction still refuses such a CMap.
 
 ### Changed
+- Rendering: an annotation whose `/AP /N` has several states, no `/AS`
+  and no `/Off` state draws nothing when it is not a widget, or is a
+  widget whose field has no `/V` — as Poppler, MuPDF and pdf.js draw it
+  — instead of failing the page. With an `/Off` state the readers
+  differ, and it stays refused (a name or string `/V` is read as
+  before).
 - Rendering: whether a three-component JPEG (`/DCTDecode`) is YCbCr-coded
   is decided by the Adobe APP14 transform byte, then `/DecodeParms
   /ColorTransform`, then component identifiers 'R', 'G', 'B' — as

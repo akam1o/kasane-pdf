@@ -655,6 +655,14 @@ pub(crate) fn field_value_name(doc: &Document, widget: &Dict) -> Result<Option<V
     })
 }
 
+/// Whether the widget's field has a `/V` (inherited; null is absent).
+pub(crate) fn has_field_value(doc: &Document, widget: &Dict) -> Result<bool, Error> {
+    Ok(!matches!(
+        inherited(doc, widget, b"V")?,
+        None | Some(Object::Null)
+    ))
+}
+
 /// The on-state name of a check box / radio widget: the single
 /// non-`Off` key of `/AP /N`, when an `/AP` exists.
 fn on_state_name(doc: &Document, widget: &Dict) -> Result<Option<Vec<u8>>, Error> {

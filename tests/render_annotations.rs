@@ -471,3 +471,85 @@ fn null_appearance_states_are_absent() {
         })
     ));
 }
+
+/// Several `/AP /N` states, no `/AS`, none of them `/Off` (a null
+/// `/Off` is absent): Poppler, MuPDF and pdf.js draw nothing for a
+/// non-widget, or for a widget whose field has no `/V`. With an `/Off`
+/// state they differ: still refused; a `/V` that is neither a name nor
+/// a string: refused; a name `/V`: read through it, as before.
+#[test]
+fn appearance_states_without_as_or_off_draw_nothing() {
+    let red = stream(
+        "/Type /XObject /Subtype /Form /BBox [0 0 10 10]",
+        "1 0 0 rg 0 0 10 10 re f",
+    );
+    let states = "/A 14 0 R /B 14 0 R /C 14 0 R";
+    let annot = |entries: &str, n: &str| {
+        format!("<< /Type /Annot {entries} /Rect [0 0 200 200] /AP << /N << {n} >> >> >>")
+    };
+    for (entries, n) in [
+        ("/Subtype /Square", states),
+        ("/Subtype /Widget /FT /Tx /T (t)", states),
+        (
+            "/Subtype /Widget /FT /Tx /T (t) /DA (/Helv 0 Tf 0 g)",
+            states,
+        ),
+        ("/Subtype /Widget /FT /Ch /T (c)", states),
+        ("/Subtype /Widget /T (w)", states),
+        ("/Subtype /Widget /FT /Btn /T (b)", states),
+        ("/Subtype /Widget /FT /Btn /Ff 32768 /T (b)", states),
+        (
+            "/Subtype /Widget /FT /Tx /T (t)",
+            "/A 14 0 R /B 14 0 R /Off null",
+        ),
+    ] {
+        let extra = vec![(10, annot(entries, n)), (14, red.clone())];
+        let r = render(&page_pdf("0 0 1 rg 0 0 20 20 re f", "10 0 R", &extra))
+            .unwrap_or_else(|e| panic!("{entries}: {e:?}"));
+        assert_eq!(px(&r, 100, 100), WHITE, "{entries}");
+        assert_eq!(
+            px(&r, 10, 190),
+            BLUE,
+            "{entries}: the page content is drawn"
+        );
+    }
+    for (entries, n) in [
+        ("/Subtype /Square", "/A 14 0 R /Off 14 0 R"),
+        ("/Subtype /Widget /FT /Tx /T (t)", "/A 14 0 R /Off 14 0 R"),
+        (
+            "/Subtype /Widget /FT /Btn /T (b)",
+            "/Off 14 0 R /Yes 14 0 R",
+        ),
+        ("/Subtype /Widget /FT /Ch /T (c) /V [(A)]", states),
+    ] {
+        let extra = vec![(10, annot(entries, n)), (14, red.clone())];
+        assert!(
+            matches!(
+                render(&page_pdf("", "10 0 R", &extra)),
+                Err(Error::Unsupported {
+                    feature: "annotation appearance states without /AS",
+                    ..
+                })
+            ),
+            "{entries} {n}"
+        );
+    }
+    // A value inherited from the parent field: read through it (kasane's
+    // reading, kept as before; for a field that is not a button no
+    // reader draws a state — docs/limitations.md).
+    let green = stream(
+        "/Type /XObject /Subtype /Form /BBox [0 0 10 10]",
+        "0 1 0 rg 0 0 10 10 re f",
+    );
+    let extra = vec![
+        (
+            10,
+            annot("/Subtype /Widget /Parent 11 0 R", "/A 14 0 R /B 15 0 R"),
+        ),
+        (11, "<< /FT /Ch /T (c) /V /B /Kids [10 0 R] >>".to_string()),
+        (14, red),
+        (15, green),
+    ];
+    let r = render(&page_pdf("", "10 0 R", &extra)).unwrap();
+    assert_eq!(px(&r, 100, 100), (0, 255, 0));
+}
