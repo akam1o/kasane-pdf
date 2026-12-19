@@ -534,7 +534,9 @@ fn appearance_states_without_as_or_off_draw_nothing() {
             "{entries} {n}"
         );
     }
-    // A value inherited from the parent field: read through it.
+    // A value inherited from the parent field: read through it (kasane's
+    // reading, kept as before; for a field that is not a button no
+    // reader draws a state — docs/limitations.md).
     let green = stream(
         "/Type /XObject /Subtype /Form /BBox [0 0 10 10]",
         "0 1 0 rg 0 0 10 10 re f",

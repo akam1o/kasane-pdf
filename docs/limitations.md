@@ -172,7 +172,8 @@ are on the [roadmap](architecture.md#roadmap).
   field with a `/V` — Poppler and MuPDF regenerate the text, pdf.js draws
   nothing. kasane-pdf refuses the first two; for a widget with a name or
   string `/V` it draws the state the value names, else `/Off` (a button's
-  value as pdf.js reads it; for a text field no reader draws a state); a
+  value as pdf.js reads it; for a field that is not a button no reader
+  draws a state); a
   `/V` of another type (an array, a number) is refused. One live state
   beside null ones (no `/AS`) is drawn, where the three readers draw
   nothing (a known difference, not yet changed).
