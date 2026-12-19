@@ -600,6 +600,11 @@ class StrictPlatform(unittest.TestCase):
     says so (`strict: incomparable`)."""
 
     def runner(self, strict_code=0, fail=()):
+        # The platform's baseline name, as on Linux, unless a test says
+        # otherwise.
+        real = rv.os_release_key
+        self.addCleanup(setattr, rv, "os_release_key", real)
+        rv.os_release_key = lambda: None
         d = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, d, ignore_errors=True)
         src = d / "src"
@@ -687,18 +692,20 @@ class StrictPlatform(unittest.TestCase):
 
 
     def test_the_baseline_of_this_os_release(self):
-        # One for this macOS release is preferred; another release's is
-        # never used; the generic one otherwise.
+        # On macOS only the one of this release: neither another
+        # release's nor the platform's generic name.
         r, src, work = self.runner()
         base = src / "compat" / "baselines"
-        real = rv.os_release_key
-        self.addCleanup(setattr, rv, "os_release_key", real)
         rv.os_release_key = lambda: "macos27"
-        (base / f"corpus-full-{rv.platform_key()}-macos26.json").write_text("{}")
-        self.assertIsNone(rv.platform_baseline(src, {"platform_baseline": "compat/baselines/corpus-full-{platform}.json"}))
-        (base / f"corpus-full-{rv.platform_key()}.json").write_text("{}")
         cfg = {"platform_baseline": "compat/baselines/corpus-full-{platform}.json"}
-        self.assertEqual(rv.platform_baseline(src, cfg).name, f"corpus-full-{rv.platform_key()}.json")
+        (base / f"corpus-full-{rv.platform_key()}-macos26.json").write_text("{}")
+        (base / f"corpus-full-{rv.platform_key()}.json").write_text("{}")
+        self.assertIsNone(rv.platform_baseline(src, cfg))
+        self.assertEqual(self.check(r, work)["strict"], "incomparable")
+        r, src, work = self.runner()
+        base = src / "compat" / "baselines"
+        rv.os_release_key = lambda: "macos27"
+        (base / f"corpus-full-{rv.platform_key()}.json").write_text("{}")
         (base / f"corpus-full-{rv.platform_key()}-macos27.json").write_text("{}")
         self.assertEqual(rv.platform_baseline(src, cfg).name, f"corpus-full-{rv.platform_key()}-macos27.json")
         s = self.check(r, work)

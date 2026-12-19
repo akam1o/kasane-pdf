@@ -535,19 +535,14 @@ def os_release_key():
 
 
 def platform_baseline(src, cfg):
-    """This machine's platform baseline: the one of its OS release
-    (corpus-full-darwin-arm64-macos27.json) when there is one, else the
-    platform's (corpus-full-darwin-arm64.json). Never another release's:
-    the generic one records its own OS, which --require-same-env compares
-    (a mismatch fails, it is not passed over). None without either."""
+    """This machine's platform baseline: on macOS the one of its OS
+    release (corpus-full-darwin-arm64-macos27.json), the OS being part of
+    the baseline's environment; elsewhere the platform's. Never another
+    release's. None without it: no strict comparison."""
     plat = platform_key()
     rel = os_release_key()
-    names = ([f"{plat}-{rel}"] if rel else []) + [plat]
-    for name in names:
-        base = Path(src) / cfg["platform_baseline"].format(platform=name)
-        if base.is_file():
-            return base
-    return None
+    base = Path(src) / cfg["platform_baseline"].format(platform=f"{plat}-{rel}" if rel else plat)
+    return base if base.is_file() else None
 
 
 def strict_reference(r, cfg, work):

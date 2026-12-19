@@ -9,11 +9,10 @@ smoke run; nightly: the full corpus).
 |---|---|---|
 | `fixtures-smoke.json` | `kasane-compat run --corpus tests/fixtures --mode smoke --with-poppler` | the 66 deterministic fixtures under `tests/fixtures/` |
 | `corpus-full.json` | the nightly job: runner built with `--features cjk-fallback` on ubuntu-latest, `kasane-compat run --corpus compat/corpus --mode full --with-poppler --dpi 96 --timeout-secs 20`, Poppler's reference E2 | the 574-file real-world corpus (`compat/manifest.yaml`) |
-| `corpus-full-darwin-arm64.json` | the same run on macOS arm64 (Homebrew Poppler and MuPDF) with E2, and the second witness: release-verify's strict comparison on that platform | the same corpus |
 | `cmyk-policy-macos-27-arm64.json` | `scripts/compat-cmyk-policy.py` on release-verify's macOS 27 arm64 run of `199d5dc` (its runner report `rv-J1`, the CLI built from `199d5dc` with `cjk-fallback`, MuPDF 1.28.6, qpdf 12.4.2), then `ci-regression.py cmyk-policy-baseline`: the DeviceCMYK group policy `cmyk-group-v1` (docs/decisions/cmyk-group-reference.md) — the pages in its scope and their measures against MuPDF without ICC | the corpus pages in the policy's scope (1) |
 | `cmyk-policy-synthetic.json` | pr.yml job `cmyk-policy` (`scripts/ci-cmyk-policy.py --write-baseline`), run 46325633255 on branch `ci/cmyk-policy-reference-job` at `fddc35a` — the product of main `af6a629` — in the pinned image with MuPDF 1.27.0 (compat/cmyk-policy-reference.json) | the public synthetic pages of `ci-cmyk-policy.py` (34 measured: 24 in the policy's scope, 10 near misses) |
 | `cmyk-policy-linux-ubuntu-26.04-x86_64.json` | the same on Linux: the nightly's `compat-cmyk-policy.py` output (artifact `compat-full-report`, run 46268734609, dispatched on `570db99` — the product of `199d5dc` with this policy's evaluator; MuPDF 1.27.0, qpdf 12.3.2, Pillow 12.1.1), then `ci-regression.py cmyk-policy-baseline` | the same pages (1) |
-| `corpus-full-darwin-arm64-macos27.json` | the same as `corpus-full-darwin-arm64.json`, measured on macOS 27: release-verify's strict comparison on a macOS 27 machine uses it; `corpus-full-darwin-arm64.json` is the fallback when no file exists for the running release (and then fails the strict comparison on `os` there) | the same corpus |
+| `corpus-full-darwin-arm64-macos27.json` | the same run on macOS 27 arm64 (Homebrew Poppler and MuPDF) with E2, and the second witness: release-verify's strict comparison on a macOS 27 machine. macOS 27 is the reference macOS; on another macOS release, which has no baseline, release-verify makes no strict comparison (`strict: incomparable`) | the same corpus |
 
 **Tranche 1 (574 files).** `corpus-full.json` and
 `corpus-full-darwin-arm64-macos27.json` were extended with the records
@@ -28,11 +27,15 @@ not recomputed from the kept records, which differ from that run on 16
 files (`ci-regression.py check` reads `files` and `meta`, release-verify
 only `aggregate.files`). Each was then checked with `ci-regression.py check
 --require-same-env` against its run, as the nightly and release-verify
-check it: no regressions. `corpus-full-darwin-arm64.json` (macOS 26)
-was not re-measured (no macOS 26 machine) and still records the 511
-files: on macOS 26 release-verify's strict comparison uses it and
-**fails** (the new files' pages below the threshold count as
-regressions) until it is re-measured there.
+check it: no regressions.
+
+**macOS 26 baseline removed.** `corpus-full-darwin-arm64.json`, the
+macOS 26 baseline of the 511 files (from `ff21992`), was not re-measured
+for tranche 1 and is removed, with its two entries in
+`compat/reviewed-differences.json`: macOS 27 is the reference macOS.
+`release-verify.py` takes only the running release's baseline on macOS
+(`corpus-full-darwin-arm64-macos<major>.json`), never the platform's
+generic name.
 
 **After the tranche-1 fixes (`5678fdf`).** Both were then replaced
 whole (`update-baseline --write`) from the runs of main at `5678fdf`:
@@ -70,7 +73,7 @@ Both corpus baselines now come from A — the product of `f6ddcdd`
 (docs/courier-reference.md § E2): `corpus-full.json` from the nightly's
 x86_64 run 44943629308 (branch `eval/e2-a`, commit `ff21992`: that
 product with the E2 harness), identical to its E1 predecessor but the
-environment; `corpus-full-darwin-arm64.json` from the same commit run
+environment; `corpus-full-darwin-arm64.json` (removed since, see above) from the same commit run
 on macOS 26 arm64 (Poppler 26.10.0, MuPDF 1.28.6, E2 built there from the
 same lock), which a second run with E2 in another directory matches
 strictly. `corpus-full-darwin-arm64-macos27.json` is that commit
@@ -81,9 +84,8 @@ are the macOS 26 baseline's, its environment differs in `os` only
 is part of a baseline's environment, so `--require-same-env` compares a
 macOS 27 run with the macOS 26 baseline skips the numeric comparison and
 fails under `--require-same-env`; `release-verify.py`
-takes the baseline of the running macOS release when there is one
-(`corpus-full-<platform>-macos<major>.json`), else the platform's, which
-then fails the strict comparison on `os` rather than being passed over.
+takes the baseline of the running macOS release
+(`corpus-full-<platform>-macos<major>.json`).
 Re-measure: dispatch the nightly on such a branch,
 then `update-baseline` from its artifacts; on macOS, the steps of
 `release-verify.py`'s strict check run by hand with that commit.
