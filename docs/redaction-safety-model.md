@@ -332,6 +332,8 @@ established by `tests/redact_recovery.rs` (R0 in
   - an ignored soft mask;
   - an invalid `/Differences` entry in a font that stays in the output;
   - a `Tj` or `TJ` without a font (R10);
+  - a catalog `/AcroForm` that is not a dictionary, read as absent
+    (R11; refused before any step);
   - a `BT` inside a text object (R8) on a page it edits or in what that
     page draws (`redact`; the content editors write it as a `Tm`);
   - a template page (`/Type /Template`) in the page tree, read as a

@@ -416,6 +416,15 @@ fn redact_steps(
              would need the password for",
         ));
     }
+    if doc.recovery_mode() {
+        if let Some(kind) = crate::acroform::invalid_acroform(doc)? {
+            return Err(Error::Unsupported {
+                feature:
+                    "redaction of a document whose /AcroForm is not a dictionary (recovery mode)",
+                detail: format!("/AcroForm is {kind}, read as absent"),
+            });
+        }
+    }
     if let Some(r) = doc.template_pages().first() {
         return Err(Error::Unsupported {
             feature: "redaction of a template page in the page tree (recovery mode)",
