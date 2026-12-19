@@ -377,6 +377,19 @@ impl WarningSink {
         if matches!(w, Warning::UndefinedReference { .. }) && self.list.contains(&w) {
             return;
         }
+        // One record of a catalog `/AcroForm` read as absent: it is read
+        // again on every page with annotations (still counted above, as
+        // each page applies the rule).
+        if matches!(
+            w,
+            Warning::RecoveryApplied {
+                rule: RecoveryRule::IgnoredInvalidAcroForm,
+                ..
+            }
+        ) && self.list.contains(&w)
+        {
+            return;
+        }
         if self.list.len() < MAX_WARNINGS {
             self.list.push(w);
         } else {

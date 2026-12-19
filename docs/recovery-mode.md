@@ -384,8 +384,10 @@ measures every show and has no font for it.
 
 **The construct.** A catalog `/AcroForm` that is an integer, a name, an
 array or another non-dictionary, or a reference to null or to an
-undefined object (§12.7.2: a dictionary). Strict mode refuses every
-page with an `/Annots` array: `/AcroForm is not a dictionary`. (A direct
+undefined object (§12.7.2: a dictionary). Strict mode refuses to render
+a page with an `/Annots` array, or extract its annotation text:
+`/AcroForm is not a dictionary` (redaction goes on, and its output
+keeps the entry). (A direct
 `/AcroForm null` is an absent entry in both modes, as before.)
 
 **Readers agree.** Measured with Poppler 26.10, MuPDF 1.28 and pdf.js
@@ -395,7 +397,8 @@ without `/AcroForm` — no `/NeedAppearances`, so a stored appearance is
 never regenerated, and no form defaults (`/DR`, `/DA`, `/Q`).
 
 **Recovery mode.** The form defaults are those of a document without a
-form; `IgnoredInvalidAcroForm` records the kind found. Widgets are drawn
+form; `IgnoredInvalidAcroForm` records the kind found, once per
+document. Widgets are drawn
 as with no `/AcroForm`: from their `/AP`, and one without an `/AP` as
 kasane draws it then. Filling a field (`set_field_value`) and removing
 usage rights stay errors. A `/Fields` that is not an array is not this

@@ -79,6 +79,7 @@ pub(crate) fn synthesize(
     annot: &Dict,
     subtype: &[u8],
     rect: [f64; 4],
+    form: &FormDefaults,
     limits: &Limits,
 ) -> Result<Option<Markup>, Error> {
     let stroke = color(doc, annot, b"C", false)?.map(|c| c + " ");
@@ -444,8 +445,7 @@ pub(crate) fn synthesize(
                 _ => String::new(),
             };
             if !text.trim().is_empty() {
-                let defaults = FormDefaults::from_catalog(doc)?;
-                let res = text_resources(doc, &defaults, &da.font)?;
+                let res = text_resources(doc, form, &da.font)?;
                 let font = crate::font::load_font(doc, &res, &da.font, limits)?;
                 let size = if da.size > 0.0 { da.size } else { 12.0 };
                 let width = |s: &[u8]| -> f64 {

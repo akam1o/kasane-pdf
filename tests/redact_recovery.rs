@@ -1113,6 +1113,40 @@ fn acroform_that_is_not_a_dictionary() {
             Refused("/AcroForm is not a dictionary"),
         ),
     );
+    // Refused before every path: an undefined reference, with each
+    // option that takes its own route.
+    let pdf = build_pdf(&[
+        (
+            1,
+            b"<< /Type /Catalog /Pages 2 0 R /AcroForm 99 0 R >>".to_vec(),
+        ),
+        (2, b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_vec()),
+        (
+            3,
+            b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] \
+              /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R /Annots [] >>"
+                .to_vec(),
+        ),
+        (4, stream_obj("", format!("{} {KEPT}", shown(1)).as_bytes())),
+        (
+            5,
+            b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_vec(),
+        ),
+    ]);
+    let rec = Document::from_bytes_recovering(&pdf).unwrap();
+    for opts in [
+        RedactOptions::new(),
+        RedactOptions::new().embed_substitute_fonts(true),
+        RedactOptions::new().with_usage_rights(kasane_pdf::UsageRightsPolicy::Remove),
+        RedactOptions::new().remove_annotations(true),
+    ] {
+        let e = redact(&rec, &[(0, vec![RECT])], &opts).unwrap_err();
+        assert!(
+            e.to_string()
+                .contains("/AcroForm is null or an undefined object"),
+            "{e}"
+        );
+    }
 }
 
 #[test]

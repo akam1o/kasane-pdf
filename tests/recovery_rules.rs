@@ -1627,7 +1627,8 @@ fn an_acroform_that_is_not_a_dictionary_is_read_as_absent_only_in_recovery() {
     let absent = Document::from_bytes(&with("", &[])).unwrap();
     let want = render(&absent).unwrap();
     assert_eq!(px(&want, 70, 30), (255, 0, 0));
-    let cases: [(&str, &str, &[Obj]); 6] = [
+    let cases: [(&str, &str, &[Obj]); 7] = [
+        ("a stream", "/AcroForm 7 0 R", &[(7, stream_obj("", b"x"))]),
         ("an integer", "/AcroForm 5", &[]),
         ("a name", "/AcroForm /Foo", &[]),
         ("an array", "/AcroForm [5 0 R]", &[]),
@@ -1659,7 +1660,21 @@ fn an_acroform_that_is_not_a_dictionary_is_read_as_absent_only_in_recovery() {
             "{name}"
         );
         assert!(
-            extract_text(&rec, &rec.pages()[0], &TextOptions::default()).is_ok(),
+            extract_text(
+                &rec,
+                &rec.pages()[0],
+                &TextOptions::default().with_annotations(true)
+            )
+            .is_ok(),
+            "{name}"
+        );
+        assert!(
+            extract_text(
+                &strict,
+                &strict.pages()[0],
+                &TextOptions::default().with_annotations(true)
+            )
+            .is_err(),
             "{name}"
         );
     }
@@ -1672,4 +1687,72 @@ fn an_acroform_that_is_not_a_dictionary_is_read_as_absent_only_in_recovery() {
     .unwrap();
     assert_ne!(px(&render(&rec).unwrap(), 70, 30), (255, 0, 0));
     assert!(!recovery_rules(&rec).contains(&RecoveryRule::IgnoredInvalidAcroForm));
+}
+
+#[test]
+fn an_ignored_acroform_is_recorded_once_and_does_not_mark_annotations() {
+    // Two pages, each with a FreeText without /AP (its text drawn with
+    // the form's defaults, here those of no form) and a widget with an
+    // /AP.
+    let pg = |n: u32, annot: u32| {
+        (
+            n,
+            format!(
+                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Resources << >> \
+                 /Contents 4 0 R /Annots [{annot} 0 R 7 0 R] >>"
+            )
+            .into_bytes(),
+        )
+    };
+    let free = |n: u32| {
+        (
+            n,
+            b"<< /Type /Annot /Subtype /FreeText /Rect [10 10 90 40] /DA (/Helv 9 Tf 0 g) \
+              /Contents (Note) >>"
+                .to_vec(),
+        )
+    };
+    let pdf = build_pdf(&[
+        (
+            1,
+            b"<< /Type /Catalog /Pages 2 0 R /AcroForm [7 0 R] >>".to_vec(),
+        ),
+        (
+            2,
+            b"<< /Type /Pages /Kids [3 0 R 5 0 R] /Count 2 >>".to_vec(),
+        ),
+        pg(3, 6),
+        (4, stream_obj("", b"")),
+        pg(5, 9),
+        free(6),
+        (
+            7,
+            b"<< /Type /Annot /Subtype /Widget /FT /Tx /T (f) /Rect [50 50 90 90] \
+              /AP << /N 8 0 R >> >>"
+                .to_vec(),
+        ),
+        (
+            8,
+            stream_obj(
+                "/Type /XObject /Subtype /Form /BBox [0 0 40 40]",
+                b"1 0 0 rg 0 0 40 40 re f",
+            ),
+        ),
+        free(9),
+    ]);
+    let rec = Document::from_bytes_recovering(&pdf).unwrap();
+    for p in rec.pages() {
+        render_page(&rec, p, &RenderOptions::default()).unwrap();
+        let t = extract_text(&rec, p, &TextOptions::default().with_annotations(true)).unwrap();
+        assert!(!t.annotations.is_empty());
+        assert!(
+            t.annotations.iter().all(|a| !a.recovered),
+            "{:?}",
+            t.annotations
+        );
+    }
+    assert_eq!(
+        recovery_rules(&rec),
+        vec![RecoveryRule::IgnoredInvalidAcroForm]
+    );
 }
