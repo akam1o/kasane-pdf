@@ -291,11 +291,21 @@ fn existing_appearance_wins_and_other_subtypes_are_refused() {
     let a = "<< /Type /Annot /Subtype /Square /Rect [50 50 150 150] /C [1 0 0] /F 2 >>";
     let r = render(&self::pdf(b"", &[a])).unwrap();
     assert_eq!(ink(&r, 0, 0, 200, 200), 0);
-    // /Redact draws nothing; /Text, /Stamp, /FileAttachment are refused.
-    let a = "<< /Type /Annot /Subtype /Redact /Rect [50 50 150 150] /C [1 0 0] >>";
-    let r = render(&self::pdf(b"", &[a])).unwrap();
-    assert_eq!(ink(&r, 0, 0, 200, 200), 0);
-    for st in ["Text", "Stamp", "FileAttachment", "Caret"] {
+    // /Redact and /Text draw nothing, whatever their entries (a /C
+    // that is not a colour included); /Stamp, /FileAttachment and
+    // /Caret are refused.
+    for a in [
+        "<< /Type /Annot /Subtype /Redact /Rect [50 50 150 150] /C [1 0 0] >>",
+        "<< /Type /Annot /Subtype /Text /Rect [50 50 150 150] /C [1 0 0] /Name /Comment \
+         /Open true /Contents (hello) >>",
+        "<< /Type /Annot /Subtype /Text /Rect [50 50 150 150] /C (x) /F 24 >>",
+        "<< /Type /Annot /Subtype /Text /Rect [50 50 150 150] /C [1 0 0] /Open true \
+         /Popup << /Type /Annot /Subtype /Popup /Rect [60 60 190 190] /Open true >> >>",
+    ] {
+        let r = render(&self::pdf(b"", &[a])).unwrap();
+        assert_eq!(ink(&r, 0, 0, 200, 200), 0, "{a}");
+    }
+    for st in ["Stamp", "FileAttachment", "Caret"] {
         let a = format!("<< /Type /Annot /Subtype /{st} /Rect [50 50 150 150] /C [1 0 0] >>");
         let err = render(&self::pdf(b"", &[&a])).unwrap_err();
         assert!(matches!(err, Error::Unsupported { .. }), "{st}: {err:?}");
@@ -388,4 +398,43 @@ fn link_border_is_not_text() {
     )
     .unwrap();
     assert!(t.chars.is_empty());
+}
+
+#[test]
+fn a_note_without_appearance_draws_nothing_and_one_with_draws_it() {
+    let note = |rotate: &str, ap: &str| {
+        build_pdf(&[
+            (1, b"<< /Type /Catalog /Pages 2 0 R >>".to_vec()),
+            (2, b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_vec()),
+            (
+                3,
+                format!(
+                    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] {rotate} \
+                     /Contents 4 0 R /Annots [10 0 R] >>"
+                )
+                .into_bytes(),
+            ),
+            (4, stream_obj("", b"")),
+            (
+                10,
+                format!(
+                    "<< /Type /Annot /Subtype /Text /Rect [50 50 150 150] /C [1 0 0] /F 24 {ap} >>"
+                )
+                .into_bytes(),
+            ),
+            (
+                11,
+                stream_obj(
+                    "/Type /XObject /Subtype /Form /BBox [0 0 10 10]",
+                    b"0 0 1 rg 0 0 10 10 re f",
+                ),
+            ),
+        ])
+    };
+    // NoZoom and NoRotate, on a rotated page: nothing.
+    let r = render(&note("/Rotate 90", "")).unwrap();
+    assert_eq!(ink(&r, 0, 0, 200, 200), 0);
+    // With /AP: drawn from it, fitted to /Rect.
+    let r = render(&note("", "/AP << /N 11 0 R >>")).unwrap();
+    assert_eq!(px(&r, 100, 100), (0, 0, 255));
 }

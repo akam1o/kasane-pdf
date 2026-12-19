@@ -132,6 +132,12 @@ are on the [roadmap](architecture.md#roadmap).
   `/F` that is not an integer is read as 0 (no flags), as before.
   Poppler additionally treats every `/Text` annotation as NoRotate and
   NoZoom; kasane-pdf follows the annotation's own `/F`.
+- **Text annotations without `/AP`** (sticky notes) draw nothing. The
+  icon is the viewer's own: Poppler draws one of about 24 pt at the
+  rect's upper-left corner, MuPDF one of 16 pt with another look, pdf.js
+  none on the page (its icons are in its HTML layer). No reader draws
+  the note's `/Contents` on the page. A Text annotation with `/AP` is
+  drawn from it, as before.
 - **Which limits parse a page**: `render_page` and `extract_text`
   parse the page's own content streams with the `Limits` the document
   was opened with (`max_operations` and the parser bounds), and every

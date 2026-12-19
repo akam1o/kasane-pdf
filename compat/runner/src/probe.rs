@@ -117,8 +117,9 @@ fn probe_annotation(
     }
     let Some(ap) = ad.get(b"AP".as_slice()) else {
         // Form widgets (§12.7.3.3) and the geometric markup subtypes
-        // (§12.5.6) get a synthesised appearance; /Redact marks draw
-        // nothing; every other subtype without /AP is refused.
+        // (§12.5.6) get a synthesised appearance; /Redact marks and
+        // /Text notes draw nothing; every other subtype without /AP is
+        // refused.
         if !matches!(
             subtype,
             b"Link"
@@ -135,6 +136,7 @@ fn probe_annotation(
                 | b"Squiggly"
                 | b"FreeText"
                 | b"Redact"
+                | b"Text"
         ) {
             record(res, "render.annotation.unsupported", pi);
         }
@@ -617,5 +619,51 @@ fn filter_names(doc: &Document, o: &Object) -> Vec<Vec<u8>> {
             })
             .collect(),
         _ => Vec::new(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A one-page document with `annot` as its only annotation.
+    fn with_annot(annot: &str) -> Document {
+        let objs = [
+            "<< /Type /Catalog /Pages 2 0 R >>".to_string(),
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_string(),
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Annots [4 0 R] >>".to_string(),
+            annot.to_string(),
+        ];
+        let mut out = b"%PDF-1.7\n".to_vec();
+        let mut offsets = Vec::new();
+        for (i, o) in objs.iter().enumerate() {
+            offsets.push(out.len());
+            out.extend_from_slice(format!("{} 0 obj\n{o}\nendobj\n", i + 1).as_bytes());
+        }
+        let xref = out.len();
+        out.extend_from_slice(
+            format!("xref\n0 {}\n0000000000 65535 f \n", objs.len() + 1).as_bytes(),
+        );
+        for off in offsets {
+            out.extend_from_slice(format!("{off:010} 00000 n \n").as_bytes());
+        }
+        out.extend_from_slice(
+            format!(
+                "trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n",
+                objs.len() + 1
+            )
+            .as_bytes(),
+        );
+        Document::from_bytes(&out).unwrap()
+    }
+
+    #[test]
+    fn a_note_without_appearance_is_no_blocker() {
+        let doc = with_annot("<< /Type /Annot /Subtype /Text /Rect [10 10 30 30] /Contents (n) >>");
+        assert!(probe_document(&doc, 1).causes.is_empty());
+        let doc = with_annot("<< /Type /Annot /Subtype /Stamp /Rect [10 10 30 30] >>");
+        assert!(probe_document(&doc, 1)
+            .causes
+            .contains("render.annotation.unsupported"));
     }
 }

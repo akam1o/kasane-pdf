@@ -13,7 +13,7 @@ Fixtures produced:
                        colour, text and marked-content operators.
   render_rects.pdf     Renderable page: rectangles, strokes, fills,
                        clipping, cm, q/Q — no text/XObject/gs.
-  render_annot.pdf     Page with /Annots — render must refuse.
+  render_annot.pdf     Page with a /Stamp annotation without /AP — render must refuse.
   render_text.pdf      Page with Tj — render must refuse (no font resource).
   pages.pdf            3 pages in a 2-level page tree; inherited MediaBox
                        on the root, a nested Pages node overriding it,
@@ -749,14 +749,15 @@ def render_rects():
 
 
 def render_annot():
-    """Page carrying an /Annots array — render must refuse."""
+    """Page carrying a /Stamp annotation without /AP (no normative
+    look) — render must refuse."""
     objects = [
         (1, b"<< /Type /Catalog /Pages 2 0 R >>"),
         (2, b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>"),
         (3, b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] "
             b"/Annots [5 0 R] /Contents 4 0 R >>"),
         (4, b"<< /Length 10 >>\nstream\n" + b"0 0 10 10 re" + b"\nendstream"),
-        (5, b"<< /Subtype /Text /Rect [0 0 10 10] /Contents (note) >>"),
+        (5, b"<< /Subtype /Stamp /Rect [0 0 10 10] /Contents (note) >>"),
     ]
     write("render_annot.pdf", build_pdf(objects))
 

@@ -21,7 +21,9 @@
 //!
 //! Not synthesised, deliberately: `/Redact` marks (the pre-redaction
 //! appearance has no normative look; nothing is drawn, as in Poppler),
-//! and every other subtype without `/AP` — `/Text` and `/Stamp` icons,
+//! `/Text` notes (the icon is the viewer's own; nothing is drawn, as
+//! pdf.js draws nothing on the page), and every other subtype without
+//! `/AP` — `/Stamp` icons,
 //! `/FileAttachment`, `/Sound`, `/Caret`, `/Screen`, 3D … — which stays
 //! [`Error::Unsupported`] rather than being skipped. FreeText contents
 //! outside the Latin range of the fallback font are refused for the
@@ -68,6 +70,7 @@ pub(crate) fn synthesizes(subtype: &[u8]) -> bool {
             | b"Squiggly"
             | b"FreeText"
             | b"Redact"
+            | b"Text"
     )
 }
 
@@ -82,6 +85,13 @@ pub(crate) fn synthesize(
     form: &FormDefaults,
     limits: &Limits,
 ) -> Result<Option<Markup>, Error> {
+    if subtype == b"Text" {
+        // A note's icon is the viewer's own (§12.5.6.4 names icons, it
+        // draws none): Poppler and MuPDF each draw their own, of other
+        // sizes and looks, pdf.js none on the page. Nothing is drawn,
+        // as pdf.js does; /Contents is never drawn by any of them.
+        return Ok(None);
+    }
     let stroke = color(doc, annot, b"C", false)?.map(|c| c + " ");
     // A link is not a markup annotation: /IC and /CA do not apply.
     let link = subtype == b"Link";
