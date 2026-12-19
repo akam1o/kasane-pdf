@@ -150,15 +150,20 @@ fn probe_annotation(
         Ok(Object::Dict(states)) => {
             // Several states without /AS: a widget falls back to its
             // field value (/V, possibly inherited); with no /Off state,
-            // a non-widget, or a widget that is no button and has no
-            // /V, draws nothing (a widget with a parent counted as
-            // possibly either); anything else is ambiguous and refused.
+            // a non-widget, or a widget without /V, draws nothing;
+            // anything else is ambiguous and refused. Conservative: only
+            // a direct name or string /V counts as a value, and a widget
+            // with a parent (whose /V the probe does not follow) never
+            // counts as drawing nothing.
             let has_value = subtype == b"Widget"
-                && (ad.contains_key(b"V".as_slice()) || ad.contains_key(b"Parent".as_slice()));
-            let button =
-                ad.get(b"FT".as_slice()).and_then(|o| o.as_name()) == Some(b"Btn".as_slice());
-            let draws_nothing =
-                !states.contains_key(b"Off".as_slice()) && (subtype != b"Widget" || !button);
+                && matches!(
+                    ad.get(b"V".as_slice()),
+                    Some(Object::Name(_)) | Some(Object::String(_))
+                );
+            let draws_nothing = !states.contains_key(b"Off".as_slice())
+                && (subtype != b"Widget"
+                    || (!ad.contains_key(b"V".as_slice())
+                        && !ad.contains_key(b"Parent".as_slice())));
             if ad.get(b"AS".as_slice()).is_none()
                 && states.len() != 1
                 && !has_value
@@ -677,7 +682,15 @@ mod tests {
         let doc = with_annot(&format!(
             "<< /Type /Annot /Subtype /Widget /FT /Btn /Rect [0 0 9 9] {ap} >>"
         ));
-        assert!(!probe_document(&doc, 1).causes.is_empty());
+        assert!(probe_document(&doc, 1).causes.is_empty());
+        // A value that is not a name or string, or a parent's (not
+        // followed): recorded.
+        for extra in ["/V [(A)]", "/Parent 6 0 R"] {
+            let doc = with_annot(&format!(
+                "<< /Type /Annot /Subtype /Widget /FT /Ch /Rect [0 0 9 9] {extra} {ap} >>"
+            ));
+            assert!(!probe_document(&doc, 1).causes.is_empty(), "{extra}");
+        }
         let doc = with_annot(
             "<< /Type /Annot /Subtype /Square /Rect [0 0 9 9] /AP << /N << /A 5 0 R /Off 5 0 R >> >> >>",
         );

@@ -472,11 +472,11 @@ fn null_appearance_states_are_absent() {
     ));
 }
 
-/// Several `/AP /N` states, no `/AS`, none of them `/Off`: Poppler,
-/// MuPDF and pdf.js draw nothing for a non-widget, or for a widget
-/// that is not a button and whose field has no `/V`. With an `/Off`
-/// state, for a button, or with a `/V` the readers differ: still
-/// refused (or read through `/V`, as before).
+/// Several `/AP /N` states, no `/AS`, none of them `/Off` (a null
+/// `/Off` is absent): Poppler, MuPDF and pdf.js draw nothing for a
+/// non-widget, or for a widget whose field has no `/V`. With an `/Off`
+/// state they differ: still refused; a `/V` that is neither a name nor
+/// a string: refused; a name `/V`: read through it, as before.
 #[test]
 fn appearance_states_without_as_or_off_draw_nothing() {
     let red = stream(
@@ -487,12 +487,23 @@ fn appearance_states_without_as_or_off_draw_nothing() {
     let annot = |entries: &str, n: &str| {
         format!("<< /Type /Annot {entries} /Rect [0 0 200 200] /AP << /N << {n} >> >> >>")
     };
-    for entries in [
-        "/Subtype /Square",
-        "/Subtype /Widget /FT /Tx /T (t)",
-        "/Subtype /Widget /FT /Tx /T (t) /DA (/Helv 0 Tf 0 g)",
+    for (entries, n) in [
+        ("/Subtype /Square", states),
+        ("/Subtype /Widget /FT /Tx /T (t)", states),
+        (
+            "/Subtype /Widget /FT /Tx /T (t) /DA (/Helv 0 Tf 0 g)",
+            states,
+        ),
+        ("/Subtype /Widget /FT /Ch /T (c)", states),
+        ("/Subtype /Widget /T (w)", states),
+        ("/Subtype /Widget /FT /Btn /T (b)", states),
+        ("/Subtype /Widget /FT /Btn /Ff 32768 /T (b)", states),
+        (
+            "/Subtype /Widget /FT /Tx /T (t)",
+            "/A 14 0 R /B 14 0 R /Off null",
+        ),
     ] {
-        let extra = vec![(10, annot(entries, states)), (14, red.clone())];
+        let extra = vec![(10, annot(entries, n)), (14, red.clone())];
         let r = render(&page_pdf("0 0 1 rg 0 0 20 20 re f", "10 0 R", &extra))
             .unwrap_or_else(|e| panic!("{entries}: {e:?}"));
         assert_eq!(px(&r, 100, 100), WHITE, "{entries}");
@@ -509,7 +520,7 @@ fn appearance_states_without_as_or_off_draw_nothing() {
             "/Subtype /Widget /FT /Btn /T (b)",
             "/Off 14 0 R /Yes 14 0 R",
         ),
-        ("/Subtype /Widget /FT /Btn /T (b)", states),
+        ("/Subtype /Widget /FT /Ch /T (c) /V [(A)]", states),
     ] {
         let extra = vec![(10, annot(entries, n)), (14, red.clone())];
         assert!(
@@ -523,11 +534,20 @@ fn appearance_states_without_as_or_off_draw_nothing() {
             "{entries} {n}"
         );
     }
-    // The button's type inherited from its parent field.
+    // A value inherited from the parent field: read through it.
+    let green = stream(
+        "/Type /XObject /Subtype /Form /BBox [0 0 10 10]",
+        "0 1 0 rg 0 0 10 10 re f",
+    );
     let extra = vec![
-        (10, annot("/Subtype /Widget /Parent 11 0 R", states)),
-        (11, "<< /FT /Btn /T (b) /Kids [10 0 R] >>".to_string()),
+        (
+            10,
+            annot("/Subtype /Widget /Parent 11 0 R", "/A 14 0 R /B 15 0 R"),
+        ),
+        (11, "<< /FT /Ch /T (c) /V /B /Kids [10 0 R] >>".to_string()),
         (14, red),
+        (15, green),
     ];
-    assert!(render(&page_pdf("", "10 0 R", &extra)).is_err());
+    let r = render(&page_pdf("", "10 0 R", &extra)).unwrap();
+    assert_eq!(px(&r, 100, 100), (0, 255, 0));
 }
