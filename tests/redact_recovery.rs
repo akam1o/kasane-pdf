@@ -1118,7 +1118,8 @@ fn acroform_that_is_not_a_dictionary() {
     let pdf = build_pdf(&[
         (
             1,
-            b"<< /Type /Catalog /Pages 2 0 R /AcroForm 99 0 R >>".to_vec(),
+            // /Perms /UR3: the usage-rights route is taken when asked.
+            b"<< /Type /Catalog /Pages 2 0 R /AcroForm 99 0 R /Perms << /UR3 << >> >> >>".to_vec(),
         ),
         (2, b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_vec()),
         (
