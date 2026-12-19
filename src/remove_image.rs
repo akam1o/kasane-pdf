@@ -1331,8 +1331,9 @@ pub(crate) struct JpegMarkers {
 /// mean none; otherwise YCbCr (§7.4.8: the default is 1 for three
 /// components). JFIF is not consulted. `None` for another APP14 value
 /// (a four-component transform), which the caller handles: the
-/// renderer leaves it to the decoder (no transform, as MuPDF; Poppler
-/// and pdf.js convert).
+/// renderer leaves it to the decoder (with 'R', 'G', 'B' identifiers
+/// no transform, as MuPDF, where Poppler and pdf.js convert; with
+/// identifiers 1, 2, 3 converted, as all three).
 pub(crate) fn jpeg_three_component_ycbcr(m: &JpegMarkers, pdf_ct: Option<i64>) -> Option<bool> {
     match m.adobe_transform {
         Some(0) => Some(false),
