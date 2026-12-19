@@ -247,6 +247,13 @@ pub enum RecoveryRule {
     /// without a font stay errors (MuPDF still moves to the next line);
     /// region redaction refuses such content.
     IgnoredShowWithoutFont,
+    /// A catalog `/AcroForm` that is not a dictionary (§12.7.2: a
+    /// dictionary), or a reference to null or to an undefined object, is
+    /// read as absent — no `/NeedAppearances`, `/DR`, `/DA` or `/Q`, the
+    /// widgets drawn as in a document without a form — as Poppler,
+    /// MuPDF and pdf.js read it. Region redaction refuses such a
+    /// document; filling a field stays an error.
+    IgnoredInvalidAcroForm,
 }
 
 impl fmt::Display for RecoveryRule {
@@ -288,6 +295,9 @@ impl fmt::Display for RecoveryRule {
                 "/Type /Template page object in the page tree read as a page"
             }
             RecoveryRule::IgnoredShowWithoutFont => "Tj or TJ without a font shows nothing",
+            RecoveryRule::IgnoredInvalidAcroForm => {
+                "/AcroForm that is not a dictionary read as absent"
+            }
             RecoveryRule::FlateChecksumIgnored => {
                 "Flate stream with a wrong or missing Adler-32 checksum decoded as written"
             }

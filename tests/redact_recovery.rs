@@ -1068,6 +1068,54 @@ fn page_tree_template_leaf() {
 // ---- 10. annotations ------------------------------------------------------
 
 #[test]
+fn acroform_that_is_not_a_dictionary() {
+    // Recovery reads it as absent, as the readers do; the redaction
+    // refuses the document, its rect meeting no widget. Strict mode
+    // refuses to render the page and redacts it as before (the output
+    // keeps the entry).
+    case(
+        "/AcroForm that is an array",
+        |v| {
+            let mut objs = vec![
+                (
+                    1,
+                    b"<< /Type /Catalog /Pages 2 0 R /AcroForm [5 0 R] >>".to_vec(),
+                ),
+                (2, b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_vec()),
+                (
+                    3,
+                    b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] \
+                      /Resources << /Font << /F1 20 0 R >> >> /Contents 4 0 R /Annots [5 0 R] >>"
+                        .to_vec(),
+                ),
+                (4, stream_obj("", format!("{} {KEPT}", shown(v)).as_bytes())),
+                (
+                    5,
+                    b"<< /Type /Annot /Subtype /Widget /FT /Tx /T (f) /V (XYZ) \
+                      /Rect [150 150 190 190] /AP << /N 6 0 R >> >>"
+                        .to_vec(),
+                ),
+                (
+                    6,
+                    stream_obj(
+                        "/Type /XObject /Subtype /Form /BBox [0 0 40 40]",
+                        b"1 0 0 rg 0 0 40 40 re f",
+                    ),
+                ),
+            ];
+            objs.extend(font_objs());
+            build_pdf(&objs)
+        },
+        strict(false, Redacted),
+        recovery(
+            true,
+            &[R::IgnoredInvalidAcroForm],
+            Refused("/AcroForm is not a dictionary"),
+        ),
+    );
+}
+
+#[test]
 fn invalid_annotations() {
     let on_page = |v: u32, annots: &str, extra: Vec<(u32, Vec<u8>)>| {
         doc(&format!("{} {KEPT}", shown(v)), "", annots, true, extra)

@@ -17,6 +17,11 @@ versions follow [Semantic Versioning](https://semver.org/).
   the first in full where it rewrites the stream and refuses where its
   output would copy it unchanged; it refuses the second
   (`docs/recovery-mode.md`, R9 and R10).
+- Recovery mode: a catalog `/AcroForm` that is not a dictionary, or
+  refers to null or an undefined object, is read as absent
+  (`RecoveryRule::IgnoredInvalidAcroForm`), as Poppler, MuPDF and
+  pdf.js read it; strict mode still refuses pages with annotations.
+  Redaction refuses such a document (`docs/recovery-mode.md`, R11).
 - Rendering: a soft mask's `/Matte` (ISO 32000-1 §11.6.5.3) is read: the
   image's colour, preblended with the matte colour, is un-blended,
   c = m + (c′ − m)/α, on the decoded values in the image's own colour

@@ -39,6 +39,7 @@ together with its cases there (R0 in
 | `TemplateReadAsPage` (R6, in part) | a page tree node without `/Kids` whose `/Type` is `/Template`, linked to the root by `/Parent`, not named by the trailer | a page, with what it inherits; written as `/Type /Page` | refused |
 | `FlateChecksumIgnored` (R9) | a Flate stream read through the document or as image data whose deflate data is complete but whose Adler-32 checksum is wrong, missing or partial | decoded as written | allowed when the redaction rewrites every such stream (a page's content, a form it edits); refused when the output would copy one unchanged |
 | `IgnoredShowWithoutFont` (R10) | a `Tj` or `TJ` in a text object before any `Tf` | shows nothing, moves nothing | refused |
+| `IgnoredInvalidAcroForm` (R11) | a catalog `/AcroForm` that is not a dictionary, or refers to null or an undefined object | read as absent | refused |
 
 ## R1 — operators with the wrong number of operands
 
@@ -378,4 +379,29 @@ same way.
 
 **Region redaction** refuses such content: the redaction walker
 measures every show and has no font for it.
+
+## R11 — an `/AcroForm` that is not a dictionary
+
+**The construct.** A catalog `/AcroForm` that is an integer, a name, an
+array or another non-dictionary, or a reference to null or to an
+undefined object (§12.7.2: a dictionary). Strict mode refuses every
+page with an `/Annots` array: `/AcroForm is not a dictionary`. (A direct
+`/AcroForm null` is an absent entry in both modes, as before.)
+
+**Readers agree.** Measured with Poppler 26.10, MuPDF 1.28 and pdf.js
+on synthetic files (each of those kinds, widgets with and without an
+`/AP`): each reader draws every such file exactly as the same file
+without `/AcroForm` — no `/NeedAppearances`, so a stored appearance is
+never regenerated, and no form defaults (`/DR`, `/DA`, `/Q`).
+
+**Recovery mode.** The form defaults are those of a document without a
+form; `IgnoredInvalidAcroForm` records the kind found. Widgets are drawn
+as with no `/AcroForm`: from their `/AP`, and one without an `/AP` as
+kasane draws it then. Filling a field (`set_field_value`) and removing
+usage rights stay errors. A `/Fields` that is not an array is not this
+rule: such a form already draws as a form with no fields.
+
+**Region redaction** refuses such a document, before any step: the
+entry would be copied into the output, which then does not render in
+strict mode, and an array may name a widget the redaction removes.
 

@@ -49,6 +49,30 @@ pub(crate) struct FormDefaults {
     pub(crate) q: i64,
 }
 
+/// Recovery rule [`crate::RecoveryRule::IgnoredInvalidAcroForm`]: the
+/// kind of a catalog `/AcroForm` read as absent, `None` when it is a
+/// dictionary or absent. Region redaction refuses such a document.
+pub(crate) fn invalid_acroform(doc: &Document) -> Result<Option<&'static str>, Error> {
+    let Some(af) = doc.catalog().get(b"AcroForm".as_slice()) else {
+        return Ok(None);
+    };
+    let af = doc.deref(af)?;
+    Ok((!matches!(af, Object::Dict(_))).then(|| invalid_form_kind(&af)))
+}
+
+fn invalid_form_kind(o: &Object) -> &'static str {
+    match o {
+        Object::Null => "null or an undefined object",
+        Object::Bool(_) => "a boolean",
+        Object::Integer(_) | Object::Real(_) => "a number",
+        Object::Name(_) => "a name",
+        Object::String(_) => "a string",
+        Object::Array(_) => "an array",
+        Object::Stream { .. } => "a stream",
+        Object::Dict(_) | Object::Ref(_) => "not a dictionary",
+    }
+}
+
 impl FormDefaults {
     pub(crate) fn from_catalog(doc: &Document) -> Result<FormDefaults, Error> {
         let Some(af) = doc.catalog().get(b"AcroForm".as_slice()) else {
@@ -56,6 +80,13 @@ impl FormDefaults {
         };
         let af = doc.deref(af)?;
         let Some(d) = af.as_dict() else {
+            if doc.recovery_mode() {
+                doc.push_warning(crate::Warning::RecoveryApplied {
+                    rule: crate::RecoveryRule::IgnoredInvalidAcroForm,
+                    detail: format!("/AcroForm is {}", invalid_form_kind(&af)),
+                });
+                return Ok(FormDefaults::default());
+            }
             return Err(Error::Structure("/AcroForm is not a dictionary".into()));
         };
         Ok(FormDefaults {
