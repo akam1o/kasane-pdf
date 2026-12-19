@@ -162,6 +162,17 @@ are on the [roadmap](architecture.md#roadmap).
   `/F` that is not an integer is read as 0 (no flags), as before.
   Poppler additionally treats every `/Text` annotation as NoRotate and
   NoZoom; kasane-pdf follows the annotation's own `/F`.
+- **Appearance states without `/AS`**: an `/AP /N` with several states
+  and no `/AS` is drawn as nothing only where Poppler, MuPDF and pdf.js
+  agree (no `/Off` state; not a widget, or a widget that is not a button
+  and has no `/V`). Elsewhere they differ, measured on synthetic files
+  (2026-12): a button without `/V` whose states include `/Off` — Poppler
+  and pdf.js draw `/Off`, MuPDF nothing; a non-widget or text field with
+  an `/Off` state — Poppler draws `/Off`, the others nothing; a text
+  field with a `/V` — Poppler and MuPDF regenerate the text, pdf.js draws
+  nothing. kasane-pdf refuses the first two; for a widget with a `/V` it
+  draws the state the value names, else `/Off` (a button's value as
+  pdf.js reads it; for a text field no reader draws a state).
 - **Text annotations without `/AP`** (sticky notes) draw nothing. The
   icon is the viewer's own: Poppler draws one of about 24 pt at the
   rect's upper-left corner, MuPDF one of 16 pt with another look, pdf.js

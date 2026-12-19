@@ -655,6 +655,14 @@ pub(crate) fn field_value_name(doc: &Document, widget: &Dict) -> Result<Option<V
     })
 }
 
+/// Whether the widget's field has a `/V` (inherited; null is absent),
+/// and whether its field type (`/FT`, inherited) is `/Btn`.
+pub(crate) fn field_value_and_button(doc: &Document, widget: &Dict) -> Result<(bool, bool), Error> {
+    let v = !matches!(inherited(doc, widget, b"V")?, None | Some(Object::Null));
+    let btn = matches!(inherited(doc, widget, b"FT")?, Some(Object::Name(n)) if n == b"Btn");
+    Ok((v, btn))
+}
+
 /// The on-state name of a check box / radio widget: the single
 /// non-`Off` key of `/AP /N`, when an `/AP` exists.
 fn on_state_name(doc: &Document, widget: &Dict) -> Result<Option<Vec<u8>>, Error> {

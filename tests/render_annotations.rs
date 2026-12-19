@@ -471,3 +471,63 @@ fn null_appearance_states_are_absent() {
         })
     ));
 }
+
+/// Several `/AP /N` states, no `/AS`, none of them `/Off`: Poppler,
+/// MuPDF and pdf.js draw nothing for a non-widget, or for a widget
+/// that is not a button and whose field has no `/V`. With an `/Off`
+/// state, for a button, or with a `/V` the readers differ: still
+/// refused (or read through `/V`, as before).
+#[test]
+fn appearance_states_without_as_or_off_draw_nothing() {
+    let red = stream(
+        "/Type /XObject /Subtype /Form /BBox [0 0 10 10]",
+        "1 0 0 rg 0 0 10 10 re f",
+    );
+    let states = "/A 14 0 R /B 14 0 R /C 14 0 R";
+    let annot = |entries: &str, n: &str| {
+        format!("<< /Type /Annot {entries} /Rect [0 0 200 200] /AP << /N << {n} >> >> >>")
+    };
+    for entries in [
+        "/Subtype /Square",
+        "/Subtype /Widget /FT /Tx /T (t)",
+        "/Subtype /Widget /FT /Tx /T (t) /DA (/Helv 0 Tf 0 g)",
+    ] {
+        let extra = vec![(10, annot(entries, states)), (14, red.clone())];
+        let r = render(&page_pdf("0 0 1 rg 0 0 20 20 re f", "10 0 R", &extra))
+            .unwrap_or_else(|e| panic!("{entries}: {e:?}"));
+        assert_eq!(px(&r, 100, 100), WHITE, "{entries}");
+        assert_eq!(
+            px(&r, 10, 190),
+            BLUE,
+            "{entries}: the page content is drawn"
+        );
+    }
+    for (entries, n) in [
+        ("/Subtype /Square", "/A 14 0 R /Off 14 0 R"),
+        ("/Subtype /Widget /FT /Tx /T (t)", "/A 14 0 R /Off 14 0 R"),
+        (
+            "/Subtype /Widget /FT /Btn /T (b)",
+            "/Off 14 0 R /Yes 14 0 R",
+        ),
+        ("/Subtype /Widget /FT /Btn /T (b)", states),
+    ] {
+        let extra = vec![(10, annot(entries, n)), (14, red.clone())];
+        assert!(
+            matches!(
+                render(&page_pdf("", "10 0 R", &extra)),
+                Err(Error::Unsupported {
+                    feature: "annotation appearance states without /AS",
+                    ..
+                })
+            ),
+            "{entries} {n}"
+        );
+    }
+    // The button's type inherited from its parent field.
+    let extra = vec![
+        (10, annot("/Subtype /Widget /Parent 11 0 R", states)),
+        (11, "<< /FT /Btn /T (b) /Kids [10 0 R] >>".to_string()),
+        (14, red),
+    ];
+    assert!(render(&page_pdf("", "10 0 R", &extra)).is_err());
+}

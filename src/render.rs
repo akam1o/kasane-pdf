@@ -5053,8 +5053,10 @@ impl<'a> Renderer<'a> {
                             // Appearance sub-dictionary: one stream per
                             // state, selected by /AS. Without /AS: a
                             // single state is unambiguous; a widget's
-                            // field value (/V) names its state; else
-                            // refuse.
+                            // field value (/V) names its state; with
+                            // no /Off state, no /V and not a button,
+                            // nothing is drawn (as Poppler, MuPDF and
+                            // pdf.js draw it); else refuse.
                             let named = ad.get(b"AS".as_slice()).and_then(|o| o.as_name());
                             // A null entry is an absent one (§7.3.7; a
                             // reference to an undefined object is null,
@@ -5086,6 +5088,19 @@ impl<'a> Renderer<'a> {
                                             // Extraction: no state is
                                             // selected, nothing is drawn.
                                             None if self.extraction_only => continue,
+                                            // No state is selected and none
+                                            // is the off state: Poppler,
+                                            // MuPDF and pdf.js draw nothing.
+                                            // A button (or a field with a
+                                            // value) is read differently.
+                                            None if !live.iter().any(|k| k == b"Off")
+                                                && (subtype != b"Widget"
+                                                    || crate::acroform::field_value_and_button(
+                                                        self.doc, ad,
+                                                    )? == (false, false)) =>
+                                            {
+                                                continue
+                                            }
                                             None => {
                                                 return Err(Error::Unsupported {
                                                     feature:
