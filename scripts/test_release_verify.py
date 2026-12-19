@@ -701,7 +701,9 @@ class StrictPlatform(unittest.TestCase):
         (base / f"corpus-full-{rv.platform_key()}-macos26.json").write_text("{}")
         (base / f"corpus-full-{rv.platform_key()}.json").write_text("{}")
         self.assertIsNone(rv.platform_baseline(src, cfg))
-        self.assertEqual(self.check(r, work)["strict"], "incomparable")
+        s = self.check(r, work)
+        self.assertEqual(s["strict"], "incomparable")
+        self.assertEqual(s["strict_baseline"], f"corpus-full-{rv.platform_key()}-macos27.json (absent)")
         r, src, work = self.runner()
         base = src / "compat" / "baselines"
         rv.os_release_key = lambda: "macos27"

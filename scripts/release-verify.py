@@ -539,10 +539,16 @@ def platform_baseline(src, cfg):
     release (corpus-full-darwin-arm64-macos27.json), the OS being part of
     the baseline's environment; elsewhere the platform's. Never another
     release's. None without it: no strict comparison."""
+    base = platform_baseline_path(src, cfg)
+    return base if base.is_file() else None
+
+
+def platform_baseline_path(src, cfg):
+    """The path platform_baseline looks for (the generic name when the
+    macOS release is unknown)."""
     plat = platform_key()
     rel = os_release_key()
-    base = Path(src) / cfg["platform_baseline"].format(platform=f"{plat}-{rel}" if rel else plat)
-    return base if base.is_file() else None
+    return Path(src) / cfg["platform_baseline"].format(platform=f"{plat}-{rel}" if rel else plat)
 
 
 def strict_reference(r, cfg, work):
@@ -604,6 +610,7 @@ def check_compat_corpus(r, cfg, work):
     if code != 0:
         raise CheckFailed("failed", "regression", summary=summary)
     summary["strict"] = strict_check(r, cfg, work, latest, strict_base, renv) if strict_base else "incomparable"
+    summary["strict_baseline"] = platform_baseline_path(r.src, cfg).name + ("" if strict_base else " (absent)")
     if summary["strict"] != "passed" and strict_base:
         raise CheckFailed("failed", "regression", summary=summary)
     return summary
