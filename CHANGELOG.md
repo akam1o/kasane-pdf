@@ -59,6 +59,14 @@ versions follow [Semantic Versioning](https://semver.org/).
   page. Type 3 redaction still refuses such a CMap.
 
 ### Changed
+- Rendering: whether a three-component JPEG (`/DCTDecode`) is YCbCr-coded
+  is decided by the Adobe APP14 transform byte, then `/DecodeParms
+  /ColorTransform`, then component identifiers 'R', 'G', 'B' — as
+  pdf.js reads it, and Poppler and MuPDF wherever they agree — not by
+  the decoder's guess. An APP14 transform 0 or `/ColorTransform 0` with
+  identifiers 1, 2, 3 is now drawn untransformed, as the three readers
+  draw it (it was converted). The image edit path reads 'R', 'G', 'B'
+  identifiers the same way.
 - Rendering: a Text annotation (sticky note) without `/AP` draws
   nothing, as pdf.js draws it on the page, instead of failing the page;
   Poppler and MuPDF each draw an icon of their own (`docs/limitations.md`).

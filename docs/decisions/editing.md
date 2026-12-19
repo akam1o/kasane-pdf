@@ -197,8 +197,14 @@ the sample buffer is obtained*.
   | `2` | any | `Unsupported` (YCCK = 4-comp) |
   | `>2` | any | `Unsupported` |
   | absent | `0` | none |
-  | absent | `1` | YCbCr→RGB |
-  | absent | absent | YCbCr→RGB (spec default for 3 comp) |
+  | absent | `1` | YCbCr→RGB, none with identifiers 'R', 'G', 'B' |
+  | absent | absent | YCbCr→RGB (spec default for 3 comp), none with identifiers 'R', 'G', 'B' |
+
+  Component identifiers 'R', 'G', 'B' without APP14 mean no transform
+  (added 2026-12, as pdf.js reads them and Poppler and MuPDF do without
+  JFIF or `/ColorTransform 1`); JFIF is not consulted. The renderer
+  reads three-component images by the same rule
+  (`jpeg_three_component_ycbcr`).
 
   The decoder setting is then chosen to *produce* that result:
   `YCbCr` forces the transform, `RGB` is used for "no transform"

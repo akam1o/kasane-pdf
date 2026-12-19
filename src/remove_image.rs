@@ -1299,22 +1299,44 @@ pub(crate) fn decode_image(
 ///   `conflicting_app14` flags a second segment disagreeing with it.
 /// * `subsampled` — any frame component has a sampling factor
 ///   other than 1×1.
+/// * `rgb_ids` — the frame has three components whose identifiers
+///   are `'R'`, `'G'`, `'B'` (as libjpeg writes untransformed RGB).
 /// * `truncated` — the marker walk hit a short buffer, an out-of-
 ///   range segment length, or bytes that stopped looking like a
 ///   marker sequence before `SOS`. In that case `adobe_transform`
 ///   may be a false negative and the caller must not silently fall
 ///   back to defaults — the data is corrupt.
-struct JpegMarkers {
-    adobe_transform: Option<u8>,
+pub(crate) struct JpegMarkers {
+    pub(crate) adobe_transform: Option<u8>,
     /// A second APP14 `Adobe\0` segment whose transform byte
     /// disagrees with the first. The spec defines one transform
     /// per stream — two contradictory values are ambiguous, so the
     /// caller refuses rather than guess.
-    conflicting_app14: bool,
+    pub(crate) conflicting_app14: bool,
     subsampled: bool,
+    pub(crate) rgb_ids: bool,
     /// The marker walk could not be completed (truncated or
     /// structurally invalid before `SOS`).
-    truncated: bool,
+    pub(crate) truncated: bool,
+}
+
+/// Whether a three-component DCT image is YCbCr-coded (converted to
+/// RGB when decoded) — the rule the renderer and the edit path share,
+/// as pdf.js reads it and as Poppler and MuPDF read it wherever they
+/// agree (measured on synthetic files): the Adobe APP14 transform byte
+/// (0: no transform, 1: YCbCr); without APP14, `/ColorTransform 0`
+/// means no transform; then component identifiers `'R'`, `'G'`, `'B'`
+/// mean none; otherwise YCbCr (§7.4.8: the default is 1 for three
+/// components). JFIF is not consulted. `None` for another APP14 value
+/// (a four-component transform), which the caller handles.
+pub(crate) fn jpeg_three_component_ycbcr(m: &JpegMarkers, pdf_ct: Option<i64>) -> Option<bool> {
+    match m.adobe_transform {
+        Some(0) => Some(false),
+        Some(1) => Some(true),
+        Some(_) => None,
+        None if pdf_ct == Some(0) || m.rgb_ids => Some(false),
+        None => Some(true),
+    }
 }
 
 /// Minimal JPEG marker walk — reads only what the edit path needs:
@@ -1335,11 +1357,12 @@ struct JpegMarkers {
 /// prefix the decoder requires (`parse_app`) — a bare `"Adobe"`
 /// with a different sixth byte is *not* recognised as the colour-
 /// transform marker by either implementation.
-fn scan_jpeg_markers(data: &[u8]) -> JpegMarkers {
+pub(crate) fn scan_jpeg_markers(data: &[u8]) -> JpegMarkers {
     let mut m = JpegMarkers {
         adobe_transform: None,
         conflicting_app14: false,
         subsampled: false,
+        rgb_ids: false,
         truncated: false,
     };
     // Must start with SOI.
@@ -1406,17 +1429,20 @@ fn scan_jpeg_markers(data: &[u8]) -> JpegMarkers {
             0xC0..=0xC2 if seg.len() >= 6 => {
                 let ncomp = seg[5] as usize;
                 let mut p = 6;
+                let mut ids = Vec::with_capacity(ncomp.min(4));
                 for _ in 0..ncomp {
                     if p + 2 >= seg.len() {
                         m.truncated = true; // declared ncomp overruns the segment
                         break 'outer;
                     }
+                    ids.push(seg[p]);
                     let sampling = seg[p + 1];
                     if (sampling >> 4) != 1 || (sampling & 0x0F) != 1 {
                         m.subsampled = true;
                     }
                     p += 3;
                 }
+                m.rgb_ids = ids == b"RGB";
             }
             _ => {}
         }
@@ -1546,6 +1572,12 @@ fn dct_decode_for_edit(
     // via `RGB` for 3-component frames and `None` for gray, and
     // subsampled no-transform 3-component data is refused outright.
     let (exp_w, exp_h, exp_n) = expected;
+    // Without APP14, component identifiers 'R', 'G', 'B' mean no
+    // transform, as `/ColorTransform 0` does
+    // (`jpeg_three_component_ycbcr`, the renderer's rule).
+    if exp_n == 3 && markers.adobe_transform.is_none() && markers.rgb_ids {
+        pdf_ct = Some(0);
+    }
     let effective_ct: Option<jpeg_decoder::ColorTransform> = match markers.adobe_transform {
         Some(0) => {
             // APP14 transform=0 — "unknown" in Adobe TN #5116 means

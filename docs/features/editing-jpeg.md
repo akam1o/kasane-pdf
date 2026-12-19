@@ -17,7 +17,8 @@ are refused by the decoder itself):
   the dict must match the JPEG's own header. `/DecodeParms
   /ColorTransform` may be `0` or `1` — but per spec (ISO 32000-1
   §7.4.8) an Adobe APP14 marker in the JPEG *overrides* the PDF
-  value, and `0` is refused on chroma-subsampled JPEGs because the
+  value; without APP14, component identifiers 'R', 'G', 'B' mean no
+  transform, as in the renderer; `0` is refused on chroma-subsampled JPEGs because the
   decoder cannot emit raw subsampled planes as interleaved pixels.
   Every other `DecodeParms` key is refused.
 - **Refused**: progressive (`DctProgressive`), lossless, CMYK/YCCK/
