@@ -197,16 +197,27 @@ the sample buffer is obtained*.
   | `2` | any | `Unsupported` (YCCK = 4-comp) |
   | `>2` | any | `Unsupported` |
   | absent | `0` | none |
-  | absent | `1` | YCbCr→RGB |
-  | absent | absent | YCbCr→RGB (spec default for 3 comp) |
+  | absent | `1` | YCbCr→RGB, none with identifiers 'R', 'G', 'B' |
+  | absent | absent | YCbCr→RGB (spec default for 3 comp), none with identifiers 'R', 'G', 'B' |
+
+  Component identifiers 'R', 'G', 'B' without APP14 mean no transform
+  (added 2026-12, as pdf.js reads them and Poppler and MuPDF do without
+  JFIF or `/ColorTransform 1`); JFIF is not consulted. The edit path
+  and the renderer decide a three-component frame by one function
+  (`jpeg_three_component_ycbcr`); they differ in what they refuse: the
+  edit path refuses APP14 values other than 0 and 1 and an
+  untransformed subsampled frame, which the renderer draws (APP14 ≥ 2
+  left to the decoder; untransformed subsampled data upsampled).
 
   The decoder setting is then chosen to *produce* that result:
   `YCbCr` forces the transform, `RGB` is used for "no transform"
   on a 3-component frame because it produces the same interleaved
   output as `None` without the panic that `color_no_convert`
   causes on subsampled data. "No transform" on a *subsampled*
-  frame is still `Unsupported` — the per-plane layout cannot be
-  represented as interleaved pixels. A 1-component frame always
+  frame is still `Unsupported` in the edit path, by policy: the
+  decoder's `RGB` setting does upsample it (the renderer draws such
+  frames that way, as the readers do), but the edit path has not been
+  extended to it. A 1-component frame always
   takes the decoder's grayscale path (`CT=1` is ignored per spec).
   Any other `DecodeParms` key is refused rather than ignored.
 - **Budgets unchanged**: `max_image_dimension`/`total_samples` gate

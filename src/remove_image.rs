@@ -1299,22 +1299,49 @@ pub(crate) fn decode_image(
 ///   `conflicting_app14` flags a second segment disagreeing with it.
 /// * `subsampled` — any frame component has a sampling factor
 ///   other than 1×1.
+/// * `rgb_ids` — the frame has three components whose identifiers
+///   are `'R'`, `'G'`, `'B'` (as libjpeg writes untransformed RGB).
 /// * `truncated` — the marker walk hit a short buffer, an out-of-
 ///   range segment length, or bytes that stopped looking like a
 ///   marker sequence before `SOS`. In that case `adobe_transform`
 ///   may be a false negative and the caller must not silently fall
 ///   back to defaults — the data is corrupt.
-struct JpegMarkers {
-    adobe_transform: Option<u8>,
+pub(crate) struct JpegMarkers {
+    pub(crate) adobe_transform: Option<u8>,
     /// A second APP14 `Adobe\0` segment whose transform byte
     /// disagrees with the first. The spec defines one transform
     /// per stream — two contradictory values are ambiguous, so the
     /// caller refuses rather than guess.
-    conflicting_app14: bool,
+    pub(crate) conflicting_app14: bool,
     subsampled: bool,
+    pub(crate) rgb_ids: bool,
     /// The marker walk could not be completed (truncated or
     /// structurally invalid before `SOS`).
-    truncated: bool,
+    pub(crate) truncated: bool,
+}
+
+/// Whether a three-component DCT image is YCbCr-coded (converted to
+/// RGB when decoded) — the rule of the renderer and of the edit path
+/// (which refuses an APP14 value other than 0 or 1, and an
+/// untransformed subsampled image, before it),
+/// as pdf.js reads it and as Poppler and MuPDF read it wherever they
+/// agree (measured on synthetic files): the Adobe APP14 transform byte
+/// (0: no transform, 1: YCbCr); without APP14, `/ColorTransform 0`
+/// means no transform; then component identifiers `'R'`, `'G'`, `'B'`
+/// mean none; otherwise YCbCr (§7.4.8: the default is 1 for three
+/// components). JFIF is not consulted. `None` for another APP14 value
+/// (a four-component transform), which the caller handles: the
+/// renderer leaves it to the decoder (with 'R', 'G', 'B' identifiers
+/// no transform, as MuPDF, where Poppler and pdf.js convert; with
+/// identifiers 1, 2, 3 converted, as all three).
+pub(crate) fn jpeg_three_component_ycbcr(m: &JpegMarkers, pdf_ct: Option<i64>) -> Option<bool> {
+    match m.adobe_transform {
+        Some(0) => Some(false),
+        Some(1) => Some(true),
+        Some(_) => None,
+        None if pdf_ct == Some(0) || m.rgb_ids => Some(false),
+        None => Some(true),
+    }
 }
 
 /// Minimal JPEG marker walk — reads only what the edit path needs:
@@ -1335,11 +1362,12 @@ struct JpegMarkers {
 /// prefix the decoder requires (`parse_app`) — a bare `"Adobe"`
 /// with a different sixth byte is *not* recognised as the colour-
 /// transform marker by either implementation.
-fn scan_jpeg_markers(data: &[u8]) -> JpegMarkers {
+pub(crate) fn scan_jpeg_markers(data: &[u8]) -> JpegMarkers {
     let mut m = JpegMarkers {
         adobe_transform: None,
         conflicting_app14: false,
         subsampled: false,
+        rgb_ids: false,
         truncated: false,
     };
     // Must start with SOI.
@@ -1406,17 +1434,20 @@ fn scan_jpeg_markers(data: &[u8]) -> JpegMarkers {
             0xC0..=0xC2 if seg.len() >= 6 => {
                 let ncomp = seg[5] as usize;
                 let mut p = 6;
+                let mut ids = Vec::with_capacity(ncomp.min(4));
                 for _ in 0..ncomp {
                     if p + 2 >= seg.len() {
                         m.truncated = true; // declared ncomp overruns the segment
                         break 'outer;
                     }
+                    ids.push(seg[p]);
                     let sampling = seg[p + 1];
                     if (sampling >> 4) != 1 || (sampling & 0x0F) != 1 {
                         m.subsampled = true;
                     }
                     p += 3;
                 }
+                m.rgb_ids = ids == b"RGB";
             }
             _ => {}
         }
@@ -1588,32 +1619,32 @@ fn dct_decode_for_edit(
                 detail: format!("{v} — only 0, 1, or 2 are defined"),
             });
         }
-        None => match pdf_ct {
-            Some(0) => {
-                // No transform — the decoder's `RGB` interleave is
-                // the safe equivalent of `None` on 3-component data.
-                if exp_n == 3 {
-                    if markers.subsampled {
-                        return Err(Error::Unsupported {
-                            feature: "DCTDecode /ColorTransform 0 on subsampled JPEG",
-                            detail: "raw component output is not representable for \
-                                     subsampled data"
-                                .into(),
-                        });
-                    }
-                    Some(jpeg_decoder::ColorTransform::RGB)
-                } else {
-                    Some(jpeg_decoder::ColorTransform::None)
-                }
-            }
-            Some(1) if exp_n == 3 => Some(jpeg_decoder::ColorTransform::YCbCr),
-            Some(1) => None, // spec: CT=1 ignored on 1–2 components
-            None if exp_n == 3 => {
-                // PDF default for 3 components: transform (YCbCr→RGB).
+        // Three components: the renderer's rule (`/ColorTransform 0`,
+        // then identifiers 'R', 'G', 'B' mean no transform; otherwise
+        // YCbCr, the spec default). No transform uses the decoder's
+        // `RGB` interleave, the safe equivalent of `None`.
+        None if exp_n == 3 => {
+            if jpeg_three_component_ycbcr(&markers, pdf_ct) == Some(true) {
                 Some(jpeg_decoder::ColorTransform::YCbCr)
+            } else {
+                if markers.subsampled {
+                    return Err(Error::Unsupported {
+                        feature: if pdf_ct == Some(0) {
+                            "DCTDecode /ColorTransform 0 on subsampled JPEG"
+                        } else {
+                            "DCTDecode 'R', 'G', 'B' components on subsampled JPEG"
+                        },
+                        detail: "an untransformed subsampled image is not edited".into(),
+                    });
+                }
+                Some(jpeg_decoder::ColorTransform::RGB)
             }
-            None => None, // gray: decoder picks Grayscale itself
-            Some(_) => unreachable!("pdf_ct validated to 0|1"),
+        }
+        None => match pdf_ct {
+            Some(0) => Some(jpeg_decoder::ColorTransform::None),
+            // spec: CT=1 ignored on 1–2 components; the decoder picks
+            // Grayscale itself.
+            _ => None,
         },
     };
     if let Some(ct) = effective_ct {

@@ -6739,14 +6739,17 @@ impl<'a> Renderer<'a> {
     }
 
     /// JPEG via `jpeg-decoder`. Returns raw 8-bit samples in the
-    /// decoder's component order (grayscale or RGB). `/ColorTransform`
-    /// in the PDF's `/DecodeParms` and the JPEG's internal markers
-    /// decide whether YCbCr→RGB conversion is applied — we trust the
-    /// decoder's output format and verify it against `/ColorSpace`
+    /// decoder's component order (grayscale or RGB). Whether a
+    /// three-component image is YCbCr-coded is decided by
+    /// `remove_image::jpeg_three_component_ycbcr` (the Adobe APP14
+    /// byte, then `/ColorTransform`, then 'R', 'G', 'B' identifiers),
+    /// not by the decoder's own guess; other images are left to the
+    /// decoder. The output format is verified against `/ColorSpace`
     /// afterwards.
     fn dct_decode(&self, data: &[u8], parms: Option<&Dict>, dict: &Dict) -> Result<Vec<u8>, Error> {
         let dict_dims = image_dims_u32(dict)?;
         // DecodeParms for DCTDecode: only /ColorTransform is defined.
+        let mut pdf_ct = None;
         if let Some(p) = parms {
             match p.get(b"ColorTransform".as_slice()) {
                 None | Some(Object::Null) => {}
@@ -6760,6 +6763,7 @@ impl<'a> Renderer<'a> {
                             detail: format!("{v} (only 0 or 1 defined)"),
                         });
                     }
+                    pdf_ct = Some(v);
                 }
             }
         }
@@ -6779,6 +6783,21 @@ impl<'a> Renderer<'a> {
             .info()
             .ok_or_else(|| Error::Parse("DCTDecode (JPEG) header: no frame".into()))?;
         let frame = (info.width as u32, info.height as u32);
+        if info.pixel_format == jpeg_decoder::PixelFormat::RGB24 {
+            // A marker walk that does not complete (bytes between
+            // markers the decoder skips included) leaves the decoder to
+            // decide, as before.
+            let m = crate::remove_image::scan_jpeg_markers(data);
+            if !m.truncated && !m.conflicting_app14 {
+                match crate::remove_image::jpeg_three_component_ycbcr(&m, pdf_ct) {
+                    Some(true) => dec.set_color_transform(jpeg_decoder::ColorTransform::YCbCr),
+                    // `RGB`, not `None`: the components interleaved,
+                    // upsampled when subsampled.
+                    Some(false) => dec.set_color_transform(jpeg_decoder::ColorTransform::RGB),
+                    None => {}
+                }
+            }
+        }
         // Recovery rule R4: a frame of another size, decoded at its own
         // size (within the limits) and read as rows of the dictionary's
         // size. Not with a reduced decode, which is sized from the

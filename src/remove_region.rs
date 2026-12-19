@@ -9720,24 +9720,17 @@ mod tests {
 
     /// Case 4 — no APP14, no PDF ColorTransform, component IDs R,G,B.
     ///
-    /// Effective transform per spec: default for 3 components is
-    /// `1` → YCbCr→RGB. jpeg-decoder alone would pick `RGB` from
-    /// the IDs — the case where its default contradicts the spec
-    /// default.
+    /// Effective transform: none. Without APP14, identifiers 'R', 'G',
+    /// 'B' mean untransformed RGB, as pdf.js, Poppler and MuPDF read
+    /// such a file (no JFIF, no `/ColorTransform`), and as the renderer
+    /// does (`jpeg_three_component_ycbcr`).
     ///
-    /// Decoder setting: `ColorTransform::YCbCr` (spec default).
-    ///
-    /// Note: this is a *spec-invalid* file in the wild (RGB data
-    /// marked by IDs but unmarked for transform) — the spec's
-    /// default applies regardless.
+    /// Decoder setting: `ColorTransform::RGB`.
     #[test]
-    fn jpeg_effective_transform_default_ct_applies_even_with_rgb_ids() {
-        // c8_rgb has APP14 transform=0 — strip that case by using a
-        // file with RGB IDs and *no* APP14: rebuild c8_rgb minus APP14.
-        // JPEG_C8_RGB_HEX keeps APP14=0; we need an RGB-ID file with
-        // no APP14 → construct via jpeg_page_pdf on the raw bytes.
+    fn jpeg_effective_transform_rgb_ids_without_app14_mean_none() {
+        // JPEG_C8_RGB_HEX carries APP14 transform=0: strip it, keeping
+        // the RGB identifiers.
         let raw = unhex(JPEG_C8_RGB_HEX);
-        // Strip the APP14 segment (SOI + APP14 + rest).
         let ln = ((raw[4] as usize) << 8) | raw[5] as usize;
         let mut stripped = raw[..2].to_vec();
         stripped.extend_from_slice(&raw[4 + ln..]);
@@ -9748,9 +9741,7 @@ mod tests {
             "DeviceRGB",
             "200 0 0 200 0 0 cm",
         ));
-        // Spec default for 3 components → YCbCr→RGB applied to the
-        // stored RGB values `00 00 00` / `1f 00 0f` → `00 87 00` /
-        // `00 9c 00` (same shifted colours as case 2).
+        // The same samples as with APP14 transform=0.
         let raw = jpeg_samples(&jpeg_page_pdf(
             &unhex(JPEG_C8_RGB_HEX),
             8,
@@ -9758,7 +9749,7 @@ mod tests {
             "DeviceRGB",
             "200 0 0 200 0 0 cm",
         ));
-        assert_within_conversion_rounding(&samples, &convert_reference(&raw));
+        assert_eq!(samples, raw);
     }
 
     /// Case 5 — no APP14, PDF `/ColorTransform 0`, non-subsampled.
