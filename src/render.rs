@@ -10033,8 +10033,6 @@ fn rgb_to_rgba(r: f64, g: f64, b: f64) -> Color {
     }
 }
 
-/// DeviceCMYK → RGBA, naive subtractive form `1 − min(1, c + k)`
-/// (§10.4.3 note). Not colour-managed.
 fn ts_color(c: Color) -> tiny_skia::Color {
     tiny_skia::Color::from_rgba8(c.r, c.g, c.b, c.a)
 }

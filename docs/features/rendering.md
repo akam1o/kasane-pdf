@@ -61,7 +61,7 @@ a *render-time* restriction, not a parsing one.
 ### Colour conversion notes
 
 - `DeviceCMYK` → RGB uses the naive subtractive form
-  `1 − min(1, c + k)` (§10.4.3 note). Device spaces are **not**
+  `1 − min(1, c + k)` (§10.3.5). Device spaces are **not**
   colour-managed; `ICCBased` matrix/TRC and gray profiles and the
   CIE-based spaces are converted through XYZ with a Bradford
   adaptation to D65 and the sRGB transfer curve (`src/icc.rs`).

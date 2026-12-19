@@ -94,20 +94,22 @@ are on the [roadmap](architecture.md#roadmap).
   Non-`/Default` transfer functions, black generation and undercolour
   removal are refused; halftones and smoothness are accepted and
   ignored (no effect on this rasteriser). DeviceCMYK uses the
-  §10.3.5 conversion (no colour management: Poppler and Quartz, which
-  manage CMYK, differ from it by ΔE00 ≈ 5–25 on saturated colours; the
-  compat runner reports such pages, they are not defects). See
-  **DeviceCMYK → RGB** below.
+  §10.3.5 conversion (no colour management: Poppler (16-corner
+  interpolation), MuPDF (ICC) and Quartz (colour-managed) differ from it
+  by ΔE00 ≈ 5–25 on saturated colours; the compat runner reports such
+  pages, they are not defects). See **DeviceCMYK → RGB** below.
 - **DeviceCMYK → RGB (known difference, kept by decision)**: DeviceCMYK
-  fills and images are converted by the formula of ISO 32000-2
-  §10.4.2.5, `R = 1 − min(1, C + K)` (likewise G, B), for fills and
-  images alike (`ColorSpace::to_rgb`). Poppler and MuPDF convert to
-  colours closer to print, so CMYK artwork, CMYK JPEG photos in
-  particular, looks more saturated and darker in its blacks here than
-  in them. Measured on synthetic files (2026-12, Poppler 26.10, MuPDF
-  1.28.6, pdf.js 6.5):
+  fills and images are converted alike (`ColorSpace::to_rgb`) by the
+  formula of ISO 32000-2 §10.4.2.5 (§10.3.5 in ISO 32000-1),
+  `R = 1 − min(1, C + K)` (likewise G, B). Poppler and MuPDF 1.28 (ICC
+  on, its default) convert to colours closer to print, so CMYK artwork,
+  CMYK JPEG photos in particular, looks more saturated and darker in its
+  blacks here than in those readers (the MuPDF 1.27 of an earlier
+  baseline run agreed with kasane). Measured on synthetic files
+  (2026-12, Poppler 26.10, MuPDF 1.28.6, pdf.js 6.5):
   - cyan 100 %: kasane (0, 255, 255); Poppler and MuPDF (0, 173, 239);
-    black 100 %: (0, 0, 0) against (35, 31, 32);
+    black 100 %: kasane (0, 0, 0); Poppler (35, 31, 32), MuPDF
+    (34, 31, 31);
   - over a 5⁴ grid of CMYK values, kasane differs from Poppler by 43
     levels on average (at most 115) and from MuPDF by 47 (116), the
     same for fills and images; it equals MuPDF without colour
