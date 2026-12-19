@@ -95,9 +95,9 @@ are on the [roadmap](architecture.md#roadmap).
   removal are refused; halftones and smoothness are accepted and
   ignored (no effect on this rasteriser). DeviceCMYK uses the
   §10.3.5 conversion (no colour management: Poppler (16-corner
-  interpolation), MuPDF (ICC) and Quartz (colour-managed) differ from it
-  by ΔE00 ≈ 5–25 on saturated colours; the compat runner reports such
-  pages, they are not defects). See **DeviceCMYK → RGB** below.
+  interpolation) and Quartz (colour-managed) differ from it by
+  ΔE00 ≈ 5–25 on saturated colours, MuPDF (ICC) similarly; the compat
+  runner reports such pages, they are not defects). See **DeviceCMYK → RGB** below.
 - **DeviceCMYK → RGB (known difference, kept by decision)**: DeviceCMYK
   fills and images are converted alike (`ColorSpace::to_rgb`) by the
   formula of ISO 32000-2 §10.4.2.5 (§10.3.5 in ISO 32000-1),
