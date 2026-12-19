@@ -6784,8 +6784,9 @@ impl<'a> Renderer<'a> {
             .ok_or_else(|| Error::Parse("DCTDecode (JPEG) header: no frame".into()))?;
         let frame = (info.width as u32, info.height as u32);
         if info.pixel_format == jpeg_decoder::PixelFormat::RGB24 {
-            // A marker walk that does not complete leaves the decoder
-            // to decide, as before.
+            // A marker walk that does not complete (bytes between
+            // markers the decoder skips included) leaves the decoder to
+            // decide, as before.
             let m = crate::remove_image::scan_jpeg_markers(data);
             if !m.truncated && !m.conflicting_app14 {
                 match crate::remove_image::jpeg_three_component_ycbcr(&m, pdf_ct) {

@@ -1321,14 +1321,18 @@ pub(crate) struct JpegMarkers {
 }
 
 /// Whether a three-component DCT image is YCbCr-coded (converted to
-/// RGB when decoded) — the rule the renderer and the edit path share,
+/// RGB when decoded) — the rule of the renderer and of the edit path
+/// (which refuses an APP14 value other than 0 or 1, and an
+/// untransformed subsampled image, before it),
 /// as pdf.js reads it and as Poppler and MuPDF read it wherever they
 /// agree (measured on synthetic files): the Adobe APP14 transform byte
 /// (0: no transform, 1: YCbCr); without APP14, `/ColorTransform 0`
 /// means no transform; then component identifiers `'R'`, `'G'`, `'B'`
 /// mean none; otherwise YCbCr (§7.4.8: the default is 1 for three
 /// components). JFIF is not consulted. `None` for another APP14 value
-/// (a four-component transform), which the caller handles.
+/// (a four-component transform), which the caller handles: the
+/// renderer leaves it to the decoder (no transform, as MuPDF; Poppler
+/// and pdf.js convert).
 pub(crate) fn jpeg_three_component_ycbcr(m: &JpegMarkers, pdf_ct: Option<i64>) -> Option<bool> {
     match m.adobe_transform {
         Some(0) => Some(false),
@@ -1572,12 +1576,6 @@ fn dct_decode_for_edit(
     // via `RGB` for 3-component frames and `None` for gray, and
     // subsampled no-transform 3-component data is refused outright.
     let (exp_w, exp_h, exp_n) = expected;
-    // Without APP14, component identifiers 'R', 'G', 'B' mean no
-    // transform, as `/ColorTransform 0` does
-    // (`jpeg_three_component_ycbcr`, the renderer's rule).
-    if exp_n == 3 && markers.adobe_transform.is_none() && markers.rgb_ids {
-        pdf_ct = Some(0);
-    }
     let effective_ct: Option<jpeg_decoder::ColorTransform> = match markers.adobe_transform {
         Some(0) => {
             // APP14 transform=0 — "unknown" in Adobe TN #5116 means
@@ -1620,32 +1618,32 @@ fn dct_decode_for_edit(
                 detail: format!("{v} — only 0, 1, or 2 are defined"),
             });
         }
-        None => match pdf_ct {
-            Some(0) => {
-                // No transform — the decoder's `RGB` interleave is
-                // the safe equivalent of `None` on 3-component data.
-                if exp_n == 3 {
-                    if markers.subsampled {
-                        return Err(Error::Unsupported {
-                            feature: "DCTDecode /ColorTransform 0 on subsampled JPEG",
-                            detail: "raw component output is not representable for \
-                                     subsampled data"
-                                .into(),
-                        });
-                    }
-                    Some(jpeg_decoder::ColorTransform::RGB)
-                } else {
-                    Some(jpeg_decoder::ColorTransform::None)
-                }
-            }
-            Some(1) if exp_n == 3 => Some(jpeg_decoder::ColorTransform::YCbCr),
-            Some(1) => None, // spec: CT=1 ignored on 1–2 components
-            None if exp_n == 3 => {
-                // PDF default for 3 components: transform (YCbCr→RGB).
+        // Three components: the renderer's rule (`/ColorTransform 0`,
+        // then identifiers 'R', 'G', 'B' mean no transform; otherwise
+        // YCbCr, the spec default). No transform uses the decoder's
+        // `RGB` interleave, the safe equivalent of `None`.
+        None if exp_n == 3 => {
+            if jpeg_three_component_ycbcr(&markers, pdf_ct) == Some(true) {
                 Some(jpeg_decoder::ColorTransform::YCbCr)
+            } else {
+                if markers.subsampled {
+                    return Err(Error::Unsupported {
+                        feature: if pdf_ct == Some(0) {
+                            "DCTDecode /ColorTransform 0 on subsampled JPEG"
+                        } else {
+                            "DCTDecode 'R', 'G', 'B' components on subsampled JPEG"
+                        },
+                        detail: "an untransformed subsampled image is not edited".into(),
+                    });
+                }
+                Some(jpeg_decoder::ColorTransform::RGB)
             }
-            None => None, // gray: decoder picks Grayscale itself
-            Some(_) => unreachable!("pdf_ct validated to 0|1"),
+        }
+        None => match pdf_ct {
+            Some(0) => Some(jpeg_decoder::ColorTransform::None),
+            // spec: CT=1 ignored on 1–2 components; the decoder picks
+            // Grayscale itself.
+            _ => None,
         },
     };
     if let Some(ct) = effective_ct {

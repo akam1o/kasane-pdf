@@ -17,11 +17,33 @@ fn fixture(name: &str) -> Vec<u8> {
     .unwrap()
 }
 
+/// A 32 × 16 JPEG (Pillow, quality 95, 4:2:0 subsampling, JFIF,
+/// components 1, 2, 3): the left half red, the right half blue.
+const JPEG_420: &[&str] = &[
+    "ffd8ffe000104a46494600010100000100010000ffdb0043000201010101010201010102020202020403020202020504",
+    "040304060506060605060606070908060709070606080b08090a0a0a0a0a06080b0c0b0a0c090a0a0affdb0043010202",
+    "02020202050303050a0706070a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
+    "0a0a0a0a0a0a0a0a0a0a0a0a0a0affc00011080010002003012200021101031101ffc4001f0000010501010101010100",
+    "000000000000000102030405060708090a0bffc400b5100002010303020403050504040000017d010203000411051221",
+    "31410613516107227114328191a1082342b1c11552d1f02433627282090a161718191a25262728292a3435363738393a",
+    "434445464748494a535455565758595a636465666768696a737475767778797a838485868788898a9293949596979899",
+    "9aa2a3a4a5a6a7a8a9aab2b3b4b5b6b7b8b9bac2c3c4c5c6c7c8c9cad2d3d4d5d6d7d8d9dae1e2e3e4e5e6e7e8e9eaf1",
+    "f2f3f4f5f6f7f8f9faffc4001f0100030101010101010101010000000000000102030405060708090a0bffc400b51100",
+    "020102040403040705040400010277000102031104052131061241510761711322328108144291a1b1c109233352f015",
+    "6272d10a162434e125f11718191a262728292a35363738393a434445464748494a535455565758595a63646566676869",
+    "6a737475767778797a82838485868788898a92939495969798999aa2a3a4a5a6a7a8a9aab2b3b4b5b6b7b8b9bac2c3c4",
+    "c5c6c7c8c9cad2d3d4d5d6d7d8d9dae2e3e4e5e6e7e8e9eaf2f3f4f5f6f7f8f9faffda000c03010002110311003f00f8",
+    "be8a28afe533fdfc3e43a28a2bfeaa0ff9af3fffd9",
+];
+
 /// The fixture JPEG (JFIF, YCbCr, components 1, 2, 3, no subsampling),
 /// with an Adobe APP14 segment of `transform` after SOI and the
 /// component identifiers of SOF0 and SOS replaced by `ids`.
 fn jpeg(app14: Option<u8>, ids: Option<&[u8; 3]>) -> Vec<u8> {
-    let src = fixture("dct_64x64_red_blue.jpg");
+    edit_markers(&fixture("dct_64x64_red_blue.jpg"), app14, ids)
+}
+
+fn edit_markers(src: &[u8], app14: Option<u8>, ids: Option<&[u8; 3]>) -> Vec<u8> {
     let mut out = src[..2].to_vec();
     if let Some(t) = app14 {
         out.extend_from_slice(&[0xFF, 0xEE, 0x00, 0x0E]);
@@ -55,21 +77,30 @@ fn jpeg(app14: Option<u8>, ids: Option<&[u8; 3]>) -> Vec<u8> {
 }
 
 fn pdf(jpg: &[u8], parms: &str) -> Vec<u8> {
+    pdf_sized(jpg, parms, 64, 64)
+}
+
+fn pdf_sized(jpg: &[u8], parms: &str, w: u32, h: u32) -> Vec<u8> {
     build_pdf(&[
         (1, b"<< /Type /Catalog /Pages 2 0 R >>".to_vec()),
         (2, b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_vec()),
         (
             3,
-            b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 64 64] \
-              /Resources << /XObject << /Im 5 0 R >> >> /Contents 4 0 R >>"
-                .to_vec(),
+            format!(
+                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {w} {h}] \
+                 /Resources << /XObject << /Im 5 0 R >> >> /Contents 4 0 R >>"
+            )
+            .into_bytes(),
         ),
-        (4, stream_obj("", b"q 64 0 0 64 0 0 cm /Im Do Q")),
+        (
+            4,
+            stream_obj("", format!("q {w} 0 0 {h} 0 0 cm /Im Do Q").as_bytes()),
+        ),
         (
             5,
             stream_obj(
                 &format!(
-                    "/Type /XObject /Subtype /Image /Width 64 /Height 64 \
+                    "/Type /XObject /Subtype /Image /Width {w} /Height {h} \
                      /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode {parms}"
                 ),
                 jpg,
@@ -187,4 +218,46 @@ fn the_edit_path_reads_the_image_as_the_renderer_does() {
         let (a, b) = (samples(&input), samples(&out.output));
         assert!(near(&a, &b), "{name}: {a:?} {b:?}");
     }
+}
+
+#[test]
+fn an_untransformed_subsampled_image_is_upsampled() {
+    // APP14 transform 0 on 4:2:0 data: the stored Y, Cb, Cr values
+    // read as R, G, B, the chroma upsampled — red (76, 85, 255), blue
+    // (29, 255, 107), as Poppler, MuPDF and pdf.js draw it.
+    let src: Vec<u8> = JPEG_420
+        .concat()
+        .as_bytes()
+        .chunks(2)
+        .map(|c| u8::from_str_radix(std::str::from_utf8(c).unwrap(), 16).unwrap())
+        .collect();
+    let doc =
+        Document::from_bytes(&pdf_sized(&edit_markers(&src, Some(0), None), "", 32, 16)).unwrap();
+    let r = render_page(&doc, &doc.pages()[0], &RenderOptions::default()).unwrap();
+    let at = |x: usize, y: usize| {
+        let i = y * r.stride() + x * 4;
+        (r.pixels()[i], r.pixels()[i + 1], r.pixels()[i + 2])
+    };
+    let near = |a: (u8, u8, u8), b: (u8, u8, u8)| {
+        [(a.0, b.0), (a.1, b.1), (a.2, b.2)]
+            .iter()
+            .all(|(p, q)| (i32::from(*p) - i32::from(*q)).abs() <= 8)
+    };
+    assert!(near(at(4, 8), (76, 85, 255)), "{:?}", at(4, 8));
+    assert!(near(at(27, 8), (29, 255, 107)), "{:?}", at(27, 8));
+    // The edit path does not edit such an image; with 'R', 'G', 'B'
+    // identifiers (no APP14) it names them.
+    let doc = Document::from_bytes(&pdf_sized(
+        &edit_markers(&src, None, Some(b"RGB")),
+        "",
+        32,
+        16,
+    ))
+    .unwrap();
+    let e = remove_image_region(&doc, 0, &[(0.0, 0.0, 4.0, 4.0)], &Limits::default()).unwrap_err();
+    assert!(
+        e.to_string()
+            .contains("'R', 'G', 'B' components on subsampled"),
+        "{e}"
+    );
 }

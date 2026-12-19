@@ -18,15 +18,17 @@ are refused by the decoder itself):
   /ColorTransform` may be `0` or `1` — but per spec (ISO 32000-1
   §7.4.8) an Adobe APP14 marker in the JPEG *overrides* the PDF
   value; without APP14, component identifiers 'R', 'G', 'B' mean no
-  transform, as in the renderer; `0` is refused on chroma-subsampled JPEGs because the
-  decoder cannot emit raw subsampled planes as interleaved pixels.
+  transform, as in the renderer. No transform on a chroma-subsampled
+  JPEG (`0`, or 'R', 'G', 'B' identifiers) is refused, by policy (the
+  renderer draws it, upsampled).
   Every other `DecodeParms` key is refused.
 - **Refused**: progressive (`DctProgressive`), lossless, CMYK/YCCK/
   16-bit JPEGs; differential or arithmetic-coded sequential frames
   (refused by the decoder itself as `Unsupported`); any filter chain
   (`[ASCII85Decode DCTDecode]` etc.); `/JPXDecode`; corrupt or
   truncated JPEG data (`Parse`, distinct from `Unsupported`);
-  `/ColorTransform 0` on a subsampled JPEG; dict↔JPEG geometry or
+  `/ColorTransform 0` or 'R', 'G', 'B' identifiers on a subsampled
+  JPEG; dict↔JPEG geometry or
   component-count mismatch; and every prior refusal (masks,
   `/Interpolate`, non-default `/Decode`, non-grid-aligned CTM,
   forms, annotations).

@@ -65,8 +65,15 @@ versions follow [Semantic Versioning](https://semver.org/).
   pdf.js reads it, and Poppler and MuPDF wherever they agree — not by
   the decoder's guess. An APP14 transform 0 or `/ColorTransform 0` with
   identifiers 1, 2, 3 is now drawn untransformed, as the three readers
-  draw it (it was converted). The image edit path reads 'R', 'G', 'B'
-  identifiers the same way.
+  draw it (it was converted); 'R', 'G', 'B' identifiers with APP14 1
+  are now converted (as Poppler and pdf.js; MuPDF does not), and
+  identifiers such as 1, 34, 35 or 'r', 'g', 'b', refused before, are
+  read as YCbCr (as pdf.js). APP14 transform 2 and higher, and a marker
+  walk the decoder gets past but kasane's does not, stay with the
+  decoder's choice. The image edit path reads 'R', 'G', 'B' identifiers
+  the same way: such an image is no longer colour-converted when
+  edited, and one that is chroma-subsampled is now refused by image
+  redaction and region edits (it was edited, converted).
 - Rendering: a Text annotation (sticky note) without `/AP` draws
   nothing, as pdf.js draws it on the page, instead of failing the page;
   Poppler and MuPDF each draw an icon of their own (`docs/limitations.md`).
