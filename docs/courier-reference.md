@@ -230,7 +230,9 @@ fingerprint field — environment differs, a regression; a page made worse
 — a regression. A macOS fingerprint is never a Linux one (OS, versions,
 libraries by content). Only macOS 26 arm64 was measured: another macOS,
 architecture or Homebrew build is another environment, without a
-baseline. E1 and E0 remain
+baseline. (Since then the reference macOS is 27:
+`corpus-full-darwin-arm64-macos27.json`, the same measures with the OS
+changed; the macOS 26 baseline is removed — compat/baselines/README.md.) E1 and E0 remain
 for evaluation runs (`reference_profile`); their fingerprints differ from
 the baseline's.
 
