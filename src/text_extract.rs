@@ -103,7 +103,7 @@ pub struct TextOptions {
     /// everything else are unchanged either way). Each annotation's
     /// appearance is interpreted like a render would: a malformed
     /// appearance stream fails the extraction; an annotation with no
-    /// appearance the renderer can draw (a note without `/AP`, an
+    /// appearance the renderer draws (a note without `/AP`, an
     /// appearance-state dictionary with no state selected) simply has
     /// no appearance text.
     pub include_annotations: bool,

@@ -4846,11 +4846,13 @@ impl<'a> Renderer<'a> {
     /// order): skip annotations flagged *Hidden* or *NoView*, skip
     /// `/Popup` (a viewer-side pop-up window, never part of the page
     /// image); a `/Link` without `/AP` draws its border (`/C`, `/BS` or
-    /// `/Border`), as viewers do. Every other annotation must carry an
-    /// `/AP` with a normal appearance `/N` — a stream, or a
-    /// sub-dictionary of states selected by `/AS`. An annotation whose
-    /// appearance we would have to *synthesise* (no `/AP`) is refused
-    /// with `Unsupported`, never silently dropped.
+    /// `/Border`), as viewers do. Every other annotation draws its
+    /// `/AP` normal appearance `/N` — a stream, or a sub-dictionary of
+    /// states selected by `/AS`. Without `/AP`, form widgets and the
+    /// markup subtypes get a synthesised appearance, `/Redact` marks and
+    /// `/Text` notes draw nothing (`crate::annot_appearance`), and any
+    /// other subtype is refused with `Unsupported`, never silently
+    /// dropped.
     ///
     /// Placement: the form's `/BBox` transformed by its `/Matrix` is
     /// fitted to `/Rect` (scale + translate — Algorithm 8.1), then the
