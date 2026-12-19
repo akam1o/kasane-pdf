@@ -59,6 +59,9 @@ versions follow [Semantic Versioning](https://semver.org/).
   page. Type 3 redaction still refuses such a CMap.
 
 ### Changed
+- Rendering: a Text annotation (sticky note) without `/AP` draws
+  nothing, as pdf.js draws it on the page, instead of failing the page;
+  Poppler and MuPDF each draw an icon of their own (`docs/limitations.md`).
 - Text: a code a font's `/ToUnicode` does not define falls back to the
   font's own mapping, as it would without a CMap; it was left
   unresolved. For simple fonts (glyph names) this is how Poppler, MuPDF

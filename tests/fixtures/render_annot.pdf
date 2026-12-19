@@ -16,7 +16,7 @@ stream
 endstream
 endobj
 5 0 obj
-<< /Subtype /Text /Rect [0 0 10 10] /Contents (note) >>
+<< /Subtype /Stamp /Rect [0 0 10 10] /Contents (note) >>
 endobj
 xref
 0 6
@@ -29,5 +29,5 @@ xref
 trailer
 << /Size 6 /Root 1 0 R >>
 startxref
-357
+358
 %%EOF

@@ -341,8 +341,8 @@ fn many_fields_and_the_text_budget() {
 
 #[test]
 fn a_note_without_appearance_reports_its_contents() {
-    // A /Text note without /AP: no appearance to read (rendering still
-    // refuses the page), its /Contents is its text.
+    // A /Text note without /AP: no appearance to read (rendering draws
+    // nothing for it), its /Contents is its text.
     let p = pdf(
         "10 0 R",
         vec![(
@@ -356,7 +356,7 @@ fn a_note_without_appearance_reports_its_contents() {
     assert_eq!(a.text().as_deref(), Some("Remember"));
     let doc = Document::from_bytes(&p).unwrap();
     assert!(
-        kasane_pdf::render_page(&doc, &doc.pages()[0], &kasane_pdf::RenderOptions::new()).is_err()
+        kasane_pdf::render_page(&doc, &doc.pages()[0], &kasane_pdf::RenderOptions::new()).is_ok()
     );
 }
 

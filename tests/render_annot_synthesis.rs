@@ -291,11 +291,19 @@ fn existing_appearance_wins_and_other_subtypes_are_refused() {
     let a = "<< /Type /Annot /Subtype /Square /Rect [50 50 150 150] /C [1 0 0] /F 2 >>";
     let r = render(&self::pdf(b"", &[a])).unwrap();
     assert_eq!(ink(&r, 0, 0, 200, 200), 0);
-    // /Redact draws nothing; /Text, /Stamp, /FileAttachment are refused.
-    let a = "<< /Type /Annot /Subtype /Redact /Rect [50 50 150 150] /C [1 0 0] >>";
-    let r = render(&self::pdf(b"", &[a])).unwrap();
-    assert_eq!(ink(&r, 0, 0, 200, 200), 0);
-    for st in ["Text", "Stamp", "FileAttachment", "Caret"] {
+    // /Redact and /Text draw nothing, whatever their entries (a /C
+    // that is not a colour included); /Stamp, /FileAttachment and
+    // /Caret are refused.
+    for a in [
+        "<< /Type /Annot /Subtype /Redact /Rect [50 50 150 150] /C [1 0 0] >>",
+        "<< /Type /Annot /Subtype /Text /Rect [50 50 150 150] /C [1 0 0] /Name /Comment \
+         /Open true /Contents (hello) >>",
+        "<< /Type /Annot /Subtype /Text /Rect [50 50 150 150] /C (x) /F 24 >>",
+    ] {
+        let r = render(&self::pdf(b"", &[a])).unwrap();
+        assert_eq!(ink(&r, 0, 0, 200, 200), 0, "{a}");
+    }
+    for st in ["Stamp", "FileAttachment", "Caret"] {
         let a = format!("<< /Type /Annot /Subtype /{st} /Rect [50 50 150 150] /C [1 0 0] >>");
         let err = render(&self::pdf(b"", &[&a])).unwrap_err();
         assert!(matches!(err, Error::Unsupported { .. }), "{st}: {err:?}");
