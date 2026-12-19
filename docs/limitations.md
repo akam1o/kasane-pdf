@@ -96,7 +96,35 @@ are on the [roadmap](architecture.md#roadmap).
   ignored (no effect on this rasteriser). DeviceCMYK uses the
   §10.3.5 conversion (no colour management: Poppler and Quartz, which
   manage CMYK, differ from it by ΔE00 ≈ 5–25 on saturated colours; the
-  compat runner reports such pages, they are not defects).
+  compat runner reports such pages, they are not defects). See
+  **DeviceCMYK → RGB** below.
+- **DeviceCMYK → RGB (known difference, kept by decision)**: DeviceCMYK
+  fills and images are converted by the formula of ISO 32000-2
+  §10.4.2.5, `R = 1 − min(1, C + K)` (likewise G, B), for fills and
+  images alike (`ColorSpace::to_rgb`). Poppler and MuPDF convert to
+  colours closer to print, so CMYK artwork, CMYK JPEG photos in
+  particular, looks more saturated and darker in its blacks here than
+  in them. Measured on synthetic files (2026-12, Poppler 26.10, MuPDF
+  1.28.6, pdf.js 6.5):
+  - cyan 100 %: kasane (0, 255, 255); Poppler and MuPDF (0, 173, 239);
+    black 100 %: (0, 0, 0) against (35, 31, 32);
+  - over a 5⁴ grid of CMYK values, kasane differs from Poppler by 43
+    levels on average (at most 115) and from MuPDF by 47 (116), the
+    same for fills and images; it equals MuPDF without colour
+    management (`mutool draw -N`) to within 1 level;
+  - Poppler interpolates multilinearly between 16 fixed corner colours;
+    MuPDF applies its default CMYK ICC profile (nearly the same
+    corners, a non-linear interior); the two differ from each other by
+    12 levels on average (at most 64); pdf.js is close to Poppler (11).
+  The JPEG decoding itself is not the cause: CMYK JPEGs (Adobe APP14,
+  inverted or not, with or without `/Decode`) give the same samples in
+  kasane, Poppler, MuPDF and pdf.js. In the corpus this shows on CMYK
+  JPEG pages (`en-c-opm-sf2823` pp. 1–2, `en-b-eia-steo-full` p. 28),
+  accepted in the baselines (`compat/baselines/README.md`). A change of
+  formula is a possible later improvement (roadmap Q3); it would also
+  need a new version of the DeviceCMYK group policy, whose reference
+  (MuPDF `-N`) and specification assume this formula
+  ([`decisions/cmyk-group-reference.md`](decisions/cmyk-group-reference.md)).
 - **Group colour spaces**: only a DeviceCMYK `/CS` of the page group or
   of an isolated, non-knockout group is honoured (blending in CMYK); a
   DeviceGray or calibrated `/CS` blends in RGB, as does a DeviceCMYK one
