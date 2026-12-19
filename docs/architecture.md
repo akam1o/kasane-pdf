@@ -316,7 +316,7 @@ pipeline rather than duplicating them. `object`, `error`, `limits`,
 
 - **Colour conversion is device-space only.** `DeviceGray`/`DeviceRGB`
   map directly; `DeviceCMYK` uses the naive `1 − min(1, c + k)`
-  formula (§10.4.3 note) — explicitly *not* colour-managed.
+  formula (§10.3.5) — explicitly *not* colour-managed.
   `DefaultGray`/`DefaultRGB`/`DefaultCMYK` substitute the matching
   device space (§8.6.5.3). Out-of-range colour values clamp to [0,1]
   at output (the device clips them).

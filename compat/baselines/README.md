@@ -51,8 +51,8 @@ below the threshold, all three files' first renders (they were
 closer to Poppler than the references to each other); `en-c-opm-sf2823`
 pp. 1–2 and `en-b-eia-steo-full` p. 28 (CMYK JPEG images), where
 Poppler and MuPDF 1.28 agree against kasane-pdf (MuPDF 1.27 sides with
-kasane-pdf) — the documented naive DeviceCMYK → RGB conversion, left to
-the colour investigation (roadmap Q3); and `issue13520`'s SSIM under the old CMYK rule, which
+kasane-pdf) — the documented naive DeviceCMYK → RGB conversion, kept by
+decision (a known difference, `docs/limitations.md`); and `issue13520`'s SSIM under the old CMYK rule, which
 `cmyk-group-v1` supersedes (it improved under that rule). Each passes
 `ci-regression.py check --require-same-env` against its run.
 
