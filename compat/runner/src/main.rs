@@ -1585,12 +1585,14 @@ fn process_file(path: &Path, id: &str, category: &str, args: &Args) -> FileResul
         || !metrics.render_image_approximations.is_empty();
     // Recovered render: the render above already ran on a recovery-mode
     // document when the strict parse failed; otherwise, a strict render
-    // *error* (not an unsupported feature, not a limit) is retried on a
-    // recovery-mode document so the recovery rules can be measured —
-    // counted apart from the strict render, never in its place.
+    // error or unsupported feature (not a limit) is retried on a
+    // recovery-mode document so the recovery rules can be measured (some
+    // strict refusals are reported as unsupported, e.g. appearance states
+    // without /AS, rule R12) — counted apart from the strict render,
+    // never in its place.
     let render_recovered = if recovered {
         render.clone()
-    } else if render.class == Class::Error {
+    } else if matches!(render.class, Class::Error | Class::Unsupported) {
         let t3 = Instant::now();
         match Document::from_bytes_recovering(&data) {
             Ok(rdoc) => {
@@ -1626,7 +1628,7 @@ fn process_file(path: &Path, id: &str, category: &str, args: &Args) -> FileResul
             }
         }
     } else {
-        StageResult::skip("strict render passed or was unsupported")
+        StageResult::skip("strict render passed or hit a limit")
     };
     if rendered > 0 && render.class == Class::Pass {
         render.ms = t.elapsed().as_millis();
