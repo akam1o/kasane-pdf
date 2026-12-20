@@ -404,6 +404,20 @@ disagreement). On Linux the carry full round trip is 504 (503): one
 file's round-trip render finished inside the 120 s budget this time —
 timing, not a change.
 
+Measured again at `53a65dc` (main `d937f82` with the runner change
+below; nightly 50644514975, Linux; release-verify, macOS 27; the two
+agree), after the recovery rule for appearance states without `/AS`
+(R12, #160) and the annotation-cost changes (#161–#163): render 514,
+text 528, rewrite 501, 409 of the 488 `expect: pass` files pass every
+stage — all unchanged; no page's measures changed. The runner now also
+retries a render refused as unsupported on a recovery-mode document
+(before, only a render error), since R12's strict refusal is reported
+as unsupported: `issue15557` renders in recovery mode (not counted), and
+the other 8 unsupported files are unsupported there too. On Linux the
+carry full round trip is 503 again (504) and the default one 495 (496):
+the same file's round-trip render took just over the 120 s budget —
+timing.
+
 ## Corpus composition (511 files, run-1792715480)
 
 The corpus grew from 106 to **511** files with `compat/collect-corpus.py`

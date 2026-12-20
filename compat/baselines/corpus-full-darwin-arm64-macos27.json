@@ -7863,7 +7863,7 @@
    "quality_report_rules": [],
    "recovery_notes": 0,
    "render_approximate": false,
-   "render_recovered": "skip",
+   "render_recovered": "unsupported",
    "roundtrip": {
     "annotations": "NotApplicable",
     "external_no_new": "Pass",
@@ -30180,7 +30180,7 @@
    "quality_report_rules": [],
    "recovery_notes": 0,
    "render_approximate": false,
-   "render_recovered": "skip",
+   "render_recovered": "unsupported",
    "roundtrip": {
     "annotations": "Pass",
     "external_no_new": "Pass",
@@ -34451,7 +34451,7 @@
    "quality_report_rules": [],
    "recovery_notes": 0,
    "render_approximate": false,
-   "render_recovered": "skip",
+   "render_recovered": "unsupported",
    "roundtrip": {
     "annotations": "NotApplicable",
     "external_no_new": "Pass",
@@ -34597,7 +34597,7 @@
    "quality_report_rules": [],
    "recovery_notes": 0,
    "render_approximate": false,
-   "render_recovered": "skip",
+   "render_recovered": "unsupported",
    "roundtrip": {
     "annotations": "NotApplicable",
     "external_no_new": "Pass",
@@ -34928,7 +34928,7 @@
    "quality_report_rules": [],
    "recovery_notes": 0,
    "render_approximate": false,
-   "render_recovered": "skip",
+   "render_recovered": "unsupported",
    "roundtrip": {
     "annotations": "NotApplicable",
     "external_no_new": "Pass",
@@ -36389,9 +36389,9 @@
    "quality_pages": 0,
    "quality_pages_flagged": 0,
    "quality_report_rules": [],
-   "recovery_notes": 0,
+   "recovery_notes": 1,
    "render_approximate": false,
-   "render_recovered": "skip",
+   "render_recovered": "pass",
    "roundtrip": {
     "annotations": "Pass",
     "external_no_new": "Pass",
@@ -36433,7 +36433,7 @@
    "text_f1": 1.0,
    "text_f1_annots": 1.0,
    "verdict": "unsupported",
-   "warnings": 0
+   "warnings": 1
   },
   "issue15759": {
    "attribution": {},
@@ -38158,7 +38158,7 @@
    "quality_report_rules": [],
    "recovery_notes": 0,
    "render_approximate": false,
-   "render_recovered": "skip",
+   "render_recovered": "unsupported",
    "roundtrip": {
     "annotations": "Pass",
     "external_no_new": "Pass",
@@ -53464,7 +53464,7 @@
    "quality_report_rules": [],
    "recovery_notes": 0,
    "render_approximate": false,
-   "render_recovered": "skip",
+   "render_recovered": "unsupported",
    "roundtrip": {
     "annotations": "NotApplicable",
     "external_no_new": "Pass",
@@ -59003,7 +59003,7 @@
    "quality_report_rules": [],
    "recovery_notes": 0,
    "render_approximate": false,
-   "render_recovered": "skip",
+   "render_recovered": "unsupported",
    "roundtrip": {
     "annotations": "NotApplicable",
     "external_no_new": "Pass",
@@ -59198,7 +59198,7 @@
   },
   "env": {
    "arch": "arm64",
-   "commit": "ed6795e30a9949e04ab9c424d66ea7b1f109c81e",
+   "commit": "53a65dc9ac2393a528d387bb566dc0c15d9d4fab",
    "features": "cjk-fallback",
    "mupdf": "1.28.6",
    "os": "macos-27",

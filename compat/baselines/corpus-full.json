@@ -16,8 +16,8 @@
     "files": 551,
     "full_pass": 416,
     "full_pass_verified": 416,
-    "full_rt": 504,
-    "full_rt_declared": 504,
+    "full_rt": 503,
+    "full_rt_declared": 503,
     "graph_rt": 508,
     "graph_rt_declared": 0,
     "inventory_agree": 509,
@@ -58,8 +58,8 @@
     "files": 551,
     "full_pass": 409,
     "full_pass_verified": 409,
-    "full_rt": 496,
-    "full_rt_declared": 496,
+    "full_rt": 495,
+    "full_rt_declared": 495,
     "graph_rt": 500,
     "graph_rt_declared": 0,
     "inventory_agree": 501,
@@ -103,7 +103,7 @@
   "quality_report": 12,
   "render_pass": 514,
   "rewrite_pass": 501,
-  "roundtrip_full": 496,
+  "roundtrip_full": 495,
   "text_pass": 528,
   "timeout": 0
  },
@@ -7863,7 +7863,7 @@
    "quality_report_rules": [],
    "recovery_notes": 0,
    "render_approximate": false,
-   "render_recovered": "skip",
+   "render_recovered": "unsupported",
    "roundtrip": {
     "annotations": "NotApplicable",
     "external_no_new": "Pass",
@@ -19283,12 +19283,12 @@
     "annotations": "NotApplicable",
     "external_no_new": "Pass",
     "external_valid": "Pass",
-    "render": "Pass",
+    "render": "Partial",
     "reparse": "Pass",
     "structure": "Pass",
     "text": "Pass"
    },
-   "roundtrip_full": true,
+   "roundtrip_full": false,
    "semantic": {
     "acroform": "not_applicable",
     "doc_actions": "not_applicable",
@@ -30174,7 +30174,7 @@
    "quality_report_rules": [],
    "recovery_notes": 0,
    "render_approximate": false,
-   "render_recovered": "skip",
+   "render_recovered": "unsupported",
    "roundtrip": {
     "annotations": "Pass",
     "external_no_new": "Pass",
@@ -34445,7 +34445,7 @@
    "quality_report_rules": [],
    "recovery_notes": 0,
    "render_approximate": false,
-   "render_recovered": "skip",
+   "render_recovered": "unsupported",
    "roundtrip": {
     "annotations": "NotApplicable",
     "external_no_new": "Pass",
@@ -34591,7 +34591,7 @@
    "quality_report_rules": [],
    "recovery_notes": 0,
    "render_approximate": false,
-   "render_recovered": "skip",
+   "render_recovered": "unsupported",
    "roundtrip": {
     "annotations": "NotApplicable",
     "external_no_new": "Pass",
@@ -34922,7 +34922,7 @@
    "quality_report_rules": [],
    "recovery_notes": 0,
    "render_approximate": false,
-   "render_recovered": "skip",
+   "render_recovered": "unsupported",
    "roundtrip": {
     "annotations": "NotApplicable",
     "external_no_new": "Pass",
@@ -36383,9 +36383,9 @@
    "quality_pages": 0,
    "quality_pages_flagged": 0,
    "quality_report_rules": [],
-   "recovery_notes": 0,
+   "recovery_notes": 1,
    "render_approximate": false,
-   "render_recovered": "skip",
+   "render_recovered": "pass",
    "roundtrip": {
     "annotations": "Pass",
     "external_no_new": "Pass",
@@ -36427,7 +36427,7 @@
    "text_f1": 1.0,
    "text_f1_annots": 1.0,
    "verdict": "unsupported",
-   "warnings": 0
+   "warnings": 1
   },
   "issue15759": {
    "attribution": {},
@@ -38152,7 +38152,7 @@
    "quality_report_rules": [],
    "recovery_notes": 0,
    "render_approximate": false,
-   "render_recovered": "skip",
+   "render_recovered": "unsupported",
    "roundtrip": {
     "annotations": "Pass",
     "external_no_new": "Pass",
@@ -53458,7 +53458,7 @@
    "quality_report_rules": [],
    "recovery_notes": 0,
    "render_approximate": false,
-   "render_recovered": "skip",
+   "render_recovered": "unsupported",
    "roundtrip": {
     "annotations": "NotApplicable",
     "external_no_new": "Pass",
@@ -58997,7 +58997,7 @@
    "quality_report_rules": [],
    "recovery_notes": 0,
    "render_approximate": false,
-   "render_recovered": "skip",
+   "render_recovered": "unsupported",
    "roundtrip": {
     "annotations": "NotApplicable",
     "external_no_new": "Pass",
@@ -59192,7 +59192,7 @@
   },
   "env": {
    "arch": "x86_64",
-   "commit": "ed6795e30a9949e04ab9c424d66ea7b1f109c81e",
+   "commit": "53a65dc9ac2393a528d387bb566dc0c15d9d4fab",
    "features": "cjk-fallback",
    "mupdf": "1.27.0",
    "os": "linux-ubuntu-26.04",

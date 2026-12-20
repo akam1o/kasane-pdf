@@ -71,6 +71,19 @@ finished inside the 120 s budget this time (timing). No regressions, so
 no acceptance flags. Each passes `ci-regression.py check
 --require-same-env` against its run.
 
+**After R12 and the runner's recovery retry (`53a65dc`).** Both were
+replaced whole from the runs of `53a65dc` (main `d937f82` with the
+runner change): the nightly 50644514975 (Linux) and release-verify's
+run with E2 on macOS 27. The runner now retries a render refused as
+unsupported on a recovery-mode document too. Changes, the same on both:
+the 9 unsupported files get a recovered-render record — `issue15557`
+passes (R12; its recovery note and warnings recorded, not counted), the
+other 8 are unsupported there too. On Linux only, the full round trip
+is 495 and the carry one 503 (496, 504): one file's round-trip render
+took just over the 120 s budget (timing; main's nightly at `d937f82`
+measured the same). No regressions, so no acceptance flags. Each passes
+`ci-regression.py check --require-same-env` against its run.
+
 ## Updating a baseline
 
 Only by a person, with a commit: `scripts/ci-regression.py
