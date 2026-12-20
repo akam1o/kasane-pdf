@@ -702,29 +702,41 @@ pub(crate) fn unselected_state(
     states: &Dict,
     need_appearances: bool,
 ) -> Result<Option<UnselectedState>, Error> {
-    // The cheap tests first: a redaction scans every annotation.
-    if states.len() < 2 || !states.contains_key(b"Off".as_slice()) {
+    if !off_among_states(doc, states)? {
         return Ok(None);
     }
+    unselected_for_annotation(doc, annot, need_appearances)
+}
+
+/// The states half of [`unselected_state`]: two or more live states, one
+/// of them `/Off` (stopping at the first live state beside it).
+fn off_among_states(doc: &Document, states: &Dict) -> Result<bool, Error> {
+    let Some(off) = states.get(b"Off".as_slice()) else {
+        return Ok(false);
+    };
+    if states.len() < 2 || matches!(doc.deref(off)?, Object::Null) {
+        return Ok(false);
+    }
+    for (k, v) in states.iter() {
+        if k != b"Off" && !matches!(doc.deref(v)?, Object::Null) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// The annotation half of [`unselected_state`], for states that pass
+/// [`off_among_states`].
+fn unselected_for_annotation(
+    doc: &Document,
+    annot: &Dict,
+    need_appearances: bool,
+) -> Result<Option<UnselectedState>, Error> {
     if appearance_state(doc, annot)?.is_some() {
         return Ok(None);
     }
     let widget = annot.get(b"Subtype".as_slice()).and_then(|o| o.as_name()) == Some(b"Widget");
     if widget && has_field_value(doc, annot)? {
-        return Ok(None);
-    }
-    if matches!(doc.deref(&states[b"Off".as_slice()])?, Object::Null) {
-        return Ok(None);
-    }
-    // Another live state beside /Off (stopping at the first).
-    let mut other = false;
-    for (k, v) in states.iter() {
-        if k != b"Off" && !matches!(doc.deref(v)?, Object::Null) {
-            other = true;
-            break;
-        }
-    }
-    if !other {
         return Ok(None);
     }
     let toggle = widget && matches!(kind_of(doc, annot)?, Some(Kind::CheckBox | Kind::Radio));
@@ -737,8 +749,36 @@ pub(crate) fn unselected_state(
 
 /// The first annotation of the document that recovery rule
 /// [`crate::RecoveryRule::UnselectedAppearanceState`] applies to, as
-/// "page N, /Annots index I", for region redaction's refusal.
+/// "page N, /Annots index I", for region redaction's refusal. Each
+/// indirect `/Annots` array and annotation is read once, and the states
+/// of each indirect `/AP` or `/N` judged once, so objects shared many
+/// times cost what they cost once.
 pub(crate) fn first_unselected_state(doc: &Document) -> Result<Option<String>, Error> {
+    use std::collections::{HashMap, HashSet};
+    let mut seen: HashSet<crate::object::IndirectRef> = HashSet::new();
+    // Kept apart: one object may be given both as an /AP and as an /N.
+    let mut judged_ap: HashMap<crate::object::IndirectRef, bool> = HashMap::new();
+    let mut judged: HashMap<crate::object::IndirectRef, bool> = HashMap::new();
+    // Whether an /N (or the /AP holding it) has states with /Off.
+    fn states_of_n(
+        doc: &Document,
+        n: &Object,
+        judged: &mut HashMap<crate::object::IndirectRef, bool>,
+    ) -> Result<bool, Error> {
+        if let Object::Ref(r) = n {
+            if let Some(&b) = judged.get(r) {
+                return Ok(b);
+            }
+        }
+        let b = match doc.deref(n)? {
+            Object::Dict(states) => off_among_states(doc, &states)?,
+            _ => false,
+        };
+        if let Object::Ref(r) = n {
+            judged.insert(*r, b);
+        }
+        Ok(b)
+    }
     for (pi, page) in doc.pages().iter().enumerate() {
         let Some(pref) = page.object_ref() else {
             continue;
@@ -747,21 +787,47 @@ pub(crate) fn first_unselected_state(doc: &Document) -> Result<Option<String>, E
         let Some(annots) = pd.as_dict().and_then(|d| d.get(b"Annots".as_slice())) else {
             continue;
         };
+        if let Object::Ref(r) = annots {
+            if !seen.insert(*r) {
+                continue;
+            }
+        }
         let annots = doc.deref(annots)?;
         for (i, a) in annots.as_array().into_iter().flatten().enumerate() {
+            if let Object::Ref(r) = a {
+                if !seen.insert(*r) {
+                    continue;
+                }
+            }
             let a = doc.deref(a)?;
             let Some(ad) = a.as_dict() else { continue };
             let Some(ap) = ad.get(b"AP".as_slice()) else {
                 continue;
             };
-            let ap = doc.deref(ap)?;
-            let Some(n) = ap.as_dict().and_then(|d| d.get(b"N".as_slice())) else {
-                continue;
+            let with_off = match ap {
+                Object::Ref(r) => match judged_ap.get(r) {
+                    Some(&b) => b,
+                    None => {
+                        let b = match doc
+                            .deref(ap)?
+                            .as_dict()
+                            .and_then(|d| d.get(b"N".as_slice()))
+                        {
+                            Some(n) => states_of_n(doc, n, &mut judged)?,
+                            None => false,
+                        };
+                        judged_ap.insert(*r, b);
+                        b
+                    }
+                },
+                Object::Dict(d) => match d.get(b"N".as_slice()) {
+                    Some(n) => states_of_n(doc, n, &mut judged)?,
+                    None => false,
+                },
+                _ => false,
             };
-            if let Object::Dict(states) = doc.deref(n)? {
-                if unselected_state(doc, ad, &states, false)?.is_some() {
-                    return Ok(Some(format!("page {}, /Annots index {i}", pi + 1)));
-                }
+            if with_off && unselected_for_annotation(doc, ad, false)?.is_some() {
+                return Ok(Some(format!("page {}, /Annots index {i}", pi + 1)));
             }
         }
     }

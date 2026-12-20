@@ -1915,3 +1915,63 @@ fn cli_refusal_writes_no_file() {
         );
     }
 }
+
+#[test]
+fn the_appearance_state_check_reads_shared_objects_once() {
+    // One annotation listed 5 000 times, and 5 000 annotations sharing
+    // one /N, of 20 000 states (none /Off): the check before a recovery
+    // redaction judges each shared object once, so it costs what one
+    // annotation costs.
+    let states: String = (0..20_000).map(|i| format!("/S{i} 6 0 R ")).collect();
+    let form = stream_obj(
+        "/Type /XObject /Subtype /Form /BBox [0 0 10 10]",
+        b"0 0 10 10 re f",
+    );
+    let shared_annot = || {
+        let refs = "5 0 R ".repeat(5_000);
+        vec![
+            (9, format!("[{refs}]").into_bytes()),
+            (
+                5,
+                b"<< /Type /Annot /Subtype /Square /Rect [150 150 190 190] /AP << /N 7 0 R >> >>"
+                    .to_vec(),
+            ),
+        ]
+    };
+    let shared_n = || {
+        let refs: String = (0..5_000).map(|i| format!("{} 0 R ", 100 + i)).collect();
+        let mut objs = vec![(9, format!("[{refs}]").into_bytes())];
+        objs.extend((0..5_000).map(|i| {
+            (
+                100 + i,
+                b"<< /Type /Annot /Subtype /Square /Rect [150 150 190 190] /AP << /N 7 0 R >> >>"
+                    .to_vec(),
+            )
+        }));
+        objs
+    };
+    for (name, annots) in [
+        ("shared annotation", shared_annot()),
+        ("shared /N", shared_n()),
+    ] {
+        let mut objs = vec![
+            (1, b"<< /Type /Catalog /Pages 2 0 R >>".to_vec()),
+            (2, b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_vec()),
+            (
+                3,
+                b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] \
+                  /Resources << /Font << /F1 20 0 R >> >> /Contents 4 0 R /Annots 9 0 R >>"
+                    .to_vec(),
+            ),
+            (4, stream_obj("", format!("{} {KEPT}", shown(1)).as_bytes())),
+            (6, form.clone()),
+            (7, format!("<< {states}>>").into_bytes()),
+        ];
+        objs.extend(annots);
+        objs.extend(font_objs());
+        let rec = Document::from_bytes_recovering(&build_pdf(&objs)).unwrap();
+        let t = std::time::Instant::now();
+        let _ = redact(&rec, &[(0, vec![RECT])], &RedactOptions::default());
+        assert!(t.elapsed().as_secs() < 20, "{name}: {:?}", t.elapsed());
+    }
+}

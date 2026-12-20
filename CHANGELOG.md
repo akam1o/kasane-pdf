@@ -71,7 +71,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 ### Changed
 - Rendering: an `/AcroForm /NeedAppearances` given by reference is
   resolved (it was read as false), so variable-text fields under it are
-  regenerated, as when it is direct.
+  regenerated, as when it is direct. A reference to an undefined object
+  still reads as false; one that does not resolve (a cycle, a broken
+  object) fails the page, as a broken `/DR` or `/DA` does.
 - Rendering: an annotation's `/AS` given by reference is resolved as a
   name, as Poppler, MuPDF and pdf.js read it (it was read as absent: the
   annotation drew nothing, the state its `/V` named, or failed the page).
