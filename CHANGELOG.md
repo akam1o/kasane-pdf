@@ -73,8 +73,9 @@ versions follow [Semantic Versioning](https://semver.org/).
   `/N` object once — references that chain to one object share a single
   copy — borrows direct ones in place, and lists the live states of each
   appearance state dictionary once (recovery rule R12 reads them from that
-  list). The pre-scan for blend modes follows reference chains link by
-  link, so aliases of one object are scanned once. An annotation listed
+  list); what it keeps is bounded (about 64 MB, then it starts again).
+  The pre-scan for blend modes follows reference chains link by link, so
+  aliases of one object are scanned once in each role they are read in. An annotation listed
   many times, or many annotations sharing one large state dictionary,
   directly or through chains, cost about what one does (2 000 uses of
   20 000 states took over a minute, or exhausted the reference budget and
