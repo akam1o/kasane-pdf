@@ -69,6 +69,9 @@ versions follow [Semantic Versioning](https://semver.org/).
   page. Type 3 redaction still refuses such a CMap.
 
 ### Changed
+- Rendering: the pre-scan for blend modes follows resources nested no
+  deeper than `max_xobject_depth`, the depth the renderer draws; deeper
+  nesting takes the transparent page backdrop, which is always correct.
 - Rendering and text extraction: a page reads each annotation, `/AP` and
   `/N` object once — references that chain to one object share a single
   copy — borrows direct ones in place, and lists the live states of each
