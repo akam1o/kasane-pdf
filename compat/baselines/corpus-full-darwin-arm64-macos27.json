@@ -2,10 +2,10 @@
  "aggregate": {
   "attribution": {
    "both": 231,
-   "mupdf": 163,
+   "mupdf": 164,
    "neither": 471,
    "not_comparable": 2,
-   "poppler": 68
+   "poppler": 70
   },
   "by_config": {
    "carry": {
@@ -14,8 +14,8 @@
     "default_identical": 0,
     "error": 6,
     "files": 551,
-    "full_pass": 414,
-    "full_pass_verified": 414,
+    "full_pass": 416,
+    "full_pass_verified": 416,
     "full_rt": 505,
     "full_rt_declared": 505,
     "graph_rt": 508,
@@ -56,8 +56,8 @@
     "default_identical": 551,
     "error": 11,
     "files": 551,
-    "full_pass": 408,
-    "full_pass_verified": 408,
+    "full_pass": 409,
+    "full_pass_verified": 409,
     "full_rt": 497,
     "full_rt_declared": 497,
     "graph_rt": 500,
@@ -99,12 +99,12 @@
   "parse_pass": 512,
   "quality_exempt": 7,
   "quality_flag": 2,
-  "quality_pages": 1532,
-  "quality_report": 11,
-  "render_pass": 509,
+  "quality_pages": 1552,
+  "quality_report": 12,
+  "render_pass": 514,
   "rewrite_pass": 501,
   "roundtrip_full": 497,
-  "text_pass": 527,
+  "text_pass": 528,
   "timeout": 0
  },
  "files": {
@@ -28044,30 +28044,141 @@
    "warnings": 0
   },
   "en-b-ntrs-20230012948": {
-   "attribution": {},
-   "causes": [
-    "render.annotation.unsupported"
-   ],
+   "attribution": {
+    "11": {
+     "agreement": "poppler",
+     "dpx_km": 0.01166,
+     "dpx_kp": 0.00135,
+     "mad_km": 2.25795,
+     "mad_kp": 1.62313,
+     "references_agree": false
+    },
+    "3": {
+     "agreement": "poppler",
+     "dpx_km": 0.00875,
+     "dpx_kp": 0.00263,
+     "mad_km": 1.7243,
+     "mad_kp": 1.89485,
+     "references_agree": false
+    },
+    "7": {
+     "agreement": "mupdf",
+     "dpx_km": 0.00293,
+     "dpx_kp": 0.00304,
+     "mad_km": 1.97949,
+     "mad_kp": 2.39205,
+     "references_agree": false
+    }
+   },
+   "causes": [],
    "expect": "pass",
    "incremental": "pass",
    "options": {
     "carry": {
-     "full_pass": false,
+     "full_pass": true,
      "rewrite": "pass",
      "semantic": "pass",
      "signatures": "not_applicable"
     }
    },
-   "pages": {},
+   "pages": {
+    "1": {
+     "below": false,
+     "cssim": 0.9637,
+     "ssim": 0.9641
+    },
+    "10": {
+     "below": false,
+     "cssim": 0.9332,
+     "ssim": 0.9661
+    },
+    "11": {
+     "below": true,
+     "cssim": 0.8875,
+     "ssim": 0.923
+    },
+    "12": {
+     "below": false,
+     "cssim": 0.9359,
+     "ssim": 0.9642
+    },
+    "13": {
+     "below": false,
+     "cssim": 0.9303,
+     "ssim": 0.9796
+    },
+    "14": {
+     "below": false,
+     "cssim": 0.9578,
+     "ssim": 0.9753
+    },
+    "15": {
+     "below": false,
+     "cssim": 0.9504,
+     "ssim": 0.9802
+    },
+    "16": {
+     "below": false,
+     "cssim": 0.9432,
+     "ssim": 0.9726
+    },
+    "17": {
+     "below": false,
+     "cssim": 0.9393,
+     "ssim": 0.9792
+    },
+    "2": {
+     "below": false,
+     "cssim": 0.9377,
+     "ssim": 0.9609
+    },
+    "3": {
+     "below": true,
+     "cssim": 0.9122,
+     "ssim": 0.946
+    },
+    "4": {
+     "below": false,
+     "cssim": 0.9497,
+     "ssim": 0.9779
+    },
+    "5": {
+     "below": false,
+     "cssim": 0.9303,
+     "ssim": 0.9589
+    },
+    "6": {
+     "below": false,
+     "cssim": 0.9283,
+     "ssim": 0.9668
+    },
+    "7": {
+     "below": true,
+     "cssim": 0.8273,
+     "ssim": 0.9048
+    },
+    "8": {
+     "below": false,
+     "cssim": 0.9311,
+     "ssim": 0.9625
+    },
+    "9": {
+     "below": false,
+     "cssim": 0.913,
+     "ssim": 0.9679
+    }
+   },
    "policy": {
     "identical": true,
     "inventory_agree": true,
     "version_agrees": true
    },
-   "quality": "n/a",
-   "quality_pages": 0,
+   "quality": "report:colour_tile",
+   "quality_pages": 17,
    "quality_pages_flagged": 0,
-   "quality_report_rules": [],
+   "quality_report_rules": [
+    "colour_tile"
+   ],
    "recovery_notes": 0,
    "render_approximate": false,
    "render_recovered": "skip",
@@ -28105,13 +28216,13 @@
    },
    "stages": {
     "parse": "pass",
-    "render": "unsupported",
+    "render": "pass",
     "rewrite": "pass",
     "text": "pass"
    },
    "text_f1": 1.0,
    "text_f1_annots": 1.0,
-   "verdict": "unsupported",
+   "verdict": "pass",
    "warnings": 0
   },
   "en-b-ntrs-20240000151": {
@@ -35366,9 +35477,9 @@
    "quality_pages": 0,
    "quality_pages_flagged": 0,
    "quality_report_rules": [],
-   "recovery_notes": 0,
+   "recovery_notes": 2,
    "render_approximate": false,
-   "render_recovered": "error",
+   "render_recovered": "pass",
    "roundtrip": {
     "annotations": "NotApplicable",
     "external_no_new": "Pass",
@@ -35410,7 +35521,7 @@
    "text_f1": null,
    "text_f1_annots": null,
    "verdict": "error",
-   "warnings": 0
+   "warnings": 2
   },
   "issue13372": {
    "attribution": {
@@ -45923,9 +46034,9 @@
    "quality_pages": 0,
    "quality_pages_flagged": 0,
    "quality_report_rules": [],
-   "recovery_notes": 0,
+   "recovery_notes": 1,
    "render_approximate": false,
-   "render_recovered": "error",
+   "render_recovered": "pass",
    "roundtrip": {
     "annotations": "NotApplicable",
     "external_no_new": "Pass",
@@ -45960,14 +46071,14 @@
    },
    "stages": {
     "parse": "error",
-    "render": "error",
+    "render": "pass",
     "rewrite": "pass",
     "text": "pass"
    },
    "text_f1": 1.0,
    "text_f1_annots": 1.0,
    "verdict": "error",
-   "warnings": 0
+   "warnings": 1
   },
   "mut-bad-lengths-scan-bitmap-composite-and-xnor-text": {
    "attribution": {},
@@ -46712,9 +46823,9 @@
    "quality_pages": 0,
    "quality_pages_flagged": 0,
    "quality_report_rules": [],
-   "recovery_notes": 0,
+   "recovery_notes": 1,
    "render_approximate": false,
-   "render_recovered": "error",
+   "render_recovered": "pass",
    "roundtrip": {
     "annotations": "Pass",
     "external_no_new": "Pass",
@@ -46749,14 +46860,14 @@
    },
    "stages": {
     "parse": "error",
-    "render": "error",
+    "render": "pass",
     "rewrite": "pass",
     "text": "pass"
    },
    "text_f1": 1.0,
    "text_f1_annots": 1.0,
    "verdict": "error",
-   "warnings": 0
+   "warnings": 1
   },
   "mut-stray-bytes-contents_array": {
    "attribution": {},
@@ -48174,9 +48285,9 @@
    "quality_pages": 0,
    "quality_pages_flagged": 0,
    "quality_report_rules": [],
-   "recovery_notes": 0,
+   "recovery_notes": 8,
    "render_approximate": false,
-   "render_recovered": "error",
+   "render_recovered": "pass",
    "roundtrip": {
     "annotations": "NotAttempted",
     "external_no_new": "Pass",
@@ -48191,14 +48302,14 @@
    "semantic_report": {},
    "stages": {
     "parse": "error",
-    "render": "error",
+    "render": "pass",
     "rewrite": "error",
-    "text": "error"
+    "text": "pass"
    },
-   "text_f1": null,
-   "text_f1_annots": null,
+   "text_f1": 1.0,
+   "text_f1_annots": 1.0,
    "verdict": "error",
-   "warnings": 0
+   "warnings": 8
   },
   "pdfium-bad_annots_entry": {
    "attribution": {},
@@ -49572,25 +49683,39 @@
   },
   "pdfium-bug_572871": {
    "attribution": {},
-   "causes": [
-    "render.annotation.unsupported"
-   ],
+   "causes": [],
    "expect": "pass",
    "incremental": "pass",
    "options": {
     "carry": {
-     "full_pass": false,
+     "full_pass": true,
      "rewrite": "pass",
      "semantic": "pass",
      "signatures": "not_applicable"
     }
    },
-   "pages": {},
+   "pages": {
+    "1": {
+     "below": false,
+     "cssim": 1.0,
+     "ssim": 1.0
+    },
+    "2": {
+     "below": false,
+     "cssim": 1.0,
+     "ssim": 1.0
+    },
+    "3": {
+     "below": false,
+     "cssim": 1.0,
+     "ssim": 1.0
+    }
+   },
    "policy": {
     "identical": true
    },
-   "quality": "n/a",
-   "quality_pages": 0,
+   "quality": "ok",
+   "quality_pages": 3,
    "quality_pages_flagged": 0,
    "quality_report_rules": [],
    "recovery_notes": 0,
@@ -49610,7 +49735,7 @@
    "semantic_report": {},
    "stages": {
     "parse": "pass",
-    "render": "unsupported",
+    "render": "pass",
     "rewrite": "unsupported",
     "text": "pass"
    },
@@ -59064,7 +59189,7 @@
  "meta": {
   "attribution": {
    "max_pages_per_file": null,
-   "pages": 935,
+   "pages": 938,
    "threshold": 0.95,
    "tolerance": {
     "dpx": 0.005,
@@ -59073,7 +59198,7 @@
   },
   "env": {
    "arch": "arm64",
-   "commit": "5678fdf020003b6ce6f0e45c442ac93693ec8cfe",
+   "commit": "ed6795e30a9949e04ab9c424d66ea7b1f109c81e",
    "features": "cjk-fallback",
    "mupdf": "1.28.6",
    "os": "macos-27",

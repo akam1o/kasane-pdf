@@ -385,6 +385,25 @@ colour space, a text annotation without an appearance stream, a colour
 operator inside a path object (strict mode; recovery mode renders it)
 and a malformed annotation `/Rect`.
 
+Measured again at `ed6795e` (nightly 50571251215, Linux; release-verify,
+macOS 27; the two agree), after the recovery rules for an invalid
+`/AcroForm`, a Flate checksum and text shown without a font, a text
+annotation without an appearance stream drawn as nothing (#153), the
+JPEG colour transform (#155) and appearance states without `/AS` or
+`/Off` drawn as nothing (#156): render 514 (was 509), text 528 (527),
+rewrite 501 (501); of the 488 `expect: pass` files 409 pass every stage
+(408). Two files render that were unsupported, three that failed now
+render through the recovery rules, one more renders in recovery mode
+only (not counted), and no page's measures fell; #155 changed no
+measured page. Three pages of a file that renders for the first time are
+first measured below the threshold, each attributed to one reference
+(the references disagree). One new report-only `colour_tile` finding on
+that file: a 32-px tile of scattered pixels where kasane-pdf is closer to
+MuPDF than Poppler and MuPDF are to each other (a three-way
+disagreement). On Linux the carry full round trip is 504 (503): one
+file's round-trip render finished inside the 120 s budget this time —
+timing, not a change.
+
 ## Corpus composition (511 files, run-1792715480)
 
 The corpus grew from 106 to **511** files with `compat/collect-corpus.py`
