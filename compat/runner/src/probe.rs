@@ -699,11 +699,7 @@ mod tests {
                 "<< /Type /Annot /Subtype /Square /Rect [0 0 9 9] {a_s} \
                  /AP << /N << /A 5 0 R /Off 5 0 R >> >> >>"
             ));
-            assert_eq!(
-                !probe_document(&doc, 1).causes.is_empty(),
-                refused,
-                "{a_s}"
-            );
+            assert_eq!(!probe_document(&doc, 1).causes.is_empty(), refused, "{a_s}");
         }
         // A value that is not a name or string, or a parent's (not
         // followed): recorded.
