@@ -2061,6 +2061,11 @@ pub(crate) struct ObjectCache {
     live: HashMap<(u8, IndirectRef), Rc<Vec<Vec<u8>>>>,
     /// Estimated bytes held.
     held: usize,
+    /// The last object too large to keep within the bound, kept apart
+    /// (not counted in `held`, replaced by the next such one): one large
+    /// object used again and again is read once; large objects used in
+    /// turn are read again, charged.
+    big: Option<(IndirectRef, Rc<Object>)>,
     /// Every chain end resolved, kept when the cache is emptied: one read
     /// again (after the cache was emptied, or of an object too large to
     /// keep) is charged to `max_total_decoded_bytes`, as a decode
@@ -2074,6 +2079,15 @@ pub(crate) struct ObjectCache {
 }
 
 impl ObjectCache {
+    /// The object cached for the chain end `end`, if any.
+    fn lookup(&self, end: IndirectRef) -> Option<Rc<Object>> {
+        self.objects.get(&end).cloned().or_else(|| {
+            self.big
+                .as_ref()
+                .filter(|(r, _)| *r == end)
+                .map(|(_, v)| v.clone())
+        })
+    }
     /// Account for `bytes` more; `false` (and nothing kept) when that
     /// alone exceeds the bound. Past the bound the cache is emptied first.
     fn admit(&mut self, bytes: usize) -> bool {
@@ -2137,8 +2151,7 @@ pub(crate) fn deref_cached<'a>(
         if let Some(&end) = cache.ends.get(&cur) {
             cur = end;
         }
-        if let Some(v) = cache.objects.get(&cur) {
-            let v = v.clone();
+        if let Some(v) = cache.lookup(cur) {
             for c in chain {
                 cache.ends.insert(c, cur);
             }
@@ -2162,9 +2175,11 @@ pub(crate) fn deref_cached<'a>(
                 }
                 if cache.admit(bytes) {
                     cache.objects.insert(cur, v.clone());
-                    for c in chain {
-                        cache.ends.insert(c, cur);
-                    }
+                } else {
+                    cache.big = Some((cur, v.clone()));
+                }
+                for c in chain {
+                    cache.ends.insert(c, cur);
                 }
                 return Ok(Held::Shared(cur, v));
             }
@@ -2187,8 +2202,8 @@ fn null_cached(doc: &Document, cache: &mut ObjectCache, o: &Object) -> Result<bo
             break b;
         }
         let end = cache.ends.get(&cur).copied().unwrap_or(cur);
-        if let Some(v) = cache.objects.get(&end) {
-            break matches!(**v, Object::Null);
+        if let Some(v) = cache.lookup(end) {
+            break matches!(*v, Object::Null);
         }
         if !seen.insert(cur) {
             return Err(Error::CycleDetected {

@@ -1221,9 +1221,12 @@ pub(crate) fn drawn_xobjects(
                  page: usize,
                  drawn: &mut HashMap<IndirectRef, BTreeSet<usize>>,
                  seen: &mut HashSet<(IndirectRef, Option<IndirectRef>)>,
-                 kinds: &mut HashMap<IndirectRef, Option<bool>>|
+                 kinds: &mut HashMap<IndirectRef, Option<bool>>,
+                 entered: &mut HashSet<(IndirectRef, usize)>|
      -> Result<Option<Frame>, Error> {
-        let first_on_page = drawn.entry(r).or_default().insert(page);
+        drawn.entry(r).or_default().insert(page);
+        // Entered here, not only recorded as another image's mask.
+        let first_on_page = entered.insert((r, page));
         match kinds.get(&r) {
             Some(None) if !first_on_page => return Ok(None),
             Some(Some(own)) if seen.contains(&(r, if *own { None } else { owner })) => {
@@ -1282,6 +1285,7 @@ pub(crate) fn drawn_xobjects(
     };
     let mut drawn: HashMap<IndirectRef, BTreeSet<usize>> = HashMap::new();
     let mut kinds: HashMap<IndirectRef, Option<bool>> = HashMap::new();
+    let mut entered: HashSet<(IndirectRef, usize)> = HashSet::new();
     for (i, page) in out.pages().iter().enumerate() {
         let res = page
             .resources()
@@ -1304,7 +1308,17 @@ pub(crate) fn drawn_xobjects(
         // Annotation appearances: their own resources, else none.
         for r in appearance_streams(out, page)? {
             let empty = Object::Dict(Dict::new());
-            if let Some(f) = enter(r, &empty, Some(r), 0, i, &mut drawn, &mut seen, &mut kinds)? {
+            if let Some(f) = enter(
+                r,
+                &empty,
+                Some(r),
+                0,
+                i,
+                &mut drawn,
+                &mut seen,
+                &mut kinds,
+                &mut entered,
+            )? {
                 stack.push(f);
             }
         }
@@ -1316,8 +1330,17 @@ pub(crate) fn drawn_xobjects(
                 let Some(Object::Ref(r)) = out.resolve_resource_raw(&res, "XObject", name)? else {
                     continue;
                 };
-                if let Some(f) = enter(r, &res, owner, depth, i, &mut drawn, &mut seen, &mut kinds)?
-                {
+                if let Some(f) = enter(
+                    r,
+                    &res,
+                    owner,
+                    depth,
+                    i,
+                    &mut drawn,
+                    &mut seen,
+                    &mut kinds,
+                    &mut entered,
+                )? {
                     stack.push(f);
                 }
             }

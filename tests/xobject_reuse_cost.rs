@@ -6,8 +6,8 @@ mod common;
 
 use common::{build_pdf, stream_obj};
 use kasane_pdf::{
-    diagnose_redaction, extract_text, render_page, Document, Error, Limits, RenderOptions,
-    TextOptions,
+    diagnose_redaction, extract_text, redact, render_page, Document, Error, Limits, RedactOptions,
+    RenderOptions, TextOptions,
 };
 use std::time::Instant;
 
@@ -28,14 +28,12 @@ fn page_drawing(draws: usize, xobject: Vec<u8>) -> Vec<u8> {
     ])
 }
 
-/// A 32 MB image of 1 × 1 samples (the rest of its data unused).
+/// A 32 MiB image (4096 × 8192 grey samples).
 fn big_image() -> Vec<u8> {
-    let mut data = vec![0u8; 32 << 20];
-    data[0] = 255;
     stream_obj(
-        "/Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceGray \
+        "/Type /XObject /Subtype /Image /Width 4096 /Height 8192 /ColorSpace /DeviceGray \
          /BitsPerComponent 8",
-        &data,
+        &vec![128u8; 32 << 20],
     )
 }
 
@@ -84,4 +82,37 @@ fn an_image_drawn_many_times_is_read_once_by_the_redaction_walk() {
     let t = Instant::now();
     diagnose_redaction(&doc, 0, &[(0.0, 0.0, 10.0, 10.0)], &Limits::default()).unwrap();
     assert!(t.elapsed().as_secs() < 5, "{:?}", t.elapsed());
+}
+
+#[test]
+fn an_image_drawn_many_times_is_read_once_by_redaction() {
+    let pdf = page_drawing(4_000, big_image());
+    let doc = Document::from_bytes(&pdf).unwrap();
+    let t = Instant::now();
+    // A rectangle away from the image: nothing to edit, only the walks.
+    redact(
+        &doc,
+        &[(0, vec![(50.0, 50.0, 60.0, 60.0)])],
+        &RedactOptions::new(),
+    )
+    .unwrap();
+    assert!(t.elapsed().as_secs() < 5, "{:?}", t.elapsed());
+}
+
+#[test]
+fn one_image_too_large_to_keep_drawn_again_is_not_charged_again() {
+    // A 75 MB image, more than the cache keeps, drawn again and again at
+    // the default budget: read once (each render still pays its decode).
+    let data = vec![128u8; 5_000 * 5_000 * 3];
+    let image = stream_obj(
+        "/Type /XObject /Subtype /Image /Width 5000 /Height 5000 /ColorSpace /DeviceRGB \
+         /BitsPerComponent 8",
+        &data,
+    );
+    let pdf = page_drawing(20, image.clone());
+    let doc = Document::from_bytes(&pdf).unwrap();
+    extract_text(&doc, &doc.pages()[0], &TextOptions::new()).unwrap();
+    let pdf = page_drawing(10, image);
+    let doc = Document::from_bytes(&pdf).unwrap();
+    render_page(&doc, &doc.pages()[0], &RenderOptions::default()).unwrap();
 }

@@ -750,6 +750,8 @@ struct Walk<'a> {
     seen_fonts: HashSet<IndirectRef>,
     loaded: HashMap<IndirectRef, Option<Type3>>,
     undecided_here: bool,
+    /// XObjects read once each for the walk (`render::ObjectCache`).
+    xobjects: crate::render::ObjectCache,
 }
 
 /// What the pages `select` chooses use (see the module documentation).
@@ -789,6 +791,7 @@ pub(crate) fn usage_of(
         seen_fonts: HashSet::new(),
         loaded: HashMap::new(),
         undecided_here: false,
+        xobjects: Default::default(),
     };
     let all = doc.pages();
     for &i in pages {
@@ -1327,7 +1330,8 @@ impl Walk<'_> {
                         self.undecided("an XObject entry that is not a reference".into());
                         continue;
                     };
-                    let Object::Stream { dict, .. } = doc.resolve(r)? else {
+                    let held = crate::render::deref_cached(doc, &mut self.xobjects, &x)?;
+                    let Object::Stream { dict, .. } = &*held else {
                         self.undecided(format!("XObject {r} is not a stream"));
                         continue;
                     };
@@ -1346,7 +1350,7 @@ impl Walk<'_> {
                                 dict.get(b"ImageMask".as_slice()).and_then(|b| b.as_bool())
                                     == Some(true);
                             self.paint(&mut st, stencil, false, &f, stack)?;
-                            self.image(r, &dict, &f.res)?
+                            self.image(r, dict, &f.res)?
                         }
                         Some(b"Form") => {
                             if let Some(nf) =
