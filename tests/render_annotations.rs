@@ -781,3 +781,32 @@ fn states_sharing_one_large_stream_read_it_once() {
     assert_eq!(px(&r, 100, 100), WHITE);
     assert!(t.elapsed().as_secs() < 5, "{:?}", t.elapsed());
 }
+
+#[test]
+fn an_appearance_skipped_in_recovery_is_not_copied_at_each_use() {
+    // Recovery mode: an appearance without /BBox is skipped. One
+    // annotation listed 20 000 times, its 8 MB appearance /N itself or a
+    // state selected by /AS: skipped without copying it at each use.
+    let mut body = "1 0 0 rg 0 0 10 10 re f\n".to_string();
+    body.push_str(&" ".repeat(8 << 20));
+    for ap in ["<< /N 11 0 R >>", "<< /N << /On 11 0 R /Off 11 0 R >> >>"] {
+        let pdf = page_pdf(
+            "",
+            "10 0 R ".repeat(20_000).trim_end(),
+            &[
+                (
+                    10,
+                    format!(
+                        "<< /Type /Annot /Subtype /Square /Rect [0 0 200 200] /AS /On /AP {ap} >>"
+                    ),
+                ),
+                (11, stream("/Type /XObject /Subtype /Form", &body)),
+            ],
+        );
+        let doc = Document::from_bytes_recovering(&pdf).unwrap();
+        let t = std::time::Instant::now();
+        let r = render_page(&doc, &doc.pages()[0], &RenderOptions::default()).unwrap();
+        assert_eq!(px(&r, 100, 100), WHITE, "{ap}");
+        assert!(t.elapsed().as_secs() < 5, "{ap}: {:?}", t.elapsed());
+    }
+}

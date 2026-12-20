@@ -5296,8 +5296,10 @@ impl<'a> Renderer<'a> {
                     let mut stream_ref = n_obj.as_ref();
                     let n = deref_cached(self.doc, &mut objs, n_obj)?;
                     let n_end = n.end();
-                    let stream = match &*n {
-                        Object::Stream { .. } => (*n).clone(),
+                    // The selected state, read through the cache; `None`
+                    // for /N itself.
+                    let state: Option<Held> = match &*n {
+                        Object::Stream { .. } => None,
                         Object::Dict(states) => {
                             // Appearance sub-dictionary: one stream per
                             // state, selected by /AS. Without /AS: a
@@ -5426,13 +5428,13 @@ impl<'a> Renderer<'a> {
                                 None => continue,
                                 Some(o) => {
                                     stream_ref = o.as_ref();
-                                    let s = self.doc.deref(o)?;
-                                    if matches!(s, Object::Null) {
+                                    let s = deref_cached(self.doc, &mut objs, o)?;
+                                    if matches!(*s, Object::Null) {
                                         // The state names an undefined
                                         // object (§7.3.10): nothing to draw.
                                         continue;
                                     }
-                                    s
+                                    Some(s)
                                 }
                             }
                         }
@@ -5442,6 +5444,7 @@ impl<'a> Renderer<'a> {
                             ))
                         }
                     };
+                    let stream: &Object = state.as_deref().unwrap_or(&n);
                     let Some((sdict, sraw)) = stream.as_stream() else {
                         if self.doc.recovery_mode() {
                             self.doc.push_warning(crate::Warning::RecoveryApplied {
@@ -5452,6 +5455,14 @@ impl<'a> Renderer<'a> {
                         }
                         return Err(Error::Structure("appearance state is not a stream".into()));
                     };
+                    // Skipped before anything is copied (as below).
+                    if !sdict.contains_key(b"BBox".as_slice()) && self.doc.recovery_mode() {
+                        self.doc.push_warning(crate::Warning::RecoveryApplied {
+                            rule: crate::RecoveryRule::IgnoredInvalidAnnotation,
+                            detail: "appearance stream has no /BBox".into(),
+                        });
+                        continue;
+                    }
                     (sdict.clone(), sraw.to_vec(), stream_ref)
                 }
             };
