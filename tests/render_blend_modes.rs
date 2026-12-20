@@ -295,6 +295,40 @@ fn a_blend_mode_reached_through_nested_forms_or_an_appearance_is_found() {
                 ],
             ),
         ),
+        // An object read in one role, reached again through a chain in
+        // another: still scanned in the second.
+        (
+            "/AP chaining to the annotation itself",
+            bare_page_pdf(
+                "/Annots [6 0 R]",
+                "",
+                vec![
+                    (
+                        6,
+                        b"<< /Type /Annot /Subtype /Square /Rect [0 0 10 10] /AP 8 0 R /N 7 0 R >>"
+                            .to_vec(),
+                    ),
+                    form(7, square(), "<< /ExtGState << /D 5 0 R >> >>"),
+                    (8, b"6 0 R".to_vec()),
+                ],
+            ),
+        ),
+        (
+            "/AP chaining to a graphics state of the page",
+            bare_page_pdf(
+                "/Resources << /ExtGState << /GN 9 0 R >> >> /Annots [6 0 R]",
+                "",
+                vec![
+                    (
+                        6,
+                        b"<< /Type /Annot /Subtype /Square /Rect [0 0 10 10] /AP 8 0 R >>".to_vec(),
+                    ),
+                    form(7, square(), "<< /ExtGState << /D 5 0 R >> >>"),
+                    (8, b"9 0 R".to_vec()),
+                    (9, b"<< /Type /ExtGState /BM /Normal /N 7 0 R >>".to_vec()),
+                ],
+            ),
+        ),
     ];
     for (what, pdf) in cases {
         let doc = Document::from_bytes(&pdf).unwrap();

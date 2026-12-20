@@ -892,23 +892,55 @@ pub fn pixmap_to_png(pixmap: &Pixmap) -> Result<Vec<u8>, Error> {
 /// `max_reference_depth` budget, like every other read of the page.
 const BLEND_SCAN_BUDGET: usize = 16_384;
 
+/// The role an object is read in by [`BlendScan`]: what is scanned in it
+/// depends on the role, so "seen before" is per role — an object read as
+/// an annotation is not thereby scanned as an `/AP`.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+enum ScanRole {
+    Resources,
+    /// A resources category dictionary (`/ExtGState`, `/XObject`, …).
+    Category(&'static [u8]),
+    /// An entry of that category.
+    Entry(&'static [u8]),
+    Annotation,
+    Appearance,
+    Normal,
+    State,
+}
+
 /// The bounded walk of `page_may_blend` and `resources_may_blend`.
 struct BlendScan<'a> {
     doc: &'a Document,
-    seen: std::collections::HashSet<IndirectRef>,
+    seen: std::collections::HashSet<(ScanRole, IndirectRef)>,
     budget: usize,
     exhausted: bool,
     /// A document work limit reached while resolving (decoded bytes,
     /// references): the scan stops as exhausted and keeps the error for
     /// a caller that must not treat it as an unreadable entry.
     limit: Option<Error>,
+    /// The last [`BlendScan::value`] answered `None` because its object
+    /// (the end of its reference chain) was scanned before in that role.
+    repeat: bool,
 }
 impl BlendScan<'_> {
     /// Resolve `o`, charging the budget; `None` for an object seen
-    /// before, an unreadable one, or an exhausted budget.
-    fn value(&mut self, o: &Object) -> Option<Object> {
-        if let Some(r) = o.as_ref() {
-            if !self.seen.insert(r) {
+    /// before ([`BlendScan::repeat`] set), an unreadable one, or an
+    /// exhausted budget. A reference chain is followed one link at a
+    /// time, each link charged and marked seen, so references aliasing
+    /// one object read it once.
+    fn value(&mut self, role: ScanRole, o: &Object) -> Option<Object> {
+        self.repeat = false;
+        let Some(mut r) = o.as_ref() else {
+            return Some(o.clone());
+        };
+        let mut chain = std::collections::HashSet::new();
+        loop {
+            if !chain.insert(r) {
+                // A cycle within this chain: unreadable.
+                return None;
+            }
+            if !self.seen.insert((role, r)) {
+                self.repeat = true;
                 return None;
             }
             if self.budget == 0 {
@@ -916,43 +948,44 @@ impl BlendScan<'_> {
                 return None;
             }
             self.budget -= 1;
-        }
-        // A pre-scan records no warning: an undefined object (null
-        // by §7.3.10) is read quietly; the renderer warns if it
-        // reaches it.
-        match self.doc.deref_defined(o) {
-            Ok(v) => Some(v),
-            Err(Error::MissingReference(_)) => Some(Object::Null),
-            Err(e @ Error::LimitExceeded { .. }) => {
-                self.exhausted = true;
-                self.limit.get_or_insert(e);
-                None
+            // A pre-scan records no warning: an undefined object (null
+            // by §7.3.10) is read quietly; the renderer warns if it
+            // reaches it.
+            match self.doc.resolve_defined_one_hop(r) {
+                Ok(Object::Ref(next)) => r = next,
+                Ok(v) => return Some(v),
+                Err(Error::MissingReference(_)) => return Some(Object::Null),
+                Err(e @ Error::LimitExceeded { .. }) => {
+                    self.exhausted = true;
+                    self.limit.get_or_insert(e);
+                    return None;
+                }
+                Err(_) => return None,
             }
-            Err(_) => None,
         }
     }
     /// An indirect object already scanned (shared resources and
     /// appearances are scanned once).
-    fn seen_before(&self, o: &Object) -> bool {
-        o.as_ref().is_some_and(|r| self.seen.contains(&r))
+    fn seen_before(&self, role: ScanRole, o: &Object) -> bool {
+        o.as_ref().is_some_and(|r| self.seen.contains(&(role, r)))
     }
     /// The values of the dictionary `key` of `rd`.
-    fn entries(&mut self, rd: &Dict, key: &[u8]) -> Vec<Object> {
+    fn entries(&mut self, rd: &Dict, key: &'static [u8]) -> Vec<Object> {
         rd.get(key)
-            .and_then(|o| self.value(o))
+            .and_then(|o| self.value(ScanRole::Category(key), o))
             .and_then(|o| o.as_dict().map(|d| d.values().cloned().collect()))
             .unwrap_or_default()
     }
     /// `true` if a non-Normal blend mode is reachable from `res`.
     fn resources(&mut self, res: &Object) -> bool {
-        let Some(res) = self.value(res) else {
+        let Some(res) = self.value(ScanRole::Resources, res) else {
             return self.exhausted;
         };
         let Some(rd) = res.as_dict() else {
             return false;
         };
         for gs in self.entries(rd, b"ExtGState") {
-            let Some(gs) = self.value(&gs) else {
+            let Some(gs) = self.value(ScanRole::Entry(b"ExtGState"), &gs) else {
                 if self.exhausted {
                     return true;
                 }
@@ -967,7 +1000,7 @@ impl BlendScan<'_> {
         }
         for key in [&b"XObject"[..], b"Pattern", b"Font"] {
             for x in self.entries(rd, key) {
-                let Some(x) = self.value(&x) else {
+                let Some(x) = self.value(ScanRole::Entry(key), &x) else {
                     if self.exhausted {
                         return true;
                     }
@@ -1001,6 +1034,7 @@ fn resources_may_blend(doc: &Document, res: &Object) -> Result<bool, Error> {
         budget: BLEND_SCAN_BUDGET,
         exhausted: false,
         limit: None,
+        repeat: false,
     };
     let r = scan.resources(res);
     match scan.limit {
@@ -1024,6 +1058,7 @@ fn page_may_blend(doc: &Document, page: &Page) -> bool {
         budget: BLEND_SCAN_BUDGET,
         exhausted: false,
         limit: None,
+        repeat: false,
     };
     if let Some(res) = page.resources() {
         if scan.resources(res) {
@@ -1035,7 +1070,7 @@ fn page_may_blend(doc: &Document, page: &Page) -> bool {
         return false;
     };
     for a in annots.iter() {
-        let Some(ad) = scan.value(a) else {
+        let Some(ad) = scan.value(ScanRole::Annotation, a) else {
             if scan.exhausted {
                 return true;
             }
@@ -1044,26 +1079,33 @@ fn page_may_blend(doc: &Document, page: &Page) -> bool {
         let Some(ap) = ad.as_dict().and_then(|d| d.get(b"AP".as_slice())).cloned() else {
             continue;
         };
-        if scan.seen_before(&ap) {
+        if scan.seen_before(ScanRole::Appearance, &ap) {
             continue;
         }
-        let Some(ap) = scan.value(&ap) else {
+        let Some(ap) = scan.value(ScanRole::Appearance, &ap) else {
+            if scan.repeat {
+                continue;
+            }
             return true;
         };
         let Some(n) = ap.as_dict().and_then(|d| d.get(b"N".as_slice()).cloned()) else {
             continue;
         };
-        if scan.seen_before(&n) {
+        if scan.seen_before(ScanRole::Normal, &n) {
             continue;
         }
         // Resolved appearance streams: `/N` itself, or its states.
-        let streams: Vec<Option<Object>> = match scan.value(&n) {
+        let n = scan.value(ScanRole::Normal, &n);
+        if n.is_none() && scan.repeat {
+            continue;
+        }
+        let streams: Vec<Option<Object>> = match n {
             Some(Object::Dict(states)) => states
                 .values()
                 .cloned()
                 .collect::<Vec<_>>()
                 .iter()
-                .map(|st| scan.value(st))
+                .map(|st| scan.value(ScanRole::State, st))
                 .collect(),
             Some(st) => vec![Some(st)],
             None => return true,
@@ -1945,6 +1987,152 @@ fn stroke_bounded(
         DashedStroke::Segments(p, s) => pixmap.stroke_path(&p, paint, &s, ts, clip),
     }
     Ok(())
+}
+
+/// An object read through [`deref_cached`]: an indirect one shared from
+/// the cache (with the reference that ends its chain), a direct one
+/// borrowed where it stands.
+enum Held<'a> {
+    Shared(IndirectRef, Rc<Object>),
+    Borrowed(&'a Object),
+}
+
+impl Held<'_> {
+    /// The object at the end of the reference chain, if indirect.
+    fn end(&self) -> Option<IndirectRef> {
+        match self {
+            Held::Shared(r, _) => Some(*r),
+            Held::Borrowed(_) => None,
+        }
+    }
+}
+
+impl std::ops::Deref for Held<'_> {
+    type Target = Object;
+    fn deref(&self) -> &Object {
+        match self {
+            Held::Shared(_, o) => o,
+            Held::Borrowed(o) => o,
+        }
+    }
+}
+
+/// What [`ObjectCache`] may hold, estimated, before it is emptied: it is
+/// a memo (resolving again gives the same object), so emptying it costs
+/// only a later read.
+const OBJECT_CACHE_BYTES: usize = 64 << 20;
+
+/// Indirect objects read once each, for one page's annotations, and the
+/// live states of each appearance state dictionary. Keyed by the object
+/// a chain ends at, so references aliasing one object share one copy: the
+/// cache holds at most each distinct object once, and about
+/// [`OBJECT_CACHE_BYTES`] in all.
+#[derive(Default)]
+struct ObjectCache {
+    objects: HashMap<IndirectRef, Rc<Object>>,
+    /// A reference whose chain ends at a cached object.
+    ends: HashMap<IndirectRef, IndirectRef>,
+    /// The live states of a state dictionary, by the role and the end of
+    /// the nearest indirect object holding it (0 `/N`, 1 `/AP`, 2 the
+    /// annotation).
+    live: HashMap<(u8, IndirectRef), Rc<Vec<Vec<u8>>>>,
+    /// Estimated bytes held.
+    held: usize,
+}
+
+impl ObjectCache {
+    /// Account for `bytes` more; `false` (and nothing kept) when that
+    /// alone exceeds the bound. Past the bound the cache is emptied first.
+    fn admit(&mut self, bytes: usize) -> bool {
+        if bytes > OBJECT_CACHE_BYTES {
+            return false;
+        }
+        if self.held + bytes > OBJECT_CACHE_BYTES {
+            self.objects.clear();
+            self.ends.clear();
+            self.live.clear();
+            self.held = 0;
+        }
+        self.held += bytes;
+        true
+    }
+}
+
+/// An estimate of the memory an object holds, nested objects included.
+fn approx_bytes(o: &Object) -> usize {
+    let mut n = 0usize;
+    let mut stack = vec![o];
+    while let Some(o) = stack.pop() {
+        n = n.saturating_add(32);
+        match o {
+            Object::Dict(d) => {
+                for (k, v) in d.iter() {
+                    n = n.saturating_add(k.len() + 32);
+                    stack.push(v);
+                }
+            }
+            Object::Stream { dict, data } => {
+                n = n.saturating_add(data.len());
+                for (k, v) in dict.iter() {
+                    n = n.saturating_add(k.len() + 32);
+                    stack.push(v);
+                }
+            }
+            Object::Array(a) => stack.extend(a.iter()),
+            Object::Name(s) | Object::String(s) => n = n.saturating_add(s.len()),
+            _ => {}
+        }
+    }
+    n
+}
+
+/// `doc.deref(o)` through `cache`: a direct object borrowed, an indirect
+/// one resolved once (one hop at a time, as `resolve` follows a chain,
+/// with its cycle check) and shared.
+fn deref_cached<'a>(
+    doc: &Document,
+    cache: &mut ObjectCache,
+    o: &'a Object,
+) -> Result<Held<'a>, Error> {
+    let Object::Ref(r) = o else {
+        return Ok(Held::Borrowed(o));
+    };
+    let mut cur = *r;
+    let mut chain = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    loop {
+        if let Some(&end) = cache.ends.get(&cur) {
+            cur = end;
+        }
+        if let Some(v) = cache.objects.get(&cur) {
+            let v = v.clone();
+            for c in chain {
+                cache.ends.insert(c, cur);
+            }
+            return Ok(Held::Shared(cur, v));
+        }
+        if !seen.insert(cur) {
+            return Err(Error::CycleDetected {
+                context: "indirect reference chain",
+            });
+        }
+        match doc.resolve_one_hop(cur)? {
+            Object::Ref(next) => {
+                chain.push(cur);
+                cur = next;
+            }
+            v => {
+                let v = Rc::new(v);
+                if cache.admit(approx_bytes(&v)) {
+                    cache.objects.insert(cur, v.clone());
+                    for c in chain {
+                        cache.ends.insert(c, cur);
+                    }
+                }
+                return Ok(Held::Shared(cur, v));
+            }
+        }
+    }
 }
 
 /// Re-read a single key from the (indirect) page object. `/Annots` and
@@ -4885,6 +5073,12 @@ impl<'a> Renderer<'a> {
         // read: the count before it, checked when the next one starts
         // (every `continue` below ends an annotation) and after the last.
         let mut pending: Option<(usize, u64)> = None;
+        // Indirect annotations, /AP and /N read once for the page, and the
+        // live states of each state dictionary listed once — keyed by the
+        // nearest indirect object holding it (its /N, else its /AP, else
+        // the annotation), the role kept in the key as one object may
+        // play several: shared objects cost what one use costs.
+        let mut objs = ObjectCache::default();
         for (index, entry) in entries.iter().enumerate() {
             if let Some((i, before)) = pending.take() {
                 if self.doc.recoveries_recorded() > before {
@@ -4893,8 +5087,9 @@ impl<'a> Renderer<'a> {
             }
             pending = Some((index, self.doc.recoveries_recorded()));
             let entry_ref = entry.as_ref();
-            let annot = self.doc.deref(entry)?;
-            if matches!(annot, Object::Null) {
+            let annot = deref_cached(self.doc, &mut objs, entry)?;
+            let annot_end = annot.end();
+            if matches!(*annot, Object::Null) {
                 // §7.3.9: null in an array is the absence of a value.
                 continue;
             }
@@ -4960,10 +5155,10 @@ impl<'a> Renderer<'a> {
             // appearance at all: the same path as a missing /AP.
             let has_ap = match ad.get(b"AP".as_slice()) {
                 None => false,
-                Some(o) => match self.doc.deref(o)? {
+                Some(o) => match &*deref_cached(self.doc, &mut objs, o)? {
                     Object::Dict(d) => match d.get(b"N".as_slice()) {
                         None => false,
-                        Some(n) => !matches!(self.doc.deref(n)?, Object::Null),
+                        Some(n) => !matches!(*deref_cached(self.doc, &mut objs, n)?, Object::Null),
                     },
                     Object::Null => false,
                     _ => return Err(Error::Structure("/AP is not a dictionary".into())),
@@ -5024,7 +5219,7 @@ impl<'a> Renderer<'a> {
                 Some(a) => (a.dict, a.content, None),
                 None => {
                     let ap = match ad.get(b"AP".as_slice()).filter(|_| has_ap) {
-                        Some(o) => self.doc.deref(o)?,
+                        Some(o) => deref_cached(self.doc, &mut objs, o)?,
                         None => {
                             if subtype == b"Link" {
                                 continue;
@@ -5039,6 +5234,7 @@ impl<'a> Renderer<'a> {
                             });
                         }
                     };
+                    let ap_end = ap.end();
                     let ap = ap
                         .as_dict()
                         .ok_or_else(|| Error::Structure("/AP is not a dictionary".into()))?;
@@ -5046,9 +5242,10 @@ impl<'a> Renderer<'a> {
                         return Err(Error::Structure("/AP has no normal appearance (/N)".into()));
                     };
                     let mut stream_ref = n_obj.as_ref();
-                    let n = self.doc.deref(n_obj)?;
-                    let stream = match n {
-                        Object::Stream { .. } => n,
+                    let n = deref_cached(self.doc, &mut objs, n_obj)?;
+                    let n_end = n.end();
+                    let stream = match &*n {
+                        Object::Stream { .. } => (*n).clone(),
                         Object::Dict(states) => {
                             // Appearance sub-dictionary: one stream per
                             // state, selected by /AS. Without /AS: a
@@ -5063,13 +5260,31 @@ impl<'a> Renderer<'a> {
                             // A null entry is an absent one (§7.3.7; a
                             // reference to an undefined object is null,
                             // §7.3.10): only the other states count.
-                            let mut live: Vec<Vec<u8>> = Vec::new();
+                            let mut live: Rc<Vec<Vec<u8>>> = Rc::new(Vec::new());
                             if named.is_none() {
-                                for (k, v) in states.iter() {
-                                    if !matches!(self.doc.deref(v)?, Object::Null) {
-                                        live.push(k.clone());
+                                let key = n_end
+                                    .map(|r| (0u8, r))
+                                    .or(ap_end.map(|r| (1, r)))
+                                    .or(annot_end.map(|r| (2, r)));
+                                live = match key.and_then(|k| objs.live.get(&k)) {
+                                    Some(l) => l.clone(),
+                                    None => {
+                                        let mut l = Vec::new();
+                                        for (k, v) in states.iter() {
+                                            if !matches!(self.doc.deref(v)?, Object::Null) {
+                                                l.push(k.clone());
+                                            }
+                                        }
+                                        let l = Rc::new(l);
+                                        let bytes = l.iter().map(|k| k.len() + 32).sum::<usize>();
+                                        if let Some(k) = key {
+                                            if objs.admit(bytes) {
+                                                objs.live.insert(k, l.clone());
+                                            }
+                                        }
+                                        l
                                     }
-                                }
+                                };
                                 if live.is_empty() {
                                     // No appearance at all: nothing to draw.
                                     continue;
@@ -5077,7 +5292,7 @@ impl<'a> Renderer<'a> {
                             }
                             let key: Vec<u8> = match named {
                                 Some(k) => k,
-                                None if live.len() == 1 => live.remove(0),
+                                None if live.len() == 1 => live[0].clone(),
                                 None => {
                                     let v = if subtype == b"Widget" {
                                         crate::acroform::field_value_name(self.doc, ad)?
@@ -5109,11 +5324,17 @@ impl<'a> Renderer<'a> {
                                             // Recovery: with an /Off state the
                                             // readers differ; the reading two
                                             // of them share.
-                                            let r = if self.doc.recovery_mode() {
-                                                crate::acroform::unselected_state(
+                                            // (Two or more live states, one
+                                            // /Off: what off_among_states
+                                            // reads from the states, here
+                                            // from the list made once.)
+                                            let r = if self.doc.recovery_mode()
+                                                && live.len() >= 2
+                                                && live.iter().any(|k| k == b"Off")
+                                            {
+                                                crate::acroform::unselected_for_annotation(
                                                     self.doc,
                                                     ad,
-                                                    &states,
                                                     form.need_appearances,
                                                 )?
                                             } else {

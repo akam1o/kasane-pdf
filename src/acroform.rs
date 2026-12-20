@@ -687,29 +687,11 @@ pub(crate) enum UnselectedState {
     Nothing,
 }
 
-/// Recovery rule [`crate::RecoveryRule::UnselectedAppearanceState`]: for
-/// an annotation whose `/AP /N` is the state dictionary `states`, what it
-/// draws when it has no `/AS` naming a state, two or more live (non-null)
-/// states, one of them `/Off`, and (a widget) no field `/V` — the case
-/// Poppler, MuPDF and pdf.js draw differently. A check box or radio
-/// button draws `/Off` (unless the form sets `/NeedAppearances`, where
-/// all three draw nothing); any other annotation, a push button included,
-/// draws nothing. `None` when the rule does not apply. Region redaction
-/// refuses a document where it does.
-pub(crate) fn unselected_state(
-    doc: &Document,
-    annot: &Dict,
-    states: &Dict,
-    need_appearances: bool,
-) -> Result<Option<UnselectedState>, Error> {
-    if !off_among_states(doc, states)? {
-        return Ok(None);
-    }
-    unselected_for_annotation(doc, annot, need_appearances)
-}
-
-/// The states half of [`unselected_state`]: two or more live states, one
-/// of them `/Off` (stopping at the first live state beside it).
+/// Recovery rule [`crate::RecoveryRule::UnselectedAppearanceState`],
+/// its states half: two or more live (non-null) states in the `/AP /N`
+/// state dictionary `states`, one of them `/Off` (stopping at the first
+/// live state beside it). The renderer reads the same from its list of
+/// live states.
 fn off_among_states(doc: &Document, states: &Dict) -> Result<bool, Error> {
     let Some(off) = states.get(b"Off".as_slice()) else {
         return Ok(false);
@@ -725,9 +707,16 @@ fn off_among_states(doc: &Document, states: &Dict) -> Result<bool, Error> {
     Ok(false)
 }
 
-/// The annotation half of [`unselected_state`], for states that pass
-/// [`off_among_states`].
-fn unselected_for_annotation(
+/// Recovery rule [`crate::RecoveryRule::UnselectedAppearanceState`],
+/// its annotation half, for states that pass [`off_among_states`]: what
+/// the annotation draws when it has no `/AS` naming a state and (a
+/// widget) no field `/V` — the case Poppler, MuPDF and pdf.js draw
+/// differently. A check box or radio button draws `/Off` (unless the
+/// form sets `/NeedAppearances`, where all three draw nothing); any other
+/// annotation, a push button included, draws nothing. `None` when the
+/// rule does not apply. Region redaction refuses a document where it
+/// does.
+pub(crate) fn unselected_for_annotation(
     doc: &Document,
     annot: &Dict,
     need_appearances: bool,

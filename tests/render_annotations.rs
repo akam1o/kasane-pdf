@@ -636,3 +636,56 @@ fn appearance_state_by_reference() {
         WHITE
     );
 }
+
+/// An annotation listed 2 000 times, and 2 000 annotations sharing one
+/// /AP or one /N, of 20 000 states (no /AS, none /Off; the states given
+/// by reference, or directly): the page reads each shared object once,
+/// so it costs what one annotation costs.
+#[test]
+fn shared_appearance_states_are_read_once() {
+    for value in ["14 0 R", "1"] {
+        shared_states_case(value);
+    }
+}
+
+fn shared_states_case(value: &str) {
+    let states: String = (0..20_000).map(|i| format!("/S{i} {value} ")).collect();
+    let red = stream(
+        "/Type /XObject /Subtype /Form /BBox [0 0 10 10]",
+        "1 0 0 rg 0 0 10 10 re f",
+    );
+    let square =
+        |ap: &str| format!("<< /Type /Annot /Subtype /Square /Rect [0 0 200 200] /AP {ap} >>");
+    let listed = |ap: &str| ("10 0 R ".repeat(2_000), vec![(10, square(ap))]);
+    let each = |ap: &dyn Fn(u32) -> String| {
+        let refs: String = (0..2_000).map(|i| format!("{} 0 R ", 100 + i)).collect();
+        let mut objs: Vec<(u32, String)> = (0..2_000).map(|i| (100 + i, square(&ap(i)))).collect();
+        // One-hop chains to the shared /N, one per annotation.
+        objs.extend((0..2_000).map(|i| (3_000 + i, "15 0 R".to_string())));
+        (refs, objs)
+    };
+    let direct = format!("<< /N << {states}>> >>");
+    let cases = [
+        ("one annotation", listed("<< /N 15 0 R >>")),
+        ("one annotation, direct /AP and /N", listed(&direct)),
+        ("shared /AP", each(&|_| "16 0 R".to_string())),
+        ("shared /N", each(&|_| "<< /N 15 0 R >>".to_string())),
+        (
+            "/N through a chain each",
+            each(&|i| format!("<< /N {} 0 R >>", 3_000 + i)),
+        ),
+    ];
+    for (name, (refs, annots)) in cases {
+        let mut extra = vec![
+            (14, red.clone()),
+            (15, format!("<< {states}>>")),
+            (16, "<< /N 15 0 R >>".to_string()),
+        ];
+        extra.extend(annots);
+        let pdf = page_pdf("0 0 1 rg 0 0 20 20 re f", refs.trim_end(), &extra);
+        let t = std::time::Instant::now();
+        let r = render(&pdf).unwrap_or_else(|e| panic!("{name}: {e:?}"));
+        assert_eq!(px(&r, 100, 100), WHITE, "{name}");
+        assert!(t.elapsed().as_secs() < 20, "{name}: {:?}", t.elapsed());
+    }
+}

@@ -69,6 +69,18 @@ versions follow [Semantic Versioning](https://semver.org/).
   page. Type 3 redaction still refuses such a CMap.
 
 ### Changed
+- Rendering and text extraction: a page reads each annotation, `/AP` and
+  `/N` object once — references that chain to one object share a single
+  copy — borrows direct ones in place, and lists the live states of each
+  appearance state dictionary once (recovery rule R12 reads them from that
+  list). What it keeps is bounded (about 64 MB, then it starts again), so
+  objects that together exceed that bound, used in turn, are still read
+  again at each use, as before. The pre-scan for blend modes follows
+  reference chains link by link, so aliases of one object are scanned once
+  in each role they are read in. An annotation listed many times, or many
+  annotations sharing one large state dictionary, directly or through
+  chains, now cost about what one does (2 000 uses of 20 000 states took
+  over a minute, or exhausted the reference budget and failed the page).
 - Rendering: an `/AcroForm /NeedAppearances` given by reference is
   resolved (it was read as false), so variable-text fields under it are
   regenerated, as when it is direct. A reference to an undefined object
