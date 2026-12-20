@@ -77,7 +77,7 @@ runner change): the nightly 50644514975 (Linux) and release-verify's
 run with E2 on macOS 27. The runner now retries a render refused as
 unsupported on a recovery-mode document too. Changes, the same on both:
 the 9 unsupported files get a recovered-render record — `issue15557`
-passes (R12; its recovery note and warnings recorded, not counted), the
+passes (R12; its recovery note and warning recorded, not counted), the
 other 8 are unsupported there too. On Linux only, the full round trip
 is 495 and the carry one 503 (496, 504): one file's round-trip render
 took just over the 120 s budget (timing; main's nightly at `d937f82`
