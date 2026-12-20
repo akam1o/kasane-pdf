@@ -3,7 +3,7 @@
 //! painting order, flags, and the refusals for appearances we would
 //! have to invent.
 
-use kasane_pdf::{extract_text, render_page, Document, Error, RenderOptions, TextOptions};
+use kasane_pdf::{extract_text, render_page, Document, Error, Limits, RenderOptions, TextOptions};
 
 /// Assemble a PDF from `(number, body)` pairs; object 1 is the catalog.
 fn pdf_objs(objs: &[(u32, String)]) -> Vec<u8> {
@@ -687,5 +687,126 @@ fn shared_states_case(value: &str) {
         let r = render(&pdf).unwrap_or_else(|e| panic!("{name}: {e:?}"));
         assert_eq!(px(&r, 100, 100), WHITE, "{name}");
         assert!(t.elapsed().as_secs() < 20, "{name}: {:?}", t.elapsed());
+    }
+}
+
+#[test]
+fn annotations_read_again_are_charged_to_the_decoded_budget() {
+    // Two hidden annotations, each about 38 MB once parsed (two arrays of
+    // 600 000 numbers), listed in turn: together they exceed what the
+    // page keeps of its annotations, so each use reads one again. That is
+    // charged like a repeated decode and ends at the budget, not after
+    // uses × size of work. One of them listed as often is read once.
+    let numbers = "0 ".repeat(600_000);
+    let big = |n: u32| {
+        (
+            n,
+            format!(
+                "<< /Type /Annot /Subtype /Square /F 2 /Rect [0 0 200 200] \
+                 /A [{numbers}] /B [{numbers}] >>"
+            ),
+        )
+    };
+    let limits = Limits::default().with_max_total_decoded_bytes(256 << 20);
+    let draw = |annots: String| {
+        let pdf = page_pdf("", annots.trim_end(), &[big(10), big(11)]);
+        let doc = Document::from_bytes_with_limits(&pdf, limits.clone()).unwrap();
+        let t = std::time::Instant::now();
+        let r = render_page(&doc, &doc.pages()[0], &RenderOptions::default());
+        assert!(t.elapsed().as_secs() < 60, "{:?}", t.elapsed());
+        r
+    };
+    if let Err(e) = draw("10 0 R ".repeat(200)) {
+        panic!("{e:?}");
+    }
+    match draw("10 0 R 11 0 R ".repeat(100)) {
+        Err(Error::LimitExceeded { limit, .. }) => assert_eq!(limit, "max_total_decoded_bytes"),
+        other => panic!("{:?}", other.map(|_| ())),
+    }
+}
+
+#[test]
+fn an_appearance_too_large_to_keep_used_once_is_not_charged_again() {
+    // A 65 MB appearance stream, more than the page keeps: drawn once,
+    // it is charged once (the decoded budget below fits it once, not
+    // twice).
+    let mut body = "1 0 0 rg 0 0 10 10 re f\n".to_string();
+    body.push_str(&" ".repeat(65 << 20));
+    let pdf = page_pdf(
+        "",
+        "10 0 R",
+        &[
+            (
+                10,
+                "<< /Type /Annot /Subtype /Square /Rect [0 0 200 200] /AP << /N 11 0 R >> >>"
+                    .to_string(),
+            ),
+            (
+                11,
+                stream("/Type /XObject /Subtype /Form /BBox [0 0 10 10]", &body),
+            ),
+        ],
+    );
+    let limits = Limits::default().with_max_total_decoded_bytes(100 << 20);
+    let doc = Document::from_bytes_with_limits(&pdf, limits.clone()).unwrap();
+    let r = render_page(&doc, &doc.pages()[0], &RenderOptions::default()).unwrap();
+    assert_eq!(px(&r, 100, 100), RED);
+}
+
+#[test]
+fn states_sharing_one_large_stream_read_it_once() {
+    // 90 000 states of one /N, all the same 8 MB stream, no /AS: telling
+    // which states are live reads the stream once, not once per state.
+    let mut body = "1 0 0 rg 0 0 10 10 re f\n".to_string();
+    body.push_str(&" ".repeat(8 << 20));
+    let states: String = (0..90_000).map(|i| format!("/S{i} 11 0 R ")).collect();
+    let pdf = page_pdf(
+        "0 0 1 rg 0 0 20 20 re f",
+        "10 0 R",
+        &[
+            (
+                10,
+                format!(
+                    "<< /Type /Annot /Subtype /Square /Rect [0 0 200 200] /AP << /N << {states}>> >> >>"
+                ),
+            ),
+            (
+                11,
+                stream("/Type /XObject /Subtype /Form /BBox [0 0 10 10]", &body),
+            ),
+        ],
+    );
+    let t = std::time::Instant::now();
+    let r = render(&pdf).unwrap();
+    assert_eq!(px(&r, 100, 100), WHITE);
+    assert!(t.elapsed().as_secs() < 5, "{:?}", t.elapsed());
+}
+
+#[test]
+fn an_appearance_skipped_in_recovery_is_not_copied_at_each_use() {
+    // Recovery mode: an appearance without /BBox is skipped. One
+    // annotation listed 20 000 times, its 8 MB appearance /N itself or a
+    // state selected by /AS: skipped without copying it at each use.
+    let mut body = "1 0 0 rg 0 0 10 10 re f\n".to_string();
+    body.push_str(&" ".repeat(8 << 20));
+    for ap in ["<< /N 11 0 R >>", "<< /N << /On 11 0 R /Off 11 0 R >> >>"] {
+        let pdf = page_pdf(
+            "",
+            "10 0 R ".repeat(20_000).trim_end(),
+            &[
+                (
+                    10,
+                    format!(
+                        "<< /Type /Annot /Subtype /Square /Rect [0 0 200 200] /AS /On /AP {ap} >>"
+                    ),
+                ),
+                (11, stream("/Type /XObject /Subtype /Form", &body)),
+            ],
+        );
+        let doc = Document::from_bytes_recovering(&pdf).unwrap();
+        let t = std::time::Instant::now();
+        let r = render_page(&doc, &doc.pages()[0], &RenderOptions::default()).unwrap();
+        assert_eq!(px(&r, 100, 100), WHITE, "{ap}");
+        assert!(t.elapsed().as_secs() < 5, "{ap}: {:?}", t.elapsed());
     }
 }
