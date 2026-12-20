@@ -164,13 +164,14 @@ fn probe_annotation(
                 && (subtype != b"Widget"
                     || (!ad.contains_key(b"V".as_slice())
                         && !ad.contains_key(b"Parent".as_slice())));
-            // The renderer takes /AS only as a direct name; anything
-            // else (a reference, a string) selects no state.
-            if ad.get(b"AS".as_slice()).and_then(|o| o.as_name()).is_none()
-                && states.len() != 1
-                && !has_value
-                && !draws_nothing
-            {
+            // The renderer takes /AS as a name, direct or by reference;
+            // anything else (a string, a number, an /AS that does not
+            // resolve) selects no state.
+            let selected = ad
+                .get(b"AS".as_slice())
+                .and_then(|o| doc.deref(o).ok())
+                .is_some_and(|o| o.as_name().is_some());
+            if !selected && states.len() != 1 && !has_value && !draws_nothing {
                 record(res, "render.annotation.unsupported", pi);
             } else {
                 res.forms += 1;
@@ -652,6 +653,7 @@ mod tests {
             annot.to_string(),
             "<< /Type /XObject /Subtype /Form /BBox [0 0 9 9] /Length 0 >>\nstream\n\nendstream"
                 .to_string(),
+            "/A".to_string(),
         ];
         let mut out = b"%PDF-1.7\n".to_vec();
         let mut offsets = Vec::new();
@@ -687,9 +689,10 @@ mod tests {
             "<< /Type /Annot /Subtype /Widget /FT /Btn /Rect [0 0 9 9] {ap} >>"
         ));
         assert!(probe_document(&doc, 1).causes.is_empty());
-        // An /AS that is not a direct name selects no state; a direct
-        // name does.
+        // An /AS that is not a name (direct or by reference) selects no
+        // state; a name does.
         for (a_s, refused) in [
+            ("/AS 6 0 R", false),
             ("/AS 7 0 R", true),
             ("/AS (A)", true),
             ("/AS null", true),

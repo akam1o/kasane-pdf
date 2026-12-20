@@ -553,3 +553,86 @@ fn appearance_states_without_as_or_off_draw_nothing() {
     let r = render(&page_pdf("", "10 0 R", &extra)).unwrap();
     assert_eq!(px(&r, 100, 100), (0, 255, 0));
 }
+
+/// `/AS` given by reference is resolved as a name, as Poppler, MuPDF
+/// and pdf.js read it; a reference to an undefined object or a string
+/// selects no state. A chain of references is followed (as MuPDF;
+/// Poppler and pdf.js resolve one level — docs/limitations.md).
+#[test]
+fn appearance_state_by_reference() {
+    let fill = |rgb: &str| {
+        stream(
+            "/Type /XObject /Subtype /Form /BBox [0 0 10 10]",
+            &format!("{rgb} rg 0 0 10 10 re f"),
+        )
+    };
+    let draw = |entries: &str, n: &str, extra_objs: &[(u32, &str)]| {
+        let mut extra = vec![
+            (
+                10,
+                format!("<< /Type /Annot {entries} /Rect [0 0 200 200] /AP << /N << {n} >> >> >>"),
+            ),
+            (14, fill("1 0 0")),
+            (15, fill("0 1 0")),
+        ];
+        extra.extend(extra_objs.iter().map(|(i, o)| (*i, o.to_string())));
+        render(&page_pdf("", "10 0 R", &extra)).map(|r| px(&r, 100, 100))
+    };
+    let green = (0, 255, 0);
+    // A non-widget with an /Off state, and a check box whose /V says
+    // otherwise: the referenced state is drawn.
+    assert_eq!(
+        draw(
+            "/Subtype /Square /AS 20 0 R",
+            "/A 15 0 R /Off 14 0 R",
+            &[(20, "/A")]
+        )
+        .unwrap(),
+        green
+    );
+    assert_eq!(
+        draw(
+            "/Subtype /Widget /FT /Btn /T (b) /V /Off /AS 20 0 R",
+            "/Off 14 0 R /A 15 0 R",
+            &[(20, "/A")]
+        )
+        .unwrap(),
+        green
+    );
+    // An undefined object, a string: no state selected.
+    for objs in [&[][..], &[(20, "(A)")][..]] {
+        assert_eq!(
+            draw("/Subtype /Square /AS 20 0 R", "/A 15 0 R /B 14 0 R", objs).unwrap(),
+            WHITE,
+            "{objs:?}"
+        );
+    }
+    assert_eq!(
+        draw(
+            "/Subtype /Square /AS 20 0 R",
+            "/A 15 0 R /B 14 0 R",
+            &[(20, "21 0 R"), (21, "/A")]
+        )
+        .unwrap(),
+        green
+    );
+    // A reference cycle selects no state; the page still renders.
+    assert_eq!(
+        draw(
+            "/Subtype /Square /AS 20 0 R",
+            "/A 15 0 R /B 14 0 R",
+            &[(20, "20 0 R")]
+        )
+        .unwrap(),
+        WHITE
+    );
+    assert_eq!(
+        draw(
+            "/Subtype /Square /AS 20 0 R",
+            "/A 15 0 R /B 14 0 R",
+            &[(20, "21 0 R"), (21, "20 0 R")]
+        )
+        .unwrap(),
+        WHITE
+    );
+}

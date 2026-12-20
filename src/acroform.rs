@@ -439,7 +439,7 @@ pub(crate) fn synthesize(
         Kind::CheckBox | Kind::Radio => {
             // On when /AS names a non-Off state; without /AS, when /V
             // (the field value) names the widget's on-state.
-            let on = match widget.get(b"AS".as_slice()).and_then(|o| o.as_name()) {
+            let on = match appearance_state(doc, widget)? {
                 Some(s) => s != b"Off",
                 None => match inherited(doc, widget, b"V")? {
                     Some(Object::Name(v)) => {
@@ -653,6 +653,27 @@ pub(crate) fn field_value_name(doc: &Document, widget: &Dict) -> Result<Option<V
         Some(Object::String(s)) => Some(s),
         _ => None,
     })
+}
+
+/// The appearance state an annotation's `/AS` names, direct or by
+/// reference. An `/AS` that does not resolve (a reference cycle, a
+/// broken object) names none, as Poppler, MuPDF and pdf.js read it; a
+/// resource limit still fails.
+pub(crate) fn appearance_state(doc: &Document, annot: &Dict) -> Result<Option<Vec<u8>>, Error> {
+    let Some(o) = annot.get(b"AS".as_slice()) else {
+        return Ok(None);
+    };
+    match doc.deref(o) {
+        Ok(v) => Ok(v.as_name().map(|n| n.to_vec())),
+        Err(
+            Error::CycleDetected { .. }
+            | Error::Parse(_)
+            | Error::UnexpectedEof { .. }
+            | Error::Structure(_)
+            | Error::MissingReference(_),
+        ) => Ok(None),
+        Err(e) => Err(e),
+    }
 }
 
 /// Whether the widget's field has a `/V` (inherited; null is absent).
