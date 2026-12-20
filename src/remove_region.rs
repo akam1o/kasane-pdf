@@ -3366,7 +3366,10 @@ fn names_drawn(
     while let Some((ops, depth)) = stack.pop() {
         for op in &ops {
             let Operation::Do(n) = op else { continue };
-            names.insert(n.clone());
+            // A name resolves in `res` alike at every draw.
+            if !names.insert(n.clone()) {
+                continue;
+            }
             let Some(r) = res else { continue };
             let Some(Object::Ref(xr)) = doc.resolve_resource_raw(r, "XObject", n)? else {
                 continue;

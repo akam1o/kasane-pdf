@@ -54,7 +54,10 @@ pub struct Limits {
     /// cached; document-level lookups between operations (`resolve`,
     /// `deref`) share the same budget. Guards against many small
     /// streams exhausting memory while letting every page of a long
-    /// document be processed in turn. A font the operation already
+    /// document be processed in turn. A stream decode (and an image's
+    /// samples, JPX ones included) counts the larger of the bytes it read
+    /// and the bytes it delivered, so data that decodes to almost nothing
+    /// still costs its reading. A font the operation already
     /// loaded (up to 64 MiB of them are kept, per set of limits) is not
     /// decoded again and so does not count again. A rendered image's
     /// (or soft mask's) decoded samples count, JPX ones included, each
@@ -66,10 +69,12 @@ pub struct Limits {
     /// CCITT image ends, kept or discarded (the whole image must fit
     /// before a trial), and the bytes the one inflate that finds where
     /// an inline FlateDecode image ends delivers. So does, estimated, an
-    /// annotation object a render or text extraction reads again because
-    /// the page's annotation cache was emptied to stay within its bound,
-    /// or could not keep it (one larger than the bound, each use after
-    /// the first); an object used once is never charged. Default: 1 GiB.
+    /// annotation object or XObject a render, text extraction or
+    /// redaction walk reads again because its cache was emptied to stay
+    /// within its bound, or could not keep it (one larger than the bound
+    /// is kept until another such one replaces it: using it again is not
+    /// charged, large objects used in turn are); an object used once is
+    /// never charged. Default: 1 GiB.
     pub max_total_decoded_bytes: u64,
     /// Maximum number of filters in a `/Filter` array. Default: 8.
     pub max_filter_chain: usize,

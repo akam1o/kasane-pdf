@@ -600,6 +600,7 @@ pub fn render_page(
             resources: resources.clone(),
             xobject_depth: 0,
             xobject_invocations: 0,
+            xobjects: ObjectCache::default(),
             xobject_stack: Vec::new(),
             text_tm: Matrix::IDENTITY,
             text_tlm: Matrix::IDENTITY,
@@ -2013,7 +2014,7 @@ fn stroke_bounded(
 /// An object read through [`deref_cached`]: an indirect one shared from
 /// the cache (with the reference that ends its chain), a direct one
 /// borrowed where it stands.
-enum Held<'a> {
+pub(crate) enum Held<'a> {
     Shared(IndirectRef, Rc<Object>),
     Borrowed(&'a Object),
 }
@@ -2043,13 +2044,14 @@ impl std::ops::Deref for Held<'_> {
 /// only a later read, charged to `max_total_decoded_bytes`.
 const OBJECT_CACHE_BYTES: usize = 64 << 20;
 
-/// Indirect objects read once each, for one page's annotations, and the
-/// live states of each appearance state dictionary. Keyed by the object
+/// Indirect objects read once each — one page's annotations and the live
+/// states of each appearance state dictionary, or the XObjects one
+/// painting or redaction walk draws. Keyed by the object
 /// a chain ends at, so references aliasing one object share one copy: the
 /// cache holds at most each distinct object once, and about
 /// [`OBJECT_CACHE_BYTES`] in all.
 #[derive(Default)]
-struct ObjectCache {
+pub(crate) struct ObjectCache {
     objects: HashMap<IndirectRef, Rc<Object>>,
     /// A reference whose chain ends at a cached object.
     ends: HashMap<IndirectRef, IndirectRef>,
@@ -2059,6 +2061,11 @@ struct ObjectCache {
     live: HashMap<(u8, IndirectRef), Rc<Vec<Vec<u8>>>>,
     /// Estimated bytes held.
     held: usize,
+    /// The last object too large to keep within the bound, kept apart
+    /// (not counted in `held`, replaced by the next such one): one large
+    /// object used again and again is read once; large objects used in
+    /// turn are read again, charged.
+    big: Option<(IndirectRef, Rc<Object>)>,
     /// Every chain end resolved, kept when the cache is emptied: one read
     /// again (after the cache was emptied, or of an object too large to
     /// keep) is charged to `max_total_decoded_bytes`, as a decode
@@ -2072,6 +2079,15 @@ struct ObjectCache {
 }
 
 impl ObjectCache {
+    /// The object cached for the chain end `end`, if any.
+    fn lookup(&self, end: IndirectRef) -> Option<Rc<Object>> {
+        self.objects.get(&end).cloned().or_else(|| {
+            self.big
+                .as_ref()
+                .filter(|(r, _)| *r == end)
+                .map(|(_, v)| v.clone())
+        })
+    }
     /// Account for `bytes` more; `false` (and nothing kept) when that
     /// alone exceeds the bound. Past the bound the cache is emptied first.
     fn admit(&mut self, bytes: usize) -> bool {
@@ -2120,7 +2136,7 @@ fn approx_bytes(o: &Object) -> usize {
 /// `doc.deref(o)` through `cache`: a direct object borrowed, an indirect
 /// one resolved once (one hop at a time, as `resolve` follows a chain,
 /// with its cycle check) and shared.
-fn deref_cached<'a>(
+pub(crate) fn deref_cached<'a>(
     doc: &Document,
     cache: &mut ObjectCache,
     o: &'a Object,
@@ -2135,8 +2151,7 @@ fn deref_cached<'a>(
         if let Some(&end) = cache.ends.get(&cur) {
             cur = end;
         }
-        if let Some(v) = cache.objects.get(&cur) {
-            let v = v.clone();
+        if let Some(v) = cache.lookup(cur) {
             for c in chain {
                 cache.ends.insert(c, cur);
             }
@@ -2160,9 +2175,11 @@ fn deref_cached<'a>(
                 }
                 if cache.admit(bytes) {
                     cache.objects.insert(cur, v.clone());
-                    for c in chain {
-                        cache.ends.insert(c, cur);
-                    }
+                } else {
+                    cache.big = Some((cur, v.clone()));
+                }
+                for c in chain {
+                    cache.ends.insert(c, cur);
                 }
                 return Ok(Held::Shared(cur, v));
             }
@@ -2185,8 +2202,8 @@ fn null_cached(doc: &Document, cache: &mut ObjectCache, o: &Object) -> Result<bo
             break b;
         }
         let end = cache.ends.get(&cur).copied().unwrap_or(cur);
-        if let Some(v) = cache.objects.get(&end) {
-            break matches!(**v, Object::Null);
+        if let Some(v) = cache.lookup(end) {
+            break matches!(*v, Object::Null);
         }
         if !seen.insert(cur) {
             return Err(Error::CycleDetected {
@@ -2354,6 +2371,9 @@ pub(crate) struct Renderer<'a> {
     xobject_depth: u32,
     /// Cumulative `Do` invocations this page (bounds sibling fan-out).
     xobject_invocations: u64,
+    /// XObjects read once each for the painting; one read again (the
+    /// cache emptied, or too large to keep) is charged ([`ObjectCache`]).
+    xobjects: ObjectCache,
     /// References currently being painted — for direct/indirect form
     /// recursion. Same form used at different spots is fine; a form
     /// that (transitively) invokes itself is not.
@@ -2830,6 +2850,7 @@ impl<'a> Renderer<'a> {
             resources,
             xobject_depth: 0,
             xobject_invocations: 0,
+            xobjects: ObjectCache::default(),
             xobject_stack: Vec::new(),
             text_tm: Matrix::IDENTITY,
             text_tlm: Matrix::IDENTITY,
@@ -4278,15 +4299,13 @@ impl<'a> Renderer<'a> {
                 ))
             })?;
         let entry_ref = entry.as_ref();
-        let obj = self.doc.deref(&entry)?;
+        let obj = deref_cached(self.doc, &mut self.xobjects, &entry)?;
         let (dict, raw) = obj.as_stream().ok_or_else(|| {
             Error::Structure(format!(
                 "/XObject /{} is not a stream",
                 String::from_utf8_lossy(name)
             ))
         })?;
-        let dict = dict.clone();
-        let raw = raw.to_vec();
         // Hidden by an enclosing /OC span, or by the XObject's own /OC
         // membership (§8.11.3.3): not painted, text not extracted —
         // unless extraction was asked to include hidden content.
@@ -4299,14 +4318,14 @@ impl<'a> Renderer<'a> {
             }
         }
         match dict.get(b"Subtype".as_slice()).and_then(|o| o.as_name()) {
-            Some(b"Form") => self.do_form(&dict, &raw, name, entry_ref),
+            Some(b"Form") => self.do_form(dict, raw, name, entry_ref),
             // Images carry no text — in extraction mode the dict is
             // still validated/refused above but nothing is decoded.
             Some(b"Image") => {
                 if self.extraction_only {
                     Ok(())
                 } else {
-                    self.do_image(&dict, &raw, name)
+                    self.do_image(dict, raw, name)
                 }
             }
             Some(other) => Err(Error::Unsupported {
@@ -6734,7 +6753,7 @@ impl<'a> Renderer<'a> {
         let img = crate::jpx::decode(&bytes, self.limits, &|n| self.doc.check_decoded(n))?;
         // The decode's output, as for any image (`decode_image_samples`).
         let out = img.samples.len() + img.alpha.as_ref().map_or(0, |a| a.len());
-        self.doc.charge_decoded(out as u64)?;
+        self.doc.charge_decoded(out.max(raw.len()) as u64)?;
         Ok(img)
     }
 
@@ -6755,7 +6774,9 @@ impl<'a> Renderer<'a> {
             self.doc.check_decoded(n)?;
         }
         let data = self.decode_image_data(dict, raw)?;
-        self.doc.charge_decoded(data.len() as u64)?;
+        // The larger of what was read and what was delivered, as
+        // `Document::decode_stream` charges.
+        self.doc.charge_decoded(data.len().max(raw.len()) as u64)?;
         Ok(data)
     }
 

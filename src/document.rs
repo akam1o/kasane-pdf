@@ -1156,7 +1156,10 @@ impl Document {
             self.recovery_mode(),
         )?;
         self.warnings.borrow_mut().extend(warnings);
-        self.charge_decoded(out.len() as u64)?;
+        // The larger of what the decode read and what it delivered: a
+        // stream whose data decodes to almost nothing (padding, a filter
+        // that stops early) still costs its reading.
+        self.charge_decoded(out.len().max(raw.len()) as u64)?;
         Ok(out)
     }
 
