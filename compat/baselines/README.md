@@ -61,10 +61,14 @@ replaced whole (`update-baseline --write`) from the runs of main at
 `ed6795e`: the nightly 50571251215 (Linux) and release-verify's run
 with E2 on macOS 27. Changes, the same on both: 2 files' render from
 unsupported to pass (#153, #156), 3 files' render and one's text from
-error to pass (the recovery rules), first attributions of 3 pages of a
-file that renders for the first time, and one report-only `colour_tile`
-finding on it (a three-way disagreement). No regressions, so no
-acceptance flags. Each passes `ci-regression.py check
+error to pass (the recovery rules), one more file rendering in recovery
+mode only (not counted; its recovery notes and warnings recorded),
+first attributions of 3 pages of a file that renders for the first time
+(below the threshold, the references disagreeing), and one report-only
+`colour_tile` finding on it (a three-way disagreement). On Linux only,
+the carry full round trip is 504 (503): one file's round-trip render
+finished inside the 120 s budget this time (timing). No regressions, so
+no acceptance flags. Each passes `ci-regression.py check
 --require-same-env` against its run.
 
 ## Updating a baseline
