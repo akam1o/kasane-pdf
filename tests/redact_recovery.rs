@@ -1068,6 +1068,58 @@ fn page_tree_template_leaf() {
 // ---- 10. annotations ------------------------------------------------------
 
 #[test]
+fn appearance_states_with_off_and_no_as() {
+    // A check box without /AS or /V whose states include /Off, outside
+    // the rect: recovery draws /Off (the reading two of the three
+    // readers share), and the redaction refuses the document. Strict
+    // mode refuses to render the page and redacts it as before.
+    case(
+        "check box with /Off and no /AS",
+        |v| {
+            let mut objs = vec![
+                (1, b"<< /Type /Catalog /Pages 2 0 R >>".to_vec()),
+                (2, b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_vec()),
+                (
+                    3,
+                    b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] \
+                      /Resources << /Font << /F1 20 0 R >> >> /Contents 4 0 R /Annots [5 0 R] >>"
+                        .to_vec(),
+                ),
+                (4, stream_obj("", format!("{} {KEPT}", shown(v)).as_bytes())),
+                (
+                    5,
+                    b"<< /Type /Annot /Subtype /Widget /FT /Btn /T (c) \
+                      /Rect [150 150 190 190] /AP << /N << /Off 6 0 R /Yes 7 0 R >> >> >>"
+                        .to_vec(),
+                ),
+                (
+                    6,
+                    stream_obj(
+                        "/Type /XObject /Subtype /Form /BBox [0 0 40 40]",
+                        b"1 0 0 rg 0 0 40 40 re f",
+                    ),
+                ),
+                (
+                    7,
+                    stream_obj(
+                        "/Type /XObject /Subtype /Form /BBox [0 0 40 40]",
+                        b"0 1 0 rg 0 0 40 40 re f",
+                    ),
+                ),
+            ];
+            objs.extend(font_objs());
+            build_pdf(&objs)
+        },
+        strict(false, Redacted),
+        recovery(
+            true,
+            &[R::UnselectedAppearanceState],
+            Refused("appearance state recovery chose"),
+        ),
+    );
+}
+
+#[test]
 fn acroform_that_is_not_a_dictionary() {
     // Recovery reads it as absent, as the readers do; the redaction
     // refuses the document, its rect meeting no widget. Strict mode

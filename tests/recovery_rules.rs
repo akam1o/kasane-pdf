@@ -1756,3 +1756,123 @@ fn an_ignored_acroform_is_recorded_once_and_does_not_mark_annotations() {
         vec![RecoveryRule::IgnoredInvalidAcroForm]
     );
 }
+
+#[test]
+fn appearance_states_with_off_and_no_as() {
+    // States: /Off red, any other green. Strict mode refuses them all
+    // (the readers differ); recovery draws a button's /Off and nothing
+    // for any other annotation, as two of the three readers do.
+    let red = stream_obj(
+        "/Type /XObject /Subtype /Form /BBox [0 0 10 10]",
+        b"1 0 0 rg 0 0 10 10 re f",
+    );
+    let green = stream_obj(
+        "/Type /XObject /Subtype /Form /BBox [0 0 10 10]",
+        b"0 1 0 rg 0 0 10 10 re f",
+    );
+    let with = |catalog: &str, annot: &str, more: &[(u32, Vec<u8>)]| {
+        let mut objs = vec![
+            (
+                1,
+                format!("<< /Type /Catalog /Pages 2 0 R {catalog} >>").into_bytes(),
+            ),
+            (2, b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_vec()),
+            (
+                3,
+                b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Resources << >> \
+                  /Contents 4 0 R /Annots [5 0 R] >>"
+                    .to_vec(),
+            ),
+            (4, stream_obj("", b"")),
+            (
+                5,
+                format!(
+                    "<< /Type /Annot {annot} /Rect [0 0 100 100] /AP << /N << {} >> >> >>",
+                    if annot.contains("/FT /Btn") || annot.contains("/Parent") {
+                        "/Off 6 0 R /Yes 7 0 R"
+                    } else {
+                        "/Off 6 0 R /A 7 0 R"
+                    }
+                )
+                .into_bytes(),
+            ),
+            (6, red.clone()),
+            (7, green.clone()),
+        ];
+        objs.extend(more.iter().cloned());
+        build_pdf(&objs)
+    };
+    let radio_parent = [(8, b"<< /FT /Btn /Ff 49152 /T (r) /Kids [5 0 R] >>".to_vec())];
+    let cases = [
+        (
+            "check box",
+            with("", "/Subtype /Widget /FT /Btn /T (c)", &[]),
+            (255, 0, 0),
+        ),
+        (
+            "radio kid",
+            with("", "/Subtype /Widget /Parent 8 0 R", &radio_parent),
+            (255, 0, 0),
+        ),
+        ("square", with("", "/Subtype /Square", &[]), (255, 255, 255)),
+        (
+            "text field",
+            with("", "/Subtype /Widget /FT /Tx /T (t)", &[]),
+            (255, 255, 255),
+        ),
+        (
+            "check box under /NeedAppearances",
+            with(
+                "/AcroForm << /Fields [5 0 R] /NeedAppearances true >>",
+                "/Subtype /Widget /FT /Btn /T (c)",
+                &[],
+            ),
+            (255, 255, 255),
+        ),
+        (
+            "check box whose /V names no state",
+            with("", "/Subtype /Widget /FT /Btn /T (c) /V /Zzz", &[]),
+            (255, 0, 0),
+        ),
+    ];
+    for (name, pdf, want) in cases {
+        let strict = Document::from_bytes(&pdf).unwrap();
+        let strict_r = render(&strict);
+        let rec = Document::from_bytes_recovering(&pdf).unwrap();
+        let r = render(&rec).unwrap_or_else(|e| panic!("{name}: {e}"));
+        assert_eq!(px(&r, 50, 50), want, "{name}");
+        let rules = recovery_rules(&rec);
+        if name.ends_with("names no state") {
+            // Read through /V in both modes, as before: no rule.
+            assert_eq!(px(&strict_r.unwrap(), 50, 50), want);
+            assert!(rules.is_empty(), "{name}: {rules:?}");
+        } else {
+            assert!(
+                strict_r
+                    .unwrap_err()
+                    .to_string()
+                    .contains("appearance states without /AS"),
+                "{name}"
+            );
+            assert_eq!(
+                rules,
+                vec![RecoveryRule::UnselectedAppearanceState],
+                "{name}"
+            );
+        }
+    }
+    // Still refused in recovery: a /V that is not a name or string.
+    let rec =
+        Document::from_bytes_recovering(&with("", "/Subtype /Widget /FT /Ch /T (c) /V [(A)]", &[]))
+            .unwrap();
+    assert!(render(&rec).is_err());
+    // An /AS naming a state: no rule.
+    let rec = Document::from_bytes_recovering(&with(
+        "",
+        "/Subtype /Widget /FT /Btn /T (c) /AS /Yes",
+        &[],
+    ))
+    .unwrap();
+    assert_eq!(px(&render(&rec).unwrap(), 50, 50), (0, 255, 0));
+    assert!(recovery_rules(&rec).is_empty());
+}

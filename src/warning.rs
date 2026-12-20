@@ -138,8 +138,8 @@ pub enum Warning {
 
 /// The recovery-mode reinterpretations (see
 /// [`Warning::RecoveryApplied`]). Each has one reading shared by the
-/// major readers and none in ISO 32000-1; none is applied in strict
-/// mode. New rules may be added in minor releases; match with a
+/// major readers (or, where stated, by two of the three) and none in
+/// ISO 32000-1; none is applied in strict mode. New rules may be added in minor releases; match with a
 /// wildcard arm.
 #[non_exhaustive]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -254,6 +254,17 @@ pub enum RecoveryRule {
     /// MuPDF and pdf.js read it. Region redaction refuses such a
     /// document; filling a field stays an error.
     IgnoredInvalidAcroForm,
+    /// An annotation whose `/AP /N` has two or more states, one of them
+    /// `/Off`, no `/AS` naming a state and (a widget) no field `/V` —
+    /// drawn differently by the readers, so refused in strict mode — is
+    /// drawn as two of Poppler, MuPDF and pdf.js draw it: a button
+    /// (`/FT /Btn`) draws `/Off`, as Poppler and pdf.js (MuPDF draws
+    /// nothing; with `/NeedAppearances` all three draw nothing, and so
+    /// does kasane-pdf); any other annotation draws nothing, as MuPDF and
+    /// pdf.js (Poppler draws `/Off`). The one rule adopted from a
+    /// majority, not a shared, reading. Region redaction refuses such a
+    /// document.
+    UnselectedAppearanceState,
 }
 
 impl fmt::Display for RecoveryRule {
@@ -297,6 +308,9 @@ impl fmt::Display for RecoveryRule {
             RecoveryRule::IgnoredShowWithoutFont => "Tj or TJ without a font shows nothing",
             RecoveryRule::IgnoredInvalidAcroForm => {
                 "/AcroForm that is not a dictionary read as absent"
+            }
+            RecoveryRule::UnselectedAppearanceState => {
+                "appearance states with /Off and no /AS drawn as most readers draw them"
             }
             RecoveryRule::FlateChecksumIgnored => {
                 "Flate stream with a wrong or missing Adler-32 checksum decoded as written"

@@ -178,7 +178,9 @@ are on the [roadmap](architecture.md#roadmap).
   and pdf.js draw `/Off`, MuPDF nothing; a non-widget or text field with
   an `/Off` state — Poppler draws `/Off`, the others nothing; a text
   field with a `/V` — Poppler and MuPDF regenerate the text, pdf.js draws
-  nothing. kasane-pdf refuses the first two; for a widget with a name or
+  nothing. kasane-pdf refuses the first two in strict mode; recovery mode
+  draws them as two of the readers do (a button `/Off`, anything else
+  nothing; `UnselectedAppearanceState`, R12); for a widget with a name or
   string `/V` it draws the state the value names, else `/Off` (a button's
   value as pdf.js reads it; for a field that is not a button no reader
   draws a state); a

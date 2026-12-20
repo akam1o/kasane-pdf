@@ -424,6 +424,15 @@ fn redact_steps(
                 detail: format!("/AcroForm is {kind}, read as absent"),
             });
         }
+        if let Some(at) = crate::acroform::first_unselected_state(doc)? {
+            return Err(Error::Unsupported {
+                feature: "redaction of an annotation whose appearance state recovery chose \
+                          (recovery mode)",
+                detail: format!(
+                    "{at}: states without /AS, one of them /Off — the readers draw it differently"
+                ),
+            });
+        }
     }
     if let Some(r) = doc.template_pages().first() {
         return Err(Error::Unsupported {

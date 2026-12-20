@@ -676,6 +676,89 @@ pub(crate) fn appearance_state(doc: &Document, annot: &Dict) -> Result<Option<Ve
     }
 }
 
+/// What recovery rule [`crate::RecoveryRule::UnselectedAppearanceState`]
+/// draws.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum UnselectedState {
+    /// The `/Off` state (a button without `/V`, as Poppler and pdf.js).
+    Off,
+    /// Nothing (as MuPDF and pdf.js; Poppler draws `/Off`).
+    Nothing,
+}
+
+/// Recovery rule [`crate::RecoveryRule::UnselectedAppearanceState`]: for
+/// an annotation whose `/AP /N` is the state dictionary `states`, what it
+/// draws when it has no `/AS` naming a state, two or more live (non-null)
+/// states, one of them `/Off`, and (a widget) no field `/V` — the case
+/// Poppler, MuPDF and pdf.js draw differently. A button draws `/Off`
+/// (unless the form sets `/NeedAppearances`, where all three draw
+/// nothing); any other annotation draws nothing. `None` when the rule
+/// does not apply. Region redaction refuses a document where it does.
+pub(crate) fn unselected_state(
+    doc: &Document,
+    annot: &Dict,
+    states: &Dict,
+    need_appearances: bool,
+) -> Result<Option<UnselectedState>, Error> {
+    if appearance_state(doc, annot)?.is_some() {
+        return Ok(None);
+    }
+    let (mut live, mut off) = (0usize, false);
+    for (k, v) in states.iter() {
+        if !matches!(doc.deref(v)?, Object::Null) {
+            live += 1;
+            off |= k == b"Off";
+        }
+    }
+    if live < 2 || !off {
+        return Ok(None);
+    }
+    let widget = annot.get(b"Subtype".as_slice()).and_then(|o| o.as_name()) == Some(b"Widget");
+    if widget && has_field_value(doc, annot)? {
+        return Ok(None);
+    }
+    let button =
+        widget && matches!(inherited(doc, annot, b"FT")?, Some(Object::Name(n)) if n == b"Btn");
+    Ok(Some(if button && !need_appearances {
+        UnselectedState::Off
+    } else {
+        UnselectedState::Nothing
+    }))
+}
+
+/// The first annotation of the document that recovery rule
+/// [`crate::RecoveryRule::UnselectedAppearanceState`] applies to, as
+/// "page N, /Annots index I", for region redaction's refusal.
+pub(crate) fn first_unselected_state(doc: &Document) -> Result<Option<String>, Error> {
+    for (pi, page) in doc.pages().iter().enumerate() {
+        let Some(pref) = page.object_ref() else {
+            continue;
+        };
+        let pd = doc.resolve(pref)?;
+        let Some(annots) = pd.as_dict().and_then(|d| d.get(b"Annots".as_slice())) else {
+            continue;
+        };
+        let annots = doc.deref(annots)?;
+        for (i, a) in annots.as_array().into_iter().flatten().enumerate() {
+            let a = doc.deref(a)?;
+            let Some(ad) = a.as_dict() else { continue };
+            let Some(ap) = ad.get(b"AP".as_slice()) else {
+                continue;
+            };
+            let ap = doc.deref(ap)?;
+            let Some(n) = ap.as_dict().and_then(|d| d.get(b"N".as_slice())) else {
+                continue;
+            };
+            if let Object::Dict(states) = doc.deref(n)? {
+                if unselected_state(doc, ad, &states, false)?.is_some() {
+                    return Ok(Some(format!("page {}, /Annots index {i}", pi + 1)));
+                }
+            }
+        }
+    }
+    Ok(None)
+}
+
 /// Whether the widget's field has a `/V` (inherited; null is absent).
 pub(crate) fn has_field_value(doc: &Document, widget: &Dict) -> Result<bool, Error> {
     Ok(!matches!(
