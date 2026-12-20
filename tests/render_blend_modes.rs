@@ -338,6 +338,63 @@ fn a_blend_mode_reached_through_nested_forms_or_an_appearance_is_found() {
 }
 
 #[test]
+fn resources_nested_beyond_the_form_depth_limit_render_correctly() {
+    // Forms nested deeper than `max_xobject_depth` in the resources: the
+    // scan stops there and takes the transparent backdrop, which shows
+    // the same page.
+    let levels = 200;
+    let objects = (0..levels)
+        .map(|i| {
+            let res = if i + 1 < levels {
+                format!("/Resources << /XObject << /X {} 0 R >> >>", 11 + i)
+            } else {
+                String::new()
+            };
+            (
+                10 + i,
+                stream_obj(
+                    &format!("/Type /XObject /Subtype /Form /BBox [0 0 1 1] {res}"),
+                    b"",
+                ),
+            )
+        })
+        .collect();
+    let content = format!("{} {} {} rg 2 2 6 6 re f", CS[0], CS[1], CS[2]);
+    let pdf = bare_page_pdf(
+        "/Resources << /XObject << /X 10 0 R >> >>",
+        &content,
+        objects,
+    );
+    let doc = Document::from_bytes(&pdf).unwrap();
+    let got = rgb_at(&doc, 5, 5);
+    assert!(close(got, CS), "got {got:.3?}, want {CS:.3?}");
+    assert_eq!(rgb_at(&doc, 0, 0), [1.0, 1.0, 1.0]);
+}
+
+#[test]
+fn a_page_without_forms_renders_alike_at_every_form_depth_limit() {
+    // A translucent fill and anti-aliased edges round differently on the
+    // white and the transparent backdrop: the page takes the same one.
+    let pdf = bare_page_pdf(
+        "/Resources << /ExtGState << /H << /ca 0.37 >> >> >>",
+        "0.8 0.3 0.55 rg 1.3 1.3 5.4 5.4 re f 0.2 0.6 0.9 rg 3.7 2.2 4.1 5.3 re f \
+         /H gs 0.1 0.7 0.35 rg 0.4 4.6 8.9 2.7 re f",
+        vec![],
+    );
+    let pixels = |depth: u32| {
+        let limits = kasane_pdf::Limits::default().with_max_xobject_depth(depth);
+        let doc = Document::from_bytes_with_limits(&pdf, limits.clone()).unwrap();
+        let opts = RenderOptions::new().with_dpi(72.0).with_limits(limits);
+        render_page(&doc, &doc.pages()[0], &opts)
+            .unwrap()
+            .pixmap()
+            .data()
+            .to_vec()
+    };
+    assert_eq!(pixels(0), pixels(48));
+}
+
+#[test]
 fn the_blend_scan_adds_no_warning() {
     // A hidden annotation whose appearance is an undefined object: the
     // renderer never reaches it, so rendering must not warn about it —

@@ -561,7 +561,7 @@ pub fn render_page(
     // so pages that cannot blend otherwise keep the direct white
     // backdrop (no rounding change); a page whose resources name another
     // blend mode starts transparent.
-    let transparent_page = page_may_blend(doc, page);
+    let transparent_page = page_may_blend(doc, page, limits);
     if !transparent_page {
         pixmap.fill(ts_color(Color::WHITE));
     }
@@ -921,6 +921,12 @@ struct BlendScan<'a> {
     /// The last [`BlendScan::value`] answered `None` because its object
     /// (the end of its reference chain) was scanned before in that role.
     repeat: bool,
+    /// Nesting of [`BlendScan::resources`] (0 for the page's or a cell's,
+    /// d for those of a form at depth d): deeper than `max_depth`
+    /// (`max_xobject_depth`, which the renderer does not draw either) the
+    /// scan stops as exhausted, so the scan is bounded.
+    depth: u32,
+    max_depth: u32,
 }
 impl BlendScan<'_> {
     /// Resolve `o`, charging the budget; `None` for an object seen
@@ -978,6 +984,16 @@ impl BlendScan<'_> {
     }
     /// `true` if a non-Normal blend mode is reachable from `res`.
     fn resources(&mut self, res: &Object) -> bool {
+        if self.depth > self.max_depth {
+            self.exhausted = true;
+            return true;
+        }
+        self.depth += 1;
+        let r = self.resources_inner(res);
+        self.depth -= 1;
+        r
+    }
+    fn resources_inner(&mut self, res: &Object) -> bool {
         let Some(res) = self.value(ScanRole::Resources, res) else {
             return self.exhausted;
         };
@@ -1027,7 +1043,7 @@ impl BlendScan<'_> {
 /// document work limit reached on the way is an error, not an answer:
 /// the scan decides how cells are painted, which must not depend on
 /// what an earlier painting left in the document's budgets.
-fn resources_may_blend(doc: &Document, res: &Object) -> Result<bool, Error> {
+fn resources_may_blend(doc: &Document, res: &Object, limits: &Limits) -> Result<bool, Error> {
     let mut scan = BlendScan {
         doc,
         seen: std::collections::HashSet::new(),
@@ -1035,6 +1051,8 @@ fn resources_may_blend(doc: &Document, res: &Object) -> Result<bool, Error> {
         exhausted: false,
         limit: None,
         repeat: false,
+        depth: 0,
+        max_depth: limits.max_xobject_depth,
     };
     let r = scan.resources(res);
     match scan.limit {
@@ -1046,12 +1064,13 @@ fn resources_may_blend(doc: &Document, res: &Object) -> Result<bool, Error> {
 /// Whether anything on `page` can be painted with a blend mode other
 /// than Normal: an `/ExtGState` with such a `/BM` in the page resources
 /// or in the resources of a form XObject, pattern, Type 3 font or
-/// annotation appearance reachable from them. An exhausted budget, an
-/// unparseable `/BM` or an unreadable appearance answers `true` (the
+/// annotation appearance reachable from them. An exhausted budget,
+/// resources nested deeper than `max_xobject_depth`, an unparseable
+/// `/BM` or an unreadable appearance answers `true` (the
 /// transparent backdrop is correct for every page; white is only the
 /// shortcut). An unreadable resource entry is skipped: drawing it would
 /// fail the render anyway.
-fn page_may_blend(doc: &Document, page: &Page) -> bool {
+fn page_may_blend(doc: &Document, page: &Page, limits: &Limits) -> bool {
     let mut scan = BlendScan {
         doc,
         seen: std::collections::HashSet::new(),
@@ -1059,6 +1078,8 @@ fn page_may_blend(doc: &Document, page: &Page) -> bool {
         exhausted: false,
         limit: None,
         repeat: false,
+        depth: 0,
+        max_depth: limits.max_xobject_depth,
     };
     if let Some(res) = page.resources() {
         if scan.resources(res) {
@@ -7930,7 +7951,7 @@ impl<'a> Renderer<'a> {
             && wrapped < tiles
             && (wrapped == 1.0
                 || (self.gs.blend_mode == tiny_skia::BlendMode::SourceOver
-                    && !resources_may_blend(self.doc, &tp.resources)?));
+                    && !resources_may_blend(self.doc, &tp.resources, self.limits)?));
         let texture = eligible.then(|| self.texture_plan(cell_w, cell_h));
         // Inside a DeviceCMYK region — in its passes, or in a soft mask
         // computed in one (painted in RGB, the passes' layers still live).
