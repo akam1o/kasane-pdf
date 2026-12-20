@@ -656,24 +656,26 @@ fn shared_states_case(value: &str) {
     );
     let square =
         |ap: &str| format!("<< /Type /Annot /Subtype /Square /Rect [0 0 200 200] /AP {ap} >>");
-    let many = |annot: Option<&str>| -> (String, Vec<(u32, String)>) {
-        match annot {
-            None => (
-                "10 0 R ".repeat(2_000),
-                vec![(10, square("<< /N 15 0 R >>"))],
-            ),
-            Some(ap) => (
-                (0..2_000).map(|i| format!("{} 0 R ", 100 + i)).collect(),
-                (0..2_000).map(|i| (100 + i, square(ap))).collect(),
-            ),
-        }
+    let listed = |ap: &str| ("10 0 R ".repeat(2_000), vec![(10, square(ap))]);
+    let each = |ap: &dyn Fn(u32) -> String| {
+        let refs: String = (0..2_000).map(|i| format!("{} 0 R ", 100 + i)).collect();
+        let mut objs: Vec<(u32, String)> = (0..2_000).map(|i| (100 + i, square(&ap(i)))).collect();
+        // One-hop chains to the shared /N, one per annotation.
+        objs.extend((0..2_000).map(|i| (3_000 + i, "15 0 R".to_string())));
+        (refs, objs)
     };
-    for (name, annot) in [
-        ("one annotation", None),
-        ("shared /AP", Some("16 0 R")),
-        ("shared /N", Some("<< /N 15 0 R >>")),
-    ] {
-        let (refs, annots) = many(annot);
+    let direct = format!("<< /N << {states}>> >>");
+    let cases = [
+        ("one annotation", listed("<< /N 15 0 R >>")),
+        ("one annotation, direct /AP and /N", listed(&direct)),
+        ("shared /AP", each(&|_| "16 0 R".to_string())),
+        ("shared /N", each(&|_| "<< /N 15 0 R >>".to_string())),
+        (
+            "/N through a chain each",
+            each(&|i| format!("<< /N {} 0 R >>", 3_000 + i)),
+        ),
+    ];
+    for (name, (refs, annots)) in cases {
         let mut extra = vec![
             (14, red.clone()),
             (15, format!("<< {states}>>")),

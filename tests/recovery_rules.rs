@@ -1903,3 +1903,54 @@ fn appearance_states_with_off_and_no_as() {
     assert_eq!(px(&render(&rec).unwrap(), 50, 50), (0, 255, 0));
     assert!(recovery_rules(&rec).is_empty());
 }
+
+#[test]
+fn shared_states_with_off_are_judged_once_in_recovery() {
+    // 300 annotations sharing one /N: /Off, one other live state, and
+    // 20 000 states referring to a null object. The rule reads the shared
+    // states once, not once per annotation (which exhausted the reference
+    // budget).
+    let nulls: String = (0..20_000).map(|i| format!("/U{i} 7 0 R ")).collect();
+    let refs: String = (0..300).map(|i| format!("{} 0 R ", 100 + i)).collect();
+    let mut objs = vec![
+        (1, b"<< /Type /Catalog /Pages 2 0 R >>".to_vec()),
+        (2, b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_vec()),
+        (
+            3,
+            format!(
+                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Resources << >> \
+                 /Contents 4 0 R /Annots [{refs}] >>"
+            )
+            .into_bytes(),
+        ),
+        (4, stream_obj("", b"")),
+        (
+            5,
+            stream_obj(
+                "/Type /XObject /Subtype /Form /BBox [0 0 10 10]",
+                b"1 0 0 rg 0 0 10 10 re f",
+            ),
+        ),
+        (
+            6,
+            format!("<< /Off 5 0 R {nulls}/Yes 5 0 R >>").into_bytes(),
+        ),
+        (7, b"null".to_vec()),
+    ];
+    objs.extend((0..300).map(|i| {
+        (
+            100 + i,
+            b"<< /Type /Annot /Subtype /Square /Rect [0 0 100 100] /AP << /N 6 0 R >> >>".to_vec(),
+        )
+    }));
+    let rec = Document::from_bytes_recovering(&build_pdf(&objs)).unwrap();
+    let r = render(&rec).unwrap();
+    assert_eq!(px(&r, 50, 50), (255, 255, 255));
+    assert_eq!(
+        recovery_rules(&rec)
+            .iter()
+            .filter(|r| **r == RecoveryRule::UnselectedAppearanceState)
+            .count(),
+        300
+    );
+}
