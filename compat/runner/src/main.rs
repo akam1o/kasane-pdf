@@ -150,7 +150,8 @@ struct FileResult {
     /// Render on a recovery-mode document (`Document::from_bytes_recovering`):
     /// the `render` stage itself when the strict parse failed and the
     /// xref was rebuilt, or a second attempt made after the strict render
-    /// failed with an error. Skipped when the strict render passed.
+    /// failed with an error (a limit included) or was refused as
+    /// unsupported. Skipped when the strict render passed.
     #[serde(default = "StageResult::not_run")]
     render_recovered: StageResult,
     /// The counted render used a reported approximation (a substituted
@@ -1585,12 +1586,14 @@ fn process_file(path: &Path, id: &str, category: &str, args: &Args) -> FileResul
         || !metrics.render_image_approximations.is_empty();
     // Recovered render: the render above already ran on a recovery-mode
     // document when the strict parse failed; otherwise, a strict render
-    // *error* (not an unsupported feature, not a limit) is retried on a
-    // recovery-mode document so the recovery rules can be measured —
-    // counted apart from the strict render, never in its place.
+    // error (a limit included) or unsupported feature is retried on a
+    // recovery-mode document so the recovery rules can be measured (some
+    // strict refusals are reported as unsupported, e.g. appearance states
+    // without /AS, rule R12) — counted apart from the strict render,
+    // never in its place.
     let render_recovered = if recovered {
         render.clone()
-    } else if render.class == Class::Error {
+    } else if matches!(render.class, Class::Error | Class::Unsupported) {
         let t3 = Instant::now();
         match Document::from_bytes_recovering(&data) {
             Ok(rdoc) => {
@@ -1626,7 +1629,7 @@ fn process_file(path: &Path, id: &str, category: &str, args: &Args) -> FileResul
             }
         }
     } else {
-        StageResult::skip("strict render passed or was unsupported")
+        StageResult::skip("strict render passed")
     };
     if rendered > 0 && render.class == Class::Pass {
         render.ms = t.elapsed().as_millis();
