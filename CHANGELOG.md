@@ -59,6 +59,11 @@ versions follow [Semantic Versioning](https://semver.org/).
   page. Type 3 redaction still refuses such a CMap.
 
 ### Changed
+- Rendering: an annotation's `/AS` given by reference is resolved as a
+  name, as Poppler, MuPDF and pdf.js read it (it was read as absent: the
+  annotation drew nothing, the state its `/V` named, or failed the page).
+  Check boxes and radio buttons drawn without an appearance stream read
+  it the same way. Redaction already resolved it.
 - Rendering: an annotation whose `/AP /N` has several states, no `/AS`
   and no `/Off` state draws nothing when it is not a widget, or is a
   widget whose field has no `/V` — as Poppler, MuPDF and pdf.js draw it

@@ -162,6 +162,12 @@ are on the [roadmap](architecture.md#roadmap).
   `/F` that is not an integer is read as 0 (no flags), as before.
   Poppler additionally treats every `/Text` annotation as NoRotate and
   NoZoom; kasane-pdf follows the annotation's own `/F`.
+- **`/AS` through a chain of references**: an annotation's `/AS` given by
+  reference is resolved as Poppler, MuPDF and pdf.js resolve it; through
+  a chain (a reference to an object that is itself a reference) kasane-pdf
+  follows the chain to the name, as MuPDF does, where Poppler and pdf.js
+  resolve one level and select no state (measured on synthetic files,
+  2026-12). kasane-pdf resolves chains this way everywhere.
 - **Appearance states without `/AS`**: an `/AP /N` with several states
   and no `/AS` is drawn as nothing only where Poppler, MuPDF and pdf.js
   agree (no `/Off` state; not a widget, or a widget whose field has no

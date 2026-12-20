@@ -5057,7 +5057,12 @@ impl<'a> Renderer<'a> {
                             // no /Off state and no /V, nothing is drawn
                             // (as Poppler, MuPDF and pdf.js draw it);
                             // else refuse.
-                            let named = ad.get(b"AS".as_slice()).and_then(|o| o.as_name());
+                            // /AS may be given by reference, resolved as
+                            // Poppler, MuPDF and pdf.js resolve it.
+                            let named: Option<Vec<u8>> = match ad.get(b"AS".as_slice()) {
+                                Some(o) => self.doc.deref(o)?.as_name().map(|n| n.to_vec()),
+                                None => None,
+                            };
                             // A null entry is an absent one (§7.3.7; a
                             // reference to an undefined object is null,
                             // §7.3.10): only the other states count.
@@ -5074,7 +5079,7 @@ impl<'a> Renderer<'a> {
                                 }
                             }
                             let key: Vec<u8> = match named {
-                                Some(k) => k.to_vec(),
+                                Some(k) => k,
                                 None if live.len() == 1 => live.remove(0),
                                 None => {
                                     let v = if subtype == b"Widget" {

@@ -439,7 +439,11 @@ pub(crate) fn synthesize(
         Kind::CheckBox | Kind::Radio => {
             // On when /AS names a non-Off state; without /AS, when /V
             // (the field value) names the widget's on-state.
-            let on = match widget.get(b"AS".as_slice()).and_then(|o| o.as_name()) {
+            let state = match widget.get(b"AS".as_slice()) {
+                Some(o) => doc.deref(o)?.as_name().map(|n| n.to_vec()),
+                None => None,
+            };
+            let on = match state {
                 Some(s) => s != b"Off",
                 None => match inherited(doc, widget, b"V")? {
                     Some(Object::Name(v)) => {

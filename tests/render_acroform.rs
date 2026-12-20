@@ -151,6 +151,17 @@ fn checkbox_and_radio_states() {
     // No /AS: the field value decides.
     let via_v = render(&pdf("", &[10], vec![(10, cb("", "/V /Yes", ""))])).unwrap();
     assert!(ink(&via_v, 60, 110, 90, 140) > 10);
+    // /AS by reference decides over /V.
+    let by_ref = render(&pdf(
+        "",
+        &[10],
+        vec![
+            (10, cb("/AS 11 0 R", "/V /Off", "")),
+            (11, b"/Yes".to_vec()),
+        ],
+    ))
+    .unwrap();
+    assert!(ink(&by_ref, 60, 110, 90, 140) > 10);
     // Radio: filled dot in the middle.
     let radio = b"<< /Type /Annot /Subtype /Widget /FT /Btn /Ff 32768 /T (r) /AS /A \
                   /Rect [50 50 100 100] /MK << /BC [0] >> >>"
