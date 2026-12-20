@@ -73,9 +73,11 @@ versions follow [Semantic Versioning](https://semver.org/).
   `/N` object once — references that chain to one object share a single
   copy — borrows direct ones in place, and lists the live states of each
   appearance state dictionary once (recovery rule R12 reads them from that
-  list). What it keeps is bounded (about 64 MB, then it starts again), so
-  objects that together exceed that bound, used in turn, are still read
-  again at each use, as before. The pre-scan for blend modes follows
+  list). What it keeps is bounded (about 64 MB, then it starts again); an
+  object read again after that is charged, estimated, to
+  `max_total_decoded_bytes`, so objects that together exceed the bound,
+  used in turn, fail the page with `LimitExceeded` once that budget is
+  spent instead of costing uses × size of work. The pre-scan for blend modes follows
   reference chains link by link, so aliases of one object are scanned once
   in each role they are read in. An annotation listed many times, or many
   annotations sharing one large state dictionary, directly or through

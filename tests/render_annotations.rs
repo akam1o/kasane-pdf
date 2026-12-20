@@ -3,7 +3,7 @@
 //! painting order, flags, and the refusals for appearances we would
 //! have to invent.
 
-use kasane_pdf::{extract_text, render_page, Document, Error, RenderOptions, TextOptions};
+use kasane_pdf::{extract_text, render_page, Document, Error, Limits, RenderOptions, TextOptions};
 
 /// Assemble a PDF from `(number, body)` pairs; object 1 is the catalog.
 fn pdf_objs(objs: &[(u32, String)]) -> Vec<u8> {
@@ -687,5 +687,40 @@ fn shared_states_case(value: &str) {
         let r = render(&pdf).unwrap_or_else(|e| panic!("{name}: {e:?}"));
         assert_eq!(px(&r, 100, 100), WHITE, "{name}");
         assert!(t.elapsed().as_secs() < 20, "{name}: {:?}", t.elapsed());
+    }
+}
+
+#[test]
+fn annotations_read_again_are_charged_to_the_decoded_budget() {
+    // Two hidden annotations, each about 38 MB once parsed (two arrays of
+    // 600 000 numbers), listed in turn: together they exceed what the
+    // page keeps of its annotations, so each use reads one again. That is
+    // charged like a repeated decode and ends at the budget, not after
+    // uses × size of work. One of them listed as often is read once.
+    let numbers = "0 ".repeat(600_000);
+    let big = |n: u32| {
+        (
+            n,
+            format!(
+                "<< /Type /Annot /Subtype /Square /F 2 /Rect [0 0 200 200] \
+                 /A [{numbers}] /B [{numbers}] >>"
+            ),
+        )
+    };
+    let limits = Limits::default().with_max_total_decoded_bytes(256 << 20);
+    let draw = |annots: String| {
+        let pdf = page_pdf("", annots.trim_end(), &[big(10), big(11)]);
+        let doc = Document::from_bytes_with_limits(&pdf, limits.clone()).unwrap();
+        let t = std::time::Instant::now();
+        let r = render_page(&doc, &doc.pages()[0], &RenderOptions::default());
+        assert!(t.elapsed().as_secs() < 60, "{:?}", t.elapsed());
+        r
+    };
+    if let Err(e) = draw("10 0 R ".repeat(200)) {
+        panic!("{e:?}");
+    }
+    match draw("10 0 R 11 0 R ".repeat(100)) {
+        Err(Error::LimitExceeded { limit, .. }) => assert_eq!(limit, "max_total_decoded_bytes"),
+        other => panic!("{:?}", other.map(|_| ())),
     }
 }

@@ -2019,7 +2019,7 @@ impl std::ops::Deref for Held<'_> {
 
 /// What [`ObjectCache`] may hold, estimated, before it is emptied: it is
 /// a memo (resolving again gives the same object), so emptying it costs
-/// only a later read.
+/// only a later read, charged to `max_total_decoded_bytes`.
 const OBJECT_CACHE_BYTES: usize = 64 << 20;
 
 /// Indirect objects read once each, for one page's annotations, and the
@@ -2038,6 +2038,11 @@ struct ObjectCache {
     live: HashMap<(u8, IndirectRef), Rc<Vec<Vec<u8>>>>,
     /// Estimated bytes held.
     held: usize,
+    /// Every chain end resolved, kept when the cache is emptied: one read
+    /// again is charged to `max_total_decoded_bytes`, as a decode
+    /// repeated is, so objects that together exceed the bound, used in
+    /// turn, cost no more than that budget.
+    read: std::collections::HashSet<IndirectRef>,
 }
 
 impl ObjectCache {
@@ -2123,7 +2128,11 @@ fn deref_cached<'a>(
             }
             v => {
                 let v = Rc::new(v);
-                if cache.admit(approx_bytes(&v)) {
+                let bytes = approx_bytes(&v);
+                if !cache.read.insert(cur) {
+                    doc.charge_decoded(bytes as u64)?;
+                }
+                if cache.admit(bytes) {
                     cache.objects.insert(cur, v.clone());
                     for c in chain {
                         cache.ends.insert(c, cur);
