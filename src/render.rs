@@ -5059,10 +5059,7 @@ impl<'a> Renderer<'a> {
                             // else refuse.
                             // /AS may be given by reference, resolved as
                             // Poppler, MuPDF and pdf.js resolve it.
-                            let named: Option<Vec<u8>> = match ad.get(b"AS".as_slice()) {
-                                Some(o) => self.doc.deref(o)?.as_name().map(|n| n.to_vec()),
-                                None => None,
-                            };
+                            let named = crate::acroform::appearance_state(self.doc, ad)?;
                             // A null entry is an absent one (§7.3.7; a
                             // reference to an undefined object is null,
                             // §7.3.10): only the other states count.

@@ -167,7 +167,9 @@ are on the [roadmap](architecture.md#roadmap).
   a chain (a reference to an object that is itself a reference) kasane-pdf
   follows the chain to the name, as MuPDF does, where Poppler and pdf.js
   resolve one level and select no state (measured on synthetic files,
-  2026-12). kasane-pdf resolves chains this way everywhere.
+  2026-12). kasane-pdf resolves chains this way everywhere. An `/AS` that
+  does not resolve (a reference cycle, a broken object) selects no state,
+  as in the three readers.
 - **Appearance states without `/AS`**: an `/AP /N` with several states
   and no `/AS` is drawn as nothing only where Poppler, MuPDF and pdf.js
   agree (no `/Off` state; not a widget, or a widget whose field has no

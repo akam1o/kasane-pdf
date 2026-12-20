@@ -165,7 +165,8 @@ fn probe_annotation(
                     || (!ad.contains_key(b"V".as_slice())
                         && !ad.contains_key(b"Parent".as_slice())));
             // The renderer takes /AS as a name, direct or by reference;
-            // anything else (a string, a number) selects no state.
+            // anything else (a string, a number, an /AS that does not
+            // resolve) selects no state.
             let selected = ad
                 .get(b"AS".as_slice())
                 .and_then(|o| doc.deref(o).ok())

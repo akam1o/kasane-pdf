@@ -616,4 +616,23 @@ fn appearance_state_by_reference() {
         .unwrap(),
         green
     );
+    // A reference cycle selects no state; the page still renders.
+    assert_eq!(
+        draw(
+            "/Subtype /Square /AS 20 0 R",
+            "/A 15 0 R /B 14 0 R",
+            &[(20, "20 0 R")]
+        )
+        .unwrap(),
+        WHITE
+    );
+    assert_eq!(
+        draw(
+            "/Subtype /Square /AS 20 0 R",
+            "/A 15 0 R /B 14 0 R",
+            &[(20, "21 0 R"), (21, "20 0 R")]
+        )
+        .unwrap(),
+        WHITE
+    );
 }
