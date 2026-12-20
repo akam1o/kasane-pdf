@@ -2,9 +2,11 @@
 //! (`Limits`: every stream an operation decodes), JPX ones included:
 //! the decoder's output — colour samples and, when the codestream has
 //! one, its alpha plane — is checked against what is left of the budget
-//! before the decode and charged after it; every decode is paid, a
-//! repeated one again (no image cache; a DeviceCMYK group's two passes
-//! decode their images twice). Synthetic documents only.
+//! before the decode and charged after it, or what the decode read when
+//! that is more (a small JPX image's codestream is larger than its
+//! samples); every decode is paid, a repeated one again (no image cache;
+//! a DeviceCMYK group's two passes decode their images twice). Synthetic
+//! documents only.
 
 mod common;
 
@@ -106,14 +108,18 @@ const DO: &str = "q 4 0 0 4 0 0 cm /A Do Q ";
 #[test]
 fn a_jpx_image_costs_its_samples() {
     // 4 × 4 RGB: 48 bytes; RGBA: 48 + 16 (the alpha plane the decoder
-    // delivers, used or not).
+    // delivers, used or not) — or the codestream read, when larger.
     for (data, extra, bytes) in [
         (RGB_J2K, "", 48),
         (RGBA_JP2, "", 64),
         (RGBA_JP2, "/SMaskInData 1", 64),
     ] {
         let (pdf, content) = page(DO, &[("A", jpx(extra, data))], "");
-        assert_eq!(threshold(&pdf), content + bytes, "{extra}");
+        assert_eq!(
+            threshold(&pdf),
+            content + bytes.max(data.len() as u64),
+            "{extra}"
+        );
     }
 }
 
@@ -138,14 +144,18 @@ fn soft_masks_cost_their_samples() {
     );
     let (pdf, content) = page(DO, &[("A", img), ("M", smask)], "");
     assert_eq!(threshold(&pdf), content + 48 + 16);
-    // A JPX soft mask (4 × 4 grey codestream): 16 bytes too.
+    // A JPX soft mask (4 × 4 grey codestream): 16 bytes, or its
+    // codestream when larger.
     let img = stream_obj(
         "/Type /XObject /Subtype /Image /Width 4 /Height 4 /ColorSpace /DeviceRGB /BitsPerComponent 8 \
          /SMask 11 0 R",
         &[200u8; 48],
     );
     let (pdf, content) = page(DO, &[("A", img), ("M", jpx("", GRAY_J2K))], "");
-    assert_eq!(threshold(&pdf), content + 48 + 16);
+    assert_eq!(
+        threshold(&pdf),
+        content + 48 + 16.max(GRAY_J2K.len() as u64)
+    );
 }
 
 #[test]
@@ -232,10 +242,11 @@ fn every_decode_is_paid_images_and_repeats() {
         &[("A", jpx("", RGB_J2K)), ("B", raw_rgb())],
         "",
     );
-    assert_eq!(threshold(&pdf), content + 48 + 48);
+    let j = 48.max(RGB_J2K.len() as u64);
+    assert_eq!(threshold(&pdf), content + j + 48);
     let three = DO.repeat(3);
     let (pdf, content) = page(&three, &[("A", jpx("", RGB_J2K))], "");
-    assert_eq!(threshold(&pdf), content + 3 * 48);
+    assert_eq!(threshold(&pdf), content + 3 * j);
     let (pdf, content) = page(&three, &[("A", raw_rgb())], "");
     assert_eq!(threshold(&pdf), content + 3 * 48);
 }
@@ -246,9 +257,10 @@ fn the_passes_of_a_cmyk_group_decode_and_pay_twice() {
     let group = "/Group << /S /Transparency /CS /DeviceCMYK /I true >>";
     let (rgb, content) = page(&draws, &[("A", jpx("", RGB_J2K))], "");
     let (cmyk, _) = page(&draws, &[("A", jpx("", RGB_J2K))], group);
-    assert_eq!(threshold(&rgb), content + 48);
+    let j = 48.max(RGB_J2K.len() as u64);
+    assert_eq!(threshold(&rgb), content + j);
     // The content is decoded once; both passes decode the image.
-    assert_eq!(threshold(&cmyk), content + 2 * 48);
+    assert_eq!(threshold(&cmyk), content + 2 * j);
 }
 
 #[test]

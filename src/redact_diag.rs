@@ -862,6 +862,9 @@ pub(crate) struct DiagWalker<'a> {
     form_path: Vec<FormFrame>,
     xobject_depth: u32,
     xobject_invocations: u64,
+    /// XObjects read once each for the walk; one read again is charged
+    /// (`render::ObjectCache`).
+    xobjects: crate::render::ObjectCache,
     xobject_stack: Vec<IndirectRef>,
     op_index: usize,
     /// Path being built — bounds accumulation in user space plus
@@ -1061,6 +1064,7 @@ impl<'a> DiagWalker<'a> {
             form_path: Vec::new(),
             xobject_depth: 0,
             xobject_invocations: 0,
+            xobjects: Default::default(),
             xobject_stack: Vec::new(),
             op_index: 0,
             path_bounds: None,
@@ -3551,18 +3555,16 @@ impl<'a> DiagWalker<'a> {
                 ))
             })?;
         let entry_ref = entry.as_ref();
-        let obj = self.doc.deref(&entry)?;
+        let obj = crate::render::deref_cached(self.doc, &mut self.xobjects, &entry)?;
         let (dict, raw) = obj.as_stream().ok_or_else(|| {
             Error::Structure(format!(
                 "/XObject /{} is not a stream",
                 String::from_utf8_lossy(name)
             ))
         })?;
-        let dict = dict.clone();
-        let raw = raw.to_vec();
         match dict.get(b"Subtype".as_slice()).and_then(|o| o.as_name()) {
-            Some(b"Form") => self.do_form(&dict, &raw, name, entry_ref),
-            Some(b"Image") => self.do_image(&dict, name, entry_ref),
+            Some(b"Form") => self.do_form(dict, raw, name, entry_ref),
+            Some(b"Image") => self.do_image(dict, name, entry_ref),
             Some(other) => {
                 self.push_blocker(Blocker {
                     site: Some(self.site()),

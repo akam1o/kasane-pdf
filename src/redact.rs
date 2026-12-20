@@ -1210,21 +1210,41 @@ pub(crate) fn drawn_xobjects(
     );
     // Enter form or image `r`, invoked under `res` (owned by `owner`,
     // None for the page) at `depth`: record it, and return a form's
-    // content to walk — once per resources it resolves against.
+    // content to walk — once per resources it resolves against. `kinds`
+    // remembers what each object is (`None` not a form, else whether it
+    // has its own resources), so a repeated draw is settled without
+    // reading the object again.
     let enter = |r: IndirectRef,
                  res: &Object,
                  owner: Option<IndirectRef>,
                  depth: usize,
                  page: usize,
                  drawn: &mut HashMap<IndirectRef, BTreeSet<usize>>,
-                 seen: &mut HashSet<(IndirectRef, Option<IndirectRef>)>|
+                 seen: &mut HashSet<(IndirectRef, Option<IndirectRef>)>,
+                 kinds: &mut HashMap<IndirectRef, Option<bool>>|
      -> Result<Option<Frame>, Error> {
-        drawn.entry(r).or_default().insert(page);
+        let first_on_page = drawn.entry(r).or_default().insert(page);
+        match kinds.get(&r) {
+            Some(None) if !first_on_page => return Ok(None),
+            Some(Some(own)) if seen.contains(&(r, if *own { None } else { owner })) => {
+                return Ok(None)
+            }
+            _ => {}
+        }
         let obj = out.resolve(r)?;
         let Object::Stream { dict, data } = &obj else {
+            kinds.insert(r, None);
             return Ok(None);
         };
-        if dict.get(b"Subtype".as_slice()).and_then(|s| s.as_name()) == Some(b"Image") {
+        let form = dict.get(b"Subtype".as_slice()).and_then(|s| s.as_name()) != Some(b"Image");
+        kinds.insert(
+            r,
+            form.then(|| {
+                dict.get(b"Resources".as_slice())
+                    .is_some_and(|o| !matches!(o, Object::Null))
+            }),
+        );
+        if !form {
             // Its masks are drawn with it.
             for key in [b"SMask".as_slice(), b"Mask"] {
                 if let Some(Object::Ref(m)) = dict.get(key) {
@@ -1261,6 +1281,7 @@ pub(crate) fn drawn_xobjects(
         }))
     };
     let mut drawn: HashMap<IndirectRef, BTreeSet<usize>> = HashMap::new();
+    let mut kinds: HashMap<IndirectRef, Option<bool>> = HashMap::new();
     for (i, page) in out.pages().iter().enumerate() {
         let res = page
             .resources()
@@ -1283,7 +1304,7 @@ pub(crate) fn drawn_xobjects(
         // Annotation appearances: their own resources, else none.
         for r in appearance_streams(out, page)? {
             let empty = Object::Dict(Dict::new());
-            if let Some(f) = enter(r, &empty, Some(r), 0, i, &mut drawn, &mut seen)? {
+            if let Some(f) = enter(r, &empty, Some(r), 0, i, &mut drawn, &mut seen, &mut kinds)? {
                 stack.push(f);
             }
         }
@@ -1295,7 +1316,8 @@ pub(crate) fn drawn_xobjects(
                 let Some(Object::Ref(r)) = out.resolve_resource_raw(&res, "XObject", name)? else {
                     continue;
                 };
-                if let Some(f) = enter(r, &res, owner, depth, i, &mut drawn, &mut seen)? {
+                if let Some(f) = enter(r, &res, owner, depth, i, &mut drawn, &mut seen, &mut kinds)?
+                {
                     stack.push(f);
                 }
             }

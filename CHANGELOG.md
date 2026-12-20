@@ -69,6 +69,16 @@ versions follow [Semantic Versioning](https://semver.org/).
   page. Type 3 redaction still refuses such a CMap.
 
 ### Changed
+- Rendering, text extraction and the redaction walk read each XObject
+  once per painting (through the same bounded cache as annotations; one
+  read again after it was emptied, or too large to keep, is charged to
+  `max_total_decoded_bytes`), and finding which XObjects the pages draw
+  reads each once. A decode is charged the larger of what it read and
+  what it delivered, so stream data that decodes to almost nothing (a
+  padded ASCIIHex stream) is charged its reading at each draw. An
+  XObject drawn many times cost a read of its data at each draw before
+  (9 000 draws of a 32 MB image: 19 s to extract the text, 26 s for
+  `diagnose_redaction`; now milliseconds).
 - Rendering: the pre-scan for blend modes follows resources nested no
   deeper than `max_xobject_depth`, the depth the renderer draws; deeper
   nesting takes the transparent page backdrop, which is always correct.
