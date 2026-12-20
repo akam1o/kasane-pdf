@@ -338,6 +338,40 @@ fn a_blend_mode_reached_through_nested_forms_or_an_appearance_is_found() {
 }
 
 #[test]
+fn resources_nested_beyond_the_form_depth_limit_render_correctly() {
+    // Forms nested deeper than `max_xobject_depth` in the resources: the
+    // scan stops there and takes the transparent backdrop, which shows
+    // the same page.
+    let levels = 200;
+    let objects = (0..levels)
+        .map(|i| {
+            let res = if i + 1 < levels {
+                format!("/Resources << /XObject << /X {} 0 R >> >>", 11 + i)
+            } else {
+                String::new()
+            };
+            (
+                10 + i,
+                stream_obj(
+                    &format!("/Type /XObject /Subtype /Form /BBox [0 0 1 1] {res}"),
+                    b"",
+                ),
+            )
+        })
+        .collect();
+    let content = format!("{} {} {} rg 2 2 6 6 re f", CS[0], CS[1], CS[2]);
+    let pdf = bare_page_pdf(
+        "/Resources << /XObject << /X 10 0 R >> >>",
+        &content,
+        objects,
+    );
+    let doc = Document::from_bytes(&pdf).unwrap();
+    let got = rgb_at(&doc, 5, 5);
+    assert!(close(got, CS), "got {got:.3?}, want {CS:.3?}");
+    assert_eq!(rgb_at(&doc, 0, 0), [1.0, 1.0, 1.0]);
+}
+
+#[test]
 fn the_blend_scan_adds_no_warning() {
     // A hidden annotation whose appearance is an undefined object: the
     // renderer never reaches it, so rendering must not warn about it —
