@@ -5134,7 +5134,7 @@ impl<'a> Renderer<'a> {
                                                 rule:
                                                     crate::RecoveryRule::UnselectedAppearanceState,
                                                 detail: if off {
-                                                    "button without /V: /Off drawn".into()
+                                                    "check box or radio button without /V: /Off drawn".into()
                                                 } else {
                                                     "nothing drawn".into()
                                                 },

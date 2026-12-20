@@ -1830,6 +1830,30 @@ fn appearance_states_with_off_and_no_as() {
             (255, 255, 255),
         ),
         (
+            "push button",
+            with("", "/Subtype /Widget /FT /Btn /Ff 65536 /T (p)", &[]),
+            (255, 255, 255),
+        ),
+        (
+            "choice field",
+            with("", "/Subtype /Widget /FT /Ch /T (c)", &[]),
+            (255, 255, 255),
+        ),
+        (
+            "widget without /FT",
+            with("", "/Subtype /Widget /T (w)", &[]),
+            (255, 255, 255),
+        ),
+        (
+            "check box under /NeedAppearances by reference",
+            with(
+                "/AcroForm << /Fields [5 0 R] /NeedAppearances 9 0 R >>",
+                "/Subtype /Widget /FT /Btn /T (c)",
+                &[(9, b"true".to_vec())],
+            ),
+            (255, 255, 255),
+        ),
+        (
             "check box whose /V names no state",
             with("", "/Subtype /Widget /FT /Btn /T (c) /V /Zzz", &[]),
             (255, 0, 0),
@@ -1862,10 +1886,13 @@ fn appearance_states_with_off_and_no_as() {
         }
     }
     // Still refused in recovery: a /V that is not a name or string.
-    let rec =
-        Document::from_bytes_recovering(&with("", "/Subtype /Widget /FT /Ch /T (c) /V [(A)]", &[]))
-            .unwrap();
-    assert!(render(&rec).is_err());
+    for annot in [
+        "/Subtype /Widget /FT /Ch /T (c) /V [(A)]",
+        "/Subtype /Widget /FT /Btn /T (c) /V 1",
+    ] {
+        let rec = Document::from_bytes_recovering(&with("", annot, &[])).unwrap();
+        assert!(render(&rec).is_err(), "{annot}");
+    }
     // An /AS naming a state: no rule.
     let rec = Document::from_bytes_recovering(&with(
         "",

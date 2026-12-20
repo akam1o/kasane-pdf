@@ -257,11 +257,11 @@ pub enum RecoveryRule {
     /// An annotation whose `/AP /N` has two or more states, one of them
     /// `/Off`, no `/AS` naming a state and (a widget) no field `/V` —
     /// drawn differently by the readers, so refused in strict mode — is
-    /// drawn as two of Poppler, MuPDF and pdf.js draw it: a button
-    /// (`/FT /Btn`) draws `/Off`, as Poppler and pdf.js (MuPDF draws
+    /// drawn as two of Poppler, MuPDF and pdf.js draw it: a check box or
+    /// radio button draws `/Off`, as Poppler and pdf.js (MuPDF draws
     /// nothing; with `/NeedAppearances` all three draw nothing, and so
-    /// does kasane-pdf); any other annotation draws nothing, as MuPDF and
-    /// pdf.js (Poppler draws `/Off`). The one rule adopted from a
+    /// does kasane-pdf); any other annotation, a push button included,
+    /// draws nothing, as MuPDF and pdf.js (Poppler draws `/Off`). The one rule adopted from a
     /// majority, not a shared, reading. Region redaction refuses such a
     /// document.
     UnselectedAppearanceState,

@@ -90,10 +90,10 @@ impl FormDefaults {
             return Err(Error::Structure("/AcroForm is not a dictionary".into()));
         };
         Ok(FormDefaults {
-            need_appearances: d
-                .get(b"NeedAppearances".as_slice())
-                .and_then(|o| o.as_bool())
-                .unwrap_or(false),
+            need_appearances: match d.get(b"NeedAppearances".as_slice()) {
+                Some(o) => doc.deref(o)?.as_bool().unwrap_or(false),
+                None => false,
+            },
             dr: d.get(b"DR".as_slice()).map(|o| doc.deref(o)).transpose()?,
             da: match d.get(b"DA".as_slice()).map(|o| doc.deref(o)).transpose()? {
                 Some(Object::String(s)) => Some(s),
@@ -680,7 +680,8 @@ pub(crate) fn appearance_state(doc: &Document, annot: &Dict) -> Result<Option<Ve
 /// draws.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum UnselectedState {
-    /// The `/Off` state (a button without `/V`, as Poppler and pdf.js).
+    /// The `/Off` state (a check box or radio button without `/V`, as
+    /// Poppler and pdf.js).
     Off,
     /// Nothing (as MuPDF and pdf.js; Poppler draws `/Off`).
     Nothing,
@@ -690,36 +691,44 @@ pub(crate) enum UnselectedState {
 /// an annotation whose `/AP /N` is the state dictionary `states`, what it
 /// draws when it has no `/AS` naming a state, two or more live (non-null)
 /// states, one of them `/Off`, and (a widget) no field `/V` — the case
-/// Poppler, MuPDF and pdf.js draw differently. A button draws `/Off`
-/// (unless the form sets `/NeedAppearances`, where all three draw
-/// nothing); any other annotation draws nothing. `None` when the rule
-/// does not apply. Region redaction refuses a document where it does.
+/// Poppler, MuPDF and pdf.js draw differently. A check box or radio
+/// button draws `/Off` (unless the form sets `/NeedAppearances`, where
+/// all three draw nothing); any other annotation, a push button included,
+/// draws nothing. `None` when the rule does not apply. Region redaction
+/// refuses a document where it does.
 pub(crate) fn unselected_state(
     doc: &Document,
     annot: &Dict,
     states: &Dict,
     need_appearances: bool,
 ) -> Result<Option<UnselectedState>, Error> {
-    if appearance_state(doc, annot)?.is_some() {
+    // The cheap tests first: a redaction scans every annotation.
+    if states.len() < 2 || !states.contains_key(b"Off".as_slice()) {
         return Ok(None);
     }
-    let (mut live, mut off) = (0usize, false);
-    for (k, v) in states.iter() {
-        if !matches!(doc.deref(v)?, Object::Null) {
-            live += 1;
-            off |= k == b"Off";
-        }
-    }
-    if live < 2 || !off {
+    if appearance_state(doc, annot)?.is_some() {
         return Ok(None);
     }
     let widget = annot.get(b"Subtype".as_slice()).and_then(|o| o.as_name()) == Some(b"Widget");
     if widget && has_field_value(doc, annot)? {
         return Ok(None);
     }
-    let button =
-        widget && matches!(inherited(doc, annot, b"FT")?, Some(Object::Name(n)) if n == b"Btn");
-    Ok(Some(if button && !need_appearances {
+    if matches!(doc.deref(&states[b"Off".as_slice()])?, Object::Null) {
+        return Ok(None);
+    }
+    // Another live state beside /Off (stopping at the first).
+    let mut other = false;
+    for (k, v) in states.iter() {
+        if k != b"Off" && !matches!(doc.deref(v)?, Object::Null) {
+            other = true;
+            break;
+        }
+    }
+    if !other {
+        return Ok(None);
+    }
+    let toggle = widget && matches!(kind_of(doc, annot)?, Some(Kind::CheckBox | Kind::Radio));
+    Ok(Some(if toggle && !need_appearances {
         UnselectedState::Off
     } else {
         UnselectedState::Nothing

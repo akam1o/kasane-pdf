@@ -40,7 +40,7 @@ together with its cases there (R0 in
 | `FlateChecksumIgnored` (R9) | a Flate stream read through the document or as image data whose deflate data is complete but whose Adler-32 checksum is wrong, missing or partial | decoded as written | allowed when the redaction rewrites every such stream (a page's content, a form it edits); refused when the output would copy one unchanged |
 | `IgnoredShowWithoutFont` (R10) | a `Tj` or `TJ` in a text object before any `Tf` | shows nothing, moves nothing | refused |
 | `IgnoredInvalidAcroForm` (R11) | a catalog `/AcroForm` that is not a dictionary, or refers to null or an undefined object | read as absent | refused |
-| `UnselectedAppearanceState` (R12) | an annotation whose `/AP /N` has two or more states, one `/Off`, no `/AS` naming a state and (a widget) no field `/V` | a button: `/Off` (nothing under `/NeedAppearances`); anything else: nothing — the reading two of the three readers share | refused |
+| `UnselectedAppearanceState` (R12) | an annotation whose `/AP /N` has two or more states, one `/Off`, no `/AS` naming a state and (a widget) no field `/V` | a check box or radio button: `/Off` (nothing under `/NeedAppearances`); anything else: nothing — the reading two of the three readers share | refused |
 
 ## R1 — operators with the wrong number of operands
 
@@ -421,22 +421,30 @@ three readers draw nothing, and so does strict mode.)
 
 **Readers disagree; two of three share a reading.** Measured with
 Poppler 26.10, MuPDF 1.28 and pdf.js on synthetic files (2026-12):
-- a button (`/FT /Btn`; measured: check boxes and radio kids): Poppler and
-  pdf.js draw `/Off`, MuPDF draws nothing; under `/NeedAppearances` all
-  three draw nothing;
-- any other annotation (measured: non-widgets and text fields): MuPDF
-  and pdf.js draw nothing, Poppler draws `/Off`.
+- a check box or radio button (`/FT /Btn` without the push-button flag;
+  measured: check boxes and radio kids): Poppler and pdf.js draw `/Off`,
+  MuPDF draws nothing; under `/NeedAppearances` (direct or by reference)
+  all three draw nothing;
+- any other annotation (measured: non-widgets, push buttons, text,
+  list, combo and signature fields, widgets without `/FT`): MuPDF and
+  pdf.js draw nothing, Poppler draws `/Off`.
 State order, `/D` and `/R`, and the presence of `/AcroForm` change none
 of this. This is the first rule adopted from a majority reading rather
 than a shared one (a decision for this case, 2026-12); the
 alternative is the refusal strict mode keeps.
 
-**Recovery mode.** A button draws its `/Off` appearance, or nothing
-under `/NeedAppearances`; any other annotation draws nothing.
-`UnselectedAppearanceState` is recorded for each such annotation. A
-widget with a `/V` is not this rule (a name or string is read as
-before; another type stays an error).
+**Recovery mode.** A check box or radio button draws its `/Off`
+appearance, or nothing under `/NeedAppearances`; any other annotation
+draws nothing. `UnselectedAppearanceState` is recorded for each such
+annotation. A widget with a `/V` is not this rule (a name or string is
+read as before; another type stays an error). A `/Subtype` given by
+reference is not read as a widget's (as everywhere in kasane-pdf's
+annotation drawing), so such a check box draws nothing, where Poppler
+and pdf.js draw `/Off`.
 
-**Region redaction** refuses such a document, before any step: the
-drawn state is one reader's choice against another's, and the output,
-which keeps the annotation, would not render in strict mode.
+**Region redaction** (`redact`) refuses such a document, before any
+step, wherever the annotation is: the drawn state is one reader's
+choice against another's, and the output, which keeps the annotation,
+would not render in strict mode. As with R11, the region and text
+removal editors are not given this check: they already refuse a page
+they edit that has `/Annots`.

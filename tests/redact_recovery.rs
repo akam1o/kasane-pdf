@@ -1117,6 +1117,61 @@ fn appearance_states_with_off_and_no_as() {
             Refused("appearance state recovery chose"),
         ),
     );
+    // On another page than the one redacted, with /Annots, /AP and /N
+    // given by reference: refused all the same (the output keeps it).
+    case(
+        "check box with /Off and no /AS on page 2",
+        |v| {
+            let mut objs = vec![
+                (1, b"<< /Type /Catalog /Pages 2 0 R >>".to_vec()),
+                (
+                    2,
+                    b"<< /Type /Pages /Kids [3 0 R 8 0 R] /Count 2 >>".to_vec(),
+                ),
+                (
+                    3,
+                    b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] \
+                      /Resources << /Font << /F1 20 0 R >> >> /Contents 4 0 R >>"
+                        .to_vec(),
+                ),
+                (4, stream_obj("", format!("{} {KEPT}", shown(v)).as_bytes())),
+                (
+                    5,
+                    b"<< /Type /Annot /Subtype /Widget /FT /Btn /T (c) \
+                      /Rect [150 150 190 190] /AP 10 0 R >>"
+                        .to_vec(),
+                ),
+                (
+                    6,
+                    stream_obj(
+                        "/Type /XObject /Subtype /Form /BBox [0 0 40 40]",
+                        b"1 0 0 rg 0 0 40 40 re f",
+                    ),
+                ),
+                (
+                    7,
+                    stream_obj(
+                        "/Type /XObject /Subtype /Form /BBox [0 0 40 40]",
+                        b"0 1 0 rg 0 0 40 40 re f",
+                    ),
+                ),
+                (
+                    8,
+                    b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] \
+                      /Resources << >> /Contents 12 0 R /Annots 9 0 R >>"
+                        .to_vec(),
+                ),
+                (9, b"[5 0 R]".to_vec()),
+                (10, b"<< /N 11 0 R >>".to_vec()),
+                (11, b"<< /Off 6 0 R /Yes 7 0 R >>".to_vec()),
+                (12, stream_obj("", b"")),
+            ];
+            objs.extend(font_objs());
+            build_pdf(&objs)
+        },
+        strict(true, Redacted),
+        recovery(true, &[], Refused("appearance state recovery chose")),
+    );
 }
 
 #[test]

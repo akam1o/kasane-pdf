@@ -27,9 +27,10 @@ versions follow [Semantic Versioning](https://semver.org/).
   one of them `/Off`, with no `/AS` naming a state and (a widget) no
   field `/V` — which Poppler, MuPDF and pdf.js draw differently, and
   strict mode refuses — is drawn as two of them draw it
-  (`RecoveryRule::UnselectedAppearanceState`): a button draws `/Off`, as
-  Poppler and pdf.js (nothing under `/NeedAppearances`, as all three);
-  any other annotation draws nothing, as MuPDF and pdf.js. The first rule
+  (`RecoveryRule::UnselectedAppearanceState`): a check box or radio
+  button draws `/Off`, as Poppler and pdf.js (nothing under
+  `/NeedAppearances`, as all three); any other annotation, a push button
+  included, draws nothing, as MuPDF and pdf.js. The first rule
   adopted from a majority rather than a shared reading. Redaction refuses
   such a document (`docs/recovery-mode.md`, R12).
 - Rendering: a soft mask's `/Matte` (ISO 32000-1 §11.6.5.3) is read: the
@@ -68,6 +69,9 @@ versions follow [Semantic Versioning](https://semver.org/).
   page. Type 3 redaction still refuses such a CMap.
 
 ### Changed
+- Rendering: an `/AcroForm /NeedAppearances` given by reference is
+  resolved (it was read as false), so variable-text fields under it are
+  regenerated, as when it is direct.
 - Rendering: an annotation's `/AS` given by reference is resolved as a
   name, as Poppler, MuPDF and pdf.js read it (it was read as absent: the
   annotation drew nothing, the state its `/V` named, or failed the page).
