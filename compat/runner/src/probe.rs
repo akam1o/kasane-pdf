@@ -164,7 +164,9 @@ fn probe_annotation(
                 && (subtype != b"Widget"
                     || (!ad.contains_key(b"V".as_slice())
                         && !ad.contains_key(b"Parent".as_slice())));
-            if ad.get(b"AS".as_slice()).is_none()
+            // The renderer takes /AS only as a direct name; anything
+            // else (a reference, a string) selects no state.
+            if ad.get(b"AS".as_slice()).and_then(|o| o.as_name()).is_none()
                 && states.len() != 1
                 && !has_value
                 && !draws_nothing
@@ -683,6 +685,14 @@ mod tests {
             "<< /Type /Annot /Subtype /Widget /FT /Btn /Rect [0 0 9 9] {ap} >>"
         ));
         assert!(probe_document(&doc, 1).causes.is_empty());
+        // An /AS that is not a direct name selects no state.
+        for a_s in ["/AS 7 0 R", "/AS (A)"] {
+            let doc = with_annot(&format!(
+                "<< /Type /Annot /Subtype /Square /Rect [0 0 9 9] {a_s} \
+                 /AP << /N << /A 5 0 R /Off 5 0 R >> >> >>"
+            ));
+            assert!(!probe_document(&doc, 1).causes.is_empty(), "{a_s}");
+        }
         // A value that is not a name or string, or a parent's (not
         // followed): recorded.
         for extra in ["/V [(A)]", "/Parent 6 0 R"] {
