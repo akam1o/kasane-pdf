@@ -636,3 +636,54 @@ fn appearance_state_by_reference() {
         WHITE
     );
 }
+
+/// An annotation listed 2 000 times, and 2 000 annotations sharing one
+/// /AP or one /N, of 20 000 states (no /AS, none /Off; the states given
+/// by reference, or directly): the page reads each shared object once,
+/// so it costs what one annotation costs.
+#[test]
+fn shared_appearance_states_are_read_once() {
+    for value in ["14 0 R", "1"] {
+        shared_states_case(value);
+    }
+}
+
+fn shared_states_case(value: &str) {
+    let states: String = (0..20_000).map(|i| format!("/S{i} {value} ")).collect();
+    let red = stream(
+        "/Type /XObject /Subtype /Form /BBox [0 0 10 10]",
+        "1 0 0 rg 0 0 10 10 re f",
+    );
+    let square =
+        |ap: &str| format!("<< /Type /Annot /Subtype /Square /Rect [0 0 200 200] /AP {ap} >>");
+    let many = |annot: Option<&str>| -> (String, Vec<(u32, String)>) {
+        match annot {
+            None => (
+                "10 0 R ".repeat(2_000),
+                vec![(10, square("<< /N 15 0 R >>"))],
+            ),
+            Some(ap) => (
+                (0..2_000).map(|i| format!("{} 0 R ", 100 + i)).collect(),
+                (0..2_000).map(|i| (100 + i, square(ap))).collect(),
+            ),
+        }
+    };
+    for (name, annot) in [
+        ("one annotation", None),
+        ("shared /AP", Some("16 0 R")),
+        ("shared /N", Some("<< /N 15 0 R >>")),
+    ] {
+        let (refs, annots) = many(annot);
+        let mut extra = vec![
+            (14, red.clone()),
+            (15, format!("<< {states}>>")),
+            (16, "<< /N 15 0 R >>".to_string()),
+        ];
+        extra.extend(annots);
+        let pdf = page_pdf("0 0 1 rg 0 0 20 20 re f", refs.trim_end(), &extra);
+        let t = std::time::Instant::now();
+        let r = render(&pdf).unwrap_or_else(|e| panic!("{name}: {e:?}"));
+        assert_eq!(px(&r, 100, 100), WHITE, "{name}");
+        assert!(t.elapsed().as_secs() < 20, "{name}: {:?}", t.elapsed());
+    }
+}

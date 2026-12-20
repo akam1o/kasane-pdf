@@ -69,6 +69,12 @@ versions follow [Semantic Versioning](https://semver.org/).
   page. Type 3 redaction still refuses such a CMap.
 
 ### Changed
+- Rendering and text extraction: a page reads each indirect annotation,
+  `/AP` and `/N` once, and lists the live states of each appearance state
+  dictionary once. An annotation listed many times, or many annotations
+  sharing one large state dictionary, cost what one does (2 000 uses of
+  20 000 states took over a minute, or exhausted the reference budget and
+  failed the page).
 - Rendering: an `/AcroForm /NeedAppearances` given by reference is
   resolved (it was read as false), so variable-text fields under it are
   regenerated, as when it is direct. A reference to an undefined object

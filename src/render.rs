@@ -1950,6 +1950,25 @@ fn stroke_bounded(
 /// Re-read a single key from the (indirect) page object. `/Annots` and
 /// `/UserUnit` are not part of the inherited attributes stored on
 /// `Page`, so they are fetched lazily here.
+/// `doc.deref(o)`, read once per indirect object for the life of `cache`:
+/// an annotation, `/AP` or `/N` listed or shared many times on a page is
+/// cloned once.
+fn deref_cached(
+    doc: &Document,
+    cache: &mut HashMap<IndirectRef, Rc<Object>>,
+    o: &Object,
+) -> Result<Rc<Object>, Error> {
+    let Object::Ref(r) = o else {
+        return Ok(Rc::new(o.clone()));
+    };
+    if let Some(v) = cache.get(r) {
+        return Ok(v.clone());
+    }
+    let v = Rc::new(doc.deref(o)?);
+    cache.insert(*r, v.clone());
+    Ok(v)
+}
+
 fn page_dict_entry(doc: &Document, page: &Page, key: &[u8]) -> Result<Option<Object>, Error> {
     let pref = match page.object_ref() {
         Some(r) => r,
@@ -4885,6 +4904,13 @@ impl<'a> Renderer<'a> {
         // read: the count before it, checked when the next one starts
         // (every `continue` below ends an annotation) and after the last.
         let mut pending: Option<(usize, u64)> = None;
+        // Indirect annotations, /AP and /N read once for the page, and the
+        // live states of each state dictionary listed once — keyed by the
+        // nearest indirect object holding it (its /N, else its /AP, else
+        // the annotation), the role kept in the key as one object may
+        // play several: shared objects cost what one use costs.
+        let mut objs: HashMap<IndirectRef, Rc<Object>> = HashMap::new();
+        let mut live_states: HashMap<(u8, IndirectRef), Rc<Vec<Vec<u8>>>> = HashMap::new();
         for (index, entry) in entries.iter().enumerate() {
             if let Some((i, before)) = pending.take() {
                 if self.doc.recoveries_recorded() > before {
@@ -4893,8 +4919,8 @@ impl<'a> Renderer<'a> {
             }
             pending = Some((index, self.doc.recoveries_recorded()));
             let entry_ref = entry.as_ref();
-            let annot = self.doc.deref(entry)?;
-            if matches!(annot, Object::Null) {
+            let annot = deref_cached(self.doc, &mut objs, entry)?;
+            if matches!(*annot, Object::Null) {
                 // §7.3.9: null in an array is the absence of a value.
                 continue;
             }
@@ -4960,10 +4986,10 @@ impl<'a> Renderer<'a> {
             // appearance at all: the same path as a missing /AP.
             let has_ap = match ad.get(b"AP".as_slice()) {
                 None => false,
-                Some(o) => match self.doc.deref(o)? {
+                Some(o) => match &*deref_cached(self.doc, &mut objs, o)? {
                     Object::Dict(d) => match d.get(b"N".as_slice()) {
                         None => false,
-                        Some(n) => !matches!(self.doc.deref(n)?, Object::Null),
+                        Some(n) => !matches!(*deref_cached(self.doc, &mut objs, n)?, Object::Null),
                     },
                     Object::Null => false,
                     _ => return Err(Error::Structure("/AP is not a dictionary".into())),
@@ -5024,7 +5050,7 @@ impl<'a> Renderer<'a> {
                 Some(a) => (a.dict, a.content, None),
                 None => {
                     let ap = match ad.get(b"AP".as_slice()).filter(|_| has_ap) {
-                        Some(o) => self.doc.deref(o)?,
+                        Some(o) => deref_cached(self.doc, &mut objs, o)?,
                         None => {
                             if subtype == b"Link" {
                                 continue;
@@ -5046,9 +5072,9 @@ impl<'a> Renderer<'a> {
                         return Err(Error::Structure("/AP has no normal appearance (/N)".into()));
                     };
                     let mut stream_ref = n_obj.as_ref();
-                    let n = self.doc.deref(n_obj)?;
-                    let stream = match n {
-                        Object::Stream { .. } => n,
+                    let n = deref_cached(self.doc, &mut objs, n_obj)?;
+                    let stream = match &*n {
+                        Object::Stream { .. } => (*n).clone(),
                         Object::Dict(states) => {
                             // Appearance sub-dictionary: one stream per
                             // state, selected by /AS. Without /AS: a
@@ -5063,13 +5089,30 @@ impl<'a> Renderer<'a> {
                             // A null entry is an absent one (§7.3.7; a
                             // reference to an undefined object is null,
                             // §7.3.10): only the other states count.
-                            let mut live: Vec<Vec<u8>> = Vec::new();
+                            let mut live: Rc<Vec<Vec<u8>>> = Rc::new(Vec::new());
                             if named.is_none() {
-                                for (k, v) in states.iter() {
-                                    if !matches!(self.doc.deref(v)?, Object::Null) {
-                                        live.push(k.clone());
+                                let ap_ref = ad.get(b"AP".as_slice()).and_then(|o| o.as_ref());
+                                let key = n_obj
+                                    .as_ref()
+                                    .map(|r| (0u8, r))
+                                    .or(ap_ref.map(|r| (1, r)))
+                                    .or(entry_ref.map(|r| (2, r)));
+                                live = match key.and_then(|k| live_states.get(&k)) {
+                                    Some(l) => l.clone(),
+                                    None => {
+                                        let mut l = Vec::new();
+                                        for (k, v) in states.iter() {
+                                            if !matches!(self.doc.deref(v)?, Object::Null) {
+                                                l.push(k.clone());
+                                            }
+                                        }
+                                        let l = Rc::new(l);
+                                        if let Some(k) = key {
+                                            live_states.insert(k, l.clone());
+                                        }
+                                        l
                                     }
-                                }
+                                };
                                 if live.is_empty() {
                                     // No appearance at all: nothing to draw.
                                     continue;
@@ -5077,7 +5120,7 @@ impl<'a> Renderer<'a> {
                             }
                             let key: Vec<u8> = match named {
                                 Some(k) => k,
-                                None if live.len() == 1 => live.remove(0),
+                                None if live.len() == 1 => live[0].clone(),
                                 None => {
                                     let v = if subtype == b"Widget" {
                                         crate::acroform::field_value_name(self.doc, ad)?
@@ -5113,7 +5156,7 @@ impl<'a> Renderer<'a> {
                                                 crate::acroform::unselected_state(
                                                     self.doc,
                                                     ad,
-                                                    &states,
+                                                    states,
                                                     form.need_appearances,
                                                 )?
                                             } else {
