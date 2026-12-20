@@ -334,6 +334,8 @@ established by `tests/redact_recovery.rs` (R0 in
   - a `Tj` or `TJ` without a font (R10);
   - a catalog `/AcroForm` that is not a dictionary, read as absent
     (R11; refused before any step);
+  - an annotation's appearance state chosen by recovery (states with
+    `/Off`, no `/AS`; R12; refused before any step);
   - a `BT` inside a text object (R8) on a page it edits or in what that
     page draws (`redact`; the content editors write it as a `Tm`);
   - a template page (`/Type /Template`) in the page tree, read as a

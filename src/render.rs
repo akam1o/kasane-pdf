@@ -5085,37 +5085,66 @@ impl<'a> Renderer<'a> {
                                         None
                                     };
                                     match v {
-                                            Some(v) if states.contains_key(v.as_slice()) => v,
-                                            Some(_) => b"Off".to_vec(),
-                                            // Extraction: no state is
-                                            // selected, nothing is drawn.
-                                            None if self.extraction_only => continue,
-                                            // No state is selected and none
-                                            // is the off state: Poppler,
-                                            // MuPDF and pdf.js draw nothing.
-                                            // With an /Off state they
-                                            // differ; a field value that is
-                                            // not a name or string stays
-                                            // refused.
-                                            None if !live.iter().any(|k| k == b"Off")
-                                                && (subtype != b"Widget"
-                                                    || !crate::acroform::has_field_value(
-                                                        self.doc, ad,
-                                                    )?) =>
-                                            {
-                                                continue
-                                            }
-                                            None => {
-                                                return Err(Error::Unsupported {
-                                                    feature:
-                                                        "annotation appearance states without /AS",
-                                                    detail: format!(
-                                                        "/AP /N has {} states and the annotation names none",
-                                                        live.len()
-                                                    ),
-                                                })
-                                            }
+                                        Some(v) if states.contains_key(v.as_slice()) => v,
+                                        Some(_) => b"Off".to_vec(),
+                                        // Extraction: no state is
+                                        // selected, nothing is drawn.
+                                        None if self.extraction_only => continue,
+                                        // No state is selected and none
+                                        // is the off state: Poppler,
+                                        // MuPDF and pdf.js draw nothing.
+                                        // With an /Off state they
+                                        // differ; a field value that is
+                                        // not a name or string stays
+                                        // refused.
+                                        None if !live.iter().any(|k| k == b"Off")
+                                            && (subtype != b"Widget"
+                                                || !crate::acroform::has_field_value(
+                                                    self.doc, ad,
+                                                )?) =>
+                                        {
+                                            continue
                                         }
+                                        None => {
+                                            // Recovery: with an /Off state the
+                                            // readers differ; the reading two
+                                            // of them share.
+                                            let r = if self.doc.recovery_mode() {
+                                                crate::acroform::unselected_state(
+                                                    self.doc,
+                                                    ad,
+                                                    &states,
+                                                    form.need_appearances,
+                                                )?
+                                            } else {
+                                                None
+                                            };
+                                            let Some(r) = r else {
+                                                return Err(Error::Unsupported {
+                                                        feature: "annotation appearance states without /AS",
+                                                        detail: format!(
+                                                            "/AP /N has {} states and the annotation names none",
+                                                            live.len()
+                                                        ),
+                                                    });
+                                            };
+                                            let off = r == crate::acroform::UnselectedState::Off;
+                                            self.doc
+                                                .push_warning(crate::Warning::RecoveryApplied {
+                                                rule:
+                                                    crate::RecoveryRule::UnselectedAppearanceState,
+                                                detail: if off {
+                                                    "check box or radio button without /V: /Off drawn".into()
+                                                } else {
+                                                    "nothing drawn".into()
+                                                },
+                                            });
+                                            if !off {
+                                                continue;
+                                            }
+                                            b"Off".to_vec()
+                                        }
+                                    }
                                 }
                             };
                             match states.get(key.as_slice()) {

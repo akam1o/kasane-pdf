@@ -1068,6 +1068,113 @@ fn page_tree_template_leaf() {
 // ---- 10. annotations ------------------------------------------------------
 
 #[test]
+fn appearance_states_with_off_and_no_as() {
+    // A check box without /AS or /V whose states include /Off, outside
+    // the rect: recovery draws /Off (the reading two of the three
+    // readers share), and the redaction refuses the document. Strict
+    // mode refuses to render the page and redacts it as before.
+    case(
+        "check box with /Off and no /AS",
+        |v| {
+            let mut objs = vec![
+                (1, b"<< /Type /Catalog /Pages 2 0 R >>".to_vec()),
+                (2, b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_vec()),
+                (
+                    3,
+                    b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] \
+                      /Resources << /Font << /F1 20 0 R >> >> /Contents 4 0 R /Annots [5 0 R] >>"
+                        .to_vec(),
+                ),
+                (4, stream_obj("", format!("{} {KEPT}", shown(v)).as_bytes())),
+                (
+                    5,
+                    b"<< /Type /Annot /Subtype /Widget /FT /Btn /T (c) \
+                      /Rect [150 150 190 190] /AP << /N << /Off 6 0 R /Yes 7 0 R >> >> >>"
+                        .to_vec(),
+                ),
+                (
+                    6,
+                    stream_obj(
+                        "/Type /XObject /Subtype /Form /BBox [0 0 40 40]",
+                        b"1 0 0 rg 0 0 40 40 re f",
+                    ),
+                ),
+                (
+                    7,
+                    stream_obj(
+                        "/Type /XObject /Subtype /Form /BBox [0 0 40 40]",
+                        b"0 1 0 rg 0 0 40 40 re f",
+                    ),
+                ),
+            ];
+            objs.extend(font_objs());
+            build_pdf(&objs)
+        },
+        strict(false, Redacted),
+        recovery(
+            true,
+            &[R::UnselectedAppearanceState],
+            Refused("appearance state recovery chose"),
+        ),
+    );
+    // On another page than the one redacted, with /Annots, /AP and /N
+    // given by reference: refused all the same (the output keeps it).
+    case(
+        "check box with /Off and no /AS on page 2",
+        |v| {
+            let mut objs = vec![
+                (1, b"<< /Type /Catalog /Pages 2 0 R >>".to_vec()),
+                (
+                    2,
+                    b"<< /Type /Pages /Kids [3 0 R 8 0 R] /Count 2 >>".to_vec(),
+                ),
+                (
+                    3,
+                    b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] \
+                      /Resources << /Font << /F1 20 0 R >> >> /Contents 4 0 R >>"
+                        .to_vec(),
+                ),
+                (4, stream_obj("", format!("{} {KEPT}", shown(v)).as_bytes())),
+                (
+                    5,
+                    b"<< /Type /Annot /Subtype /Widget /FT /Btn /T (c) \
+                      /Rect [150 150 190 190] /AP 10 0 R >>"
+                        .to_vec(),
+                ),
+                (
+                    6,
+                    stream_obj(
+                        "/Type /XObject /Subtype /Form /BBox [0 0 40 40]",
+                        b"1 0 0 rg 0 0 40 40 re f",
+                    ),
+                ),
+                (
+                    7,
+                    stream_obj(
+                        "/Type /XObject /Subtype /Form /BBox [0 0 40 40]",
+                        b"0 1 0 rg 0 0 40 40 re f",
+                    ),
+                ),
+                (
+                    8,
+                    b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] \
+                      /Resources << >> /Contents 12 0 R /Annots 9 0 R >>"
+                        .to_vec(),
+                ),
+                (9, b"[5 0 R]".to_vec()),
+                (10, b"<< /N 11 0 R >>".to_vec()),
+                (11, b"<< /Off 6 0 R /Yes 7 0 R >>".to_vec()),
+                (12, stream_obj("", b"")),
+            ];
+            objs.extend(font_objs());
+            build_pdf(&objs)
+        },
+        strict(true, Redacted),
+        recovery(true, &[], Refused("appearance state recovery chose")),
+    );
+}
+
+#[test]
 fn acroform_that_is_not_a_dictionary() {
     // Recovery reads it as absent, as the readers do; the redaction
     // refuses the document, its rect meeting no widget. Strict mode
@@ -1806,5 +1913,65 @@ fn cli_refusal_writes_no_file() {
             !String::from_utf8_lossy(&o.stderr).contains(secret(1)),
             "{name}: the message shows the secret"
         );
+    }
+}
+
+#[test]
+fn the_appearance_state_check_reads_shared_objects_once() {
+    // One annotation listed 5 000 times, and 5 000 annotations sharing
+    // one /N, of 20 000 states (none /Off): the check before a recovery
+    // redaction judges each shared object once, so it costs what one
+    // annotation costs.
+    let states: String = (0..20_000).map(|i| format!("/S{i} 6 0 R ")).collect();
+    let form = stream_obj(
+        "/Type /XObject /Subtype /Form /BBox [0 0 10 10]",
+        b"0 0 10 10 re f",
+    );
+    let shared_annot = || {
+        let refs = "5 0 R ".repeat(5_000);
+        vec![
+            (9, format!("[{refs}]").into_bytes()),
+            (
+                5,
+                b"<< /Type /Annot /Subtype /Square /Rect [150 150 190 190] /AP << /N 7 0 R >> >>"
+                    .to_vec(),
+            ),
+        ]
+    };
+    let shared_n = || {
+        let refs: String = (0..5_000).map(|i| format!("{} 0 R ", 100 + i)).collect();
+        let mut objs = vec![(9, format!("[{refs}]").into_bytes())];
+        objs.extend((0..5_000).map(|i| {
+            (
+                100 + i,
+                b"<< /Type /Annot /Subtype /Square /Rect [150 150 190 190] /AP << /N 7 0 R >> >>"
+                    .to_vec(),
+            )
+        }));
+        objs
+    };
+    for (name, annots) in [
+        ("shared annotation", shared_annot()),
+        ("shared /N", shared_n()),
+    ] {
+        let mut objs = vec![
+            (1, b"<< /Type /Catalog /Pages 2 0 R >>".to_vec()),
+            (2, b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_vec()),
+            (
+                3,
+                b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] \
+                  /Resources << /Font << /F1 20 0 R >> >> /Contents 4 0 R /Annots 9 0 R >>"
+                    .to_vec(),
+            ),
+            (4, stream_obj("", format!("{} {KEPT}", shown(1)).as_bytes())),
+            (6, form.clone()),
+            (7, format!("<< {states}>>").into_bytes()),
+        ];
+        objs.extend(annots);
+        objs.extend(font_objs());
+        let rec = Document::from_bytes_recovering(&build_pdf(&objs)).unwrap();
+        let t = std::time::Instant::now();
+        let _ = redact(&rec, &[(0, vec![RECT])], &RedactOptions::default());
+        assert!(t.elapsed().as_secs() < 20, "{name}: {:?}", t.elapsed());
     }
 }
