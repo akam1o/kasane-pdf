@@ -56,6 +56,17 @@ decision (a known difference, `docs/limitations.md`); and `issue13520`'s SSIM un
 `cmyk-group-v1` supersedes (it improved under that rule). Each passes
 `ci-regression.py check --require-same-env` against its run.
 
+**After the annotation and JPEG fixes (`ed6795e`).** Both were
+replaced whole (`update-baseline --write`) from the runs of main at
+`ed6795e`: the nightly 50571251215 (Linux) and release-verify's run
+with E2 on macOS 27. Changes, the same on both: 2 files' render from
+unsupported to pass (#153, #156), 3 files' render and one's text from
+error to pass (the recovery rules), first attributions of 3 pages of a
+file that renders for the first time, and one report-only `colour_tile`
+finding on it (a three-way disagreement). No regressions, so no
+acceptance flags. Each passes `ci-regression.py check
+--require-same-env` against its run.
+
 ## Updating a baseline
 
 Only by a person, with a commit: `scripts/ci-regression.py
