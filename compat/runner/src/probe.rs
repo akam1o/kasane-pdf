@@ -650,6 +650,8 @@ mod tests {
             "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_string(),
             "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Annots [4 0 R] >>".to_string(),
             annot.to_string(),
+            "<< /Type /XObject /Subtype /Form /BBox [0 0 9 9] /Length 0 >>\nstream\n\nendstream"
+                .to_string(),
         ];
         let mut out = b"%PDF-1.7\n".to_vec();
         let mut offsets = Vec::new();
@@ -685,13 +687,23 @@ mod tests {
             "<< /Type /Annot /Subtype /Widget /FT /Btn /Rect [0 0 9 9] {ap} >>"
         ));
         assert!(probe_document(&doc, 1).causes.is_empty());
-        // An /AS that is not a direct name selects no state.
-        for a_s in ["/AS 7 0 R", "/AS (A)"] {
+        // An /AS that is not a direct name selects no state; a direct
+        // name does.
+        for (a_s, refused) in [
+            ("/AS 7 0 R", true),
+            ("/AS (A)", true),
+            ("/AS null", true),
+            ("/AS /A", false),
+        ] {
             let doc = with_annot(&format!(
                 "<< /Type /Annot /Subtype /Square /Rect [0 0 9 9] {a_s} \
                  /AP << /N << /A 5 0 R /Off 5 0 R >> >> >>"
             ));
-            assert!(!probe_document(&doc, 1).causes.is_empty(), "{a_s}");
+            assert_eq!(
+                !probe_document(&doc, 1).causes.is_empty(),
+                refused,
+                "{a_s}"
+            );
         }
         // A value that is not a name or string, or a parent's (not
         // followed): recorded.
