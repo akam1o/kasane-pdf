@@ -372,6 +372,29 @@ fn resources_nested_beyond_the_form_depth_limit_render_correctly() {
 }
 
 #[test]
+fn a_page_without_forms_renders_alike_at_every_form_depth_limit() {
+    // A translucent fill and anti-aliased edges round differently on the
+    // white and the transparent backdrop: the page takes the same one.
+    let pdf = bare_page_pdf(
+        "/Resources << /ExtGState << /H << /ca 0.37 >> >> >>",
+        "0.8 0.3 0.55 rg 1.3 1.3 5.4 5.4 re f 0.2 0.6 0.9 rg 3.7 2.2 4.1 5.3 re f \
+         /H gs 0.1 0.7 0.35 rg 0.4 4.6 8.9 2.7 re f",
+        vec![],
+    );
+    let pixels = |depth: u32| {
+        let limits = kasane_pdf::Limits::default().with_max_xobject_depth(depth);
+        let doc = Document::from_bytes_with_limits(&pdf, limits.clone()).unwrap();
+        let opts = RenderOptions::new().with_dpi(72.0).with_limits(limits);
+        render_page(&doc, &doc.pages()[0], &opts)
+            .unwrap()
+            .pixmap()
+            .data()
+            .to_vec()
+    };
+    assert_eq!(pixels(0), pixels(48));
+}
+
+#[test]
 fn the_blend_scan_adds_no_warning() {
     // A hidden annotation whose appearance is an undefined object: the
     // renderer never reaches it, so rendering must not warn about it —

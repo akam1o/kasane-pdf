@@ -921,9 +921,10 @@ struct BlendScan<'a> {
     /// The last [`BlendScan::value`] answered `None` because its object
     /// (the end of its reference chain) was scanned before in that role.
     repeat: bool,
-    /// Nesting of [`BlendScan::resources`]: deeper than `max_depth`
+    /// Nesting of [`BlendScan::resources`] (0 for the page's or a cell's,
+    /// d for those of a form at depth d): deeper than `max_depth`
     /// (`max_xobject_depth`, which the renderer does not draw either) the
-    /// scan stops as exhausted, so its recursion is bounded.
+    /// scan stops as exhausted, so the scan is bounded.
     depth: u32,
     max_depth: u32,
 }
@@ -983,7 +984,7 @@ impl BlendScan<'_> {
     }
     /// `true` if a non-Normal blend mode is reachable from `res`.
     fn resources(&mut self, res: &Object) -> bool {
-        if self.depth >= self.max_depth {
+        if self.depth > self.max_depth {
             self.exhausted = true;
             return true;
         }
