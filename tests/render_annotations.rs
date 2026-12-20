@@ -724,3 +724,60 @@ fn annotations_read_again_are_charged_to_the_decoded_budget() {
         other => panic!("{:?}", other.map(|_| ())),
     }
 }
+
+#[test]
+fn an_appearance_too_large_to_keep_used_once_is_not_charged_again() {
+    // A 65 MB appearance stream, more than the page keeps: drawn once,
+    // it is charged once (the decoded budget below fits it once, not
+    // twice).
+    let mut body = "1 0 0 rg 0 0 10 10 re f\n".to_string();
+    body.push_str(&" ".repeat(65 << 20));
+    let pdf = page_pdf(
+        "",
+        "10 0 R",
+        &[
+            (
+                10,
+                "<< /Type /Annot /Subtype /Square /Rect [0 0 200 200] /AP << /N 11 0 R >> >>"
+                    .to_string(),
+            ),
+            (
+                11,
+                stream("/Type /XObject /Subtype /Form /BBox [0 0 10 10]", &body),
+            ),
+        ],
+    );
+    let limits = Limits::default().with_max_total_decoded_bytes(100 << 20);
+    let doc = Document::from_bytes_with_limits(&pdf, limits.clone()).unwrap();
+    let r = render_page(&doc, &doc.pages()[0], &RenderOptions::default()).unwrap();
+    assert_eq!(px(&r, 100, 100), RED);
+}
+
+#[test]
+fn states_sharing_one_large_stream_read_it_once() {
+    // 90 000 states of one /N, all the same 8 MB stream, no /AS: telling
+    // which states are live reads the stream once, not once per state.
+    let mut body = "1 0 0 rg 0 0 10 10 re f\n".to_string();
+    body.push_str(&" ".repeat(8 << 20));
+    let states: String = (0..90_000).map(|i| format!("/S{i} 11 0 R ")).collect();
+    let pdf = page_pdf(
+        "0 0 1 rg 0 0 20 20 re f",
+        "10 0 R",
+        &[
+            (
+                10,
+                format!(
+                    "<< /Type /Annot /Subtype /Square /Rect [0 0 200 200] /AP << /N << {states}>> >> >>"
+                ),
+            ),
+            (
+                11,
+                stream("/Type /XObject /Subtype /Form /BBox [0 0 10 10]", &body),
+            ),
+        ],
+    );
+    let t = std::time::Instant::now();
+    let r = render(&pdf).unwrap();
+    assert_eq!(px(&r, 100, 100), WHITE);
+    assert!(t.elapsed().as_secs() < 5, "{:?}", t.elapsed());
+}

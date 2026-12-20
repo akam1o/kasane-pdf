@@ -73,16 +73,19 @@ versions follow [Semantic Versioning](https://semver.org/).
   `/N` object once — references that chain to one object share a single
   copy — borrows direct ones in place, and lists the live states of each
   appearance state dictionary once (recovery rule R12 reads them from that
-  list). What it keeps is bounded (about 64 MB, then it starts again); an
-  object read again after that is charged, estimated, to
-  `max_total_decoded_bytes`, so objects that together exceed the bound,
-  used in turn, fail the page with `LimitExceeded` once that budget is
-  spent instead of costing uses × size of work. The pre-scan for blend modes follows
-  reference chains link by link, so aliases of one object are scanned once
-  in each role they are read in. An annotation listed many times, or many
-  annotations sharing one large state dictionary, directly or through
-  chains, now cost about what one does (2 000 uses of 20 000 states took
-  over a minute, or exhausted the reference budget and failed the page).
+  list), reading each state's object once to tell whether it is null.
+  What it keeps is bounded (about 64 MB, then it starts again); an object
+  read again after that, or one too large to keep used again, is charged,
+  estimated, to `max_total_decoded_bytes` (shared with the page's image
+  decoding), so objects that together exceed the bound, used in turn,
+  fail the page with `LimitExceeded` once that budget is spent instead of
+  costing uses × size of work; an object used once is never charged. The
+  pre-scan for blend modes follows reference chains link by link, so
+  aliases of one object are scanned once in each role they are read in.
+  An annotation listed many times, or many annotations sharing one large
+  state dictionary or state stream, directly or through chains, now cost
+  about what one does (2 000 uses of 20 000 states took over a minute, or
+  exhausted the reference budget and failed the page).
 - Rendering: an `/AcroForm /NeedAppearances` given by reference is
   resolved (it was read as false), so variable-text fields under it are
   regenerated, as when it is direct. A reference to an undefined object

@@ -2039,10 +2039,15 @@ struct ObjectCache {
     /// Estimated bytes held.
     held: usize,
     /// Every chain end resolved, kept when the cache is emptied: one read
-    /// again is charged to `max_total_decoded_bytes`, as a decode
+    /// again (after the cache was emptied, or of an object too large to
+    /// keep) is charged to `max_total_decoded_bytes`, as a decode
     /// repeated is, so objects that together exceed the bound, used in
     /// turn, cost no more than that budget.
     read: std::collections::HashSet<IndirectRef>,
+    /// Whether a reference's chain ends at null, for every link of every
+    /// chain tested by [`null_cached`]; kept when the cache is emptied (it
+    /// holds no objects), so each object is read once to tell.
+    null_ends: HashMap<IndirectRef, bool>,
 }
 
 impl ObjectCache {
@@ -2142,6 +2147,41 @@ fn deref_cached<'a>(
             }
         }
     }
+}
+
+/// Whether `o` is null (§7.3.10: a reference to an undefined object is),
+/// as `doc.deref(o)` tells, reading each chain end once for the page: the
+/// answer is recorded for every link and never forgotten.
+fn null_cached(doc: &Document, cache: &mut ObjectCache, o: &Object) -> Result<bool, Error> {
+    let Object::Ref(r) = o else {
+        return Ok(matches!(o, Object::Null));
+    };
+    let mut cur = *r;
+    let mut chain = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    let null = loop {
+        if let Some(&b) = cache.null_ends.get(&cur) {
+            break b;
+        }
+        let end = cache.ends.get(&cur).copied().unwrap_or(cur);
+        if let Some(v) = cache.objects.get(&end) {
+            break matches!(**v, Object::Null);
+        }
+        if !seen.insert(cur) {
+            return Err(Error::CycleDetected {
+                context: "indirect reference chain",
+            });
+        }
+        chain.push(cur);
+        match doc.resolve_one_hop(cur)? {
+            Object::Ref(next) => cur = next,
+            v => break matches!(v, Object::Null),
+        }
+    };
+    for c in chain {
+        cache.null_ends.insert(c, null);
+    }
+    Ok(null)
 }
 
 /// Re-read a single key from the (indirect) page object. `/Annots` and
@@ -5162,16 +5202,19 @@ impl<'a> Renderer<'a> {
             // An /AP whose normal appearance /N is null (absent, or a
             // reference to an undefined object — §7.3.10) is no
             // appearance at all: the same path as a missing /AP.
-            let has_ap = match ad.get(b"AP".as_slice()) {
+            // /AP is read once here and used below; /N is only tested.
+            let mut ap_held = match ad.get(b"AP".as_slice()) {
+                None => None,
+                Some(o) => Some(deref_cached(self.doc, &mut objs, o)?),
+            };
+            let has_ap = match ap_held.as_deref() {
                 None => false,
-                Some(o) => match &*deref_cached(self.doc, &mut objs, o)? {
-                    Object::Dict(d) => match d.get(b"N".as_slice()) {
-                        None => false,
-                        Some(n) => !matches!(*deref_cached(self.doc, &mut objs, n)?, Object::Null),
-                    },
-                    Object::Null => false,
-                    _ => return Err(Error::Structure("/AP is not a dictionary".into())),
+                Some(Object::Dict(d)) => match d.get(b"N".as_slice()) {
+                    None => false,
+                    Some(n) => !null_cached(self.doc, &mut objs, n)?,
                 },
+                Some(Object::Null) => false,
+                Some(_) => return Err(Error::Structure("/AP is not a dictionary".into())),
             };
             let mut fit_rect = [rx0, ry0, rx1, ry1];
             let mut group_alpha: Option<f64> = None;
@@ -5227,8 +5270,8 @@ impl<'a> Renderer<'a> {
             let (sdict, sraw, stream_ref): (Dict, Vec<u8>, Option<IndirectRef>) = match synth {
                 Some(a) => (a.dict, a.content, None),
                 None => {
-                    let ap = match ad.get(b"AP".as_slice()).filter(|_| has_ap) {
-                        Some(o) => deref_cached(self.doc, &mut objs, o)?,
+                    let ap = match ap_held.take().filter(|_| has_ap) {
+                        Some(ap) => ap,
                         None => {
                             if subtype == b"Link" {
                                 continue;
@@ -5280,7 +5323,7 @@ impl<'a> Renderer<'a> {
                                     None => {
                                         let mut l = Vec::new();
                                         for (k, v) in states.iter() {
-                                            if !matches!(self.doc.deref(v)?, Object::Null) {
+                                            if !null_cached(self.doc, &mut objs, v)? {
                                                 l.push(k.clone());
                                             }
                                         }

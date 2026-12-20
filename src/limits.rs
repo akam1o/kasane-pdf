@@ -66,9 +66,10 @@ pub struct Limits {
     /// CCITT image ends, kept or discarded (the whole image must fit
     /// before a trial), and the bytes the one inflate that finds where
     /// an inline FlateDecode image ends delivers. So does, estimated, an
-    /// annotation object a render or text extraction reads again because the page's
-    /// annotation cache was emptied to stay within its bound. Default:
-    /// 1 GiB.
+    /// annotation object a render or text extraction reads again because
+    /// the page's annotation cache was emptied to stay within its bound,
+    /// or could not keep it (one larger than the bound, each use after
+    /// the first); an object used once is never charged. Default: 1 GiB.
     pub max_total_decoded_bytes: u64,
     /// Maximum number of filters in a `/Filter` array. Default: 8.
     pub max_filter_chain: usize,
