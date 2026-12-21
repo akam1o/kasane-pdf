@@ -377,8 +377,25 @@ measures grow from 938 to 1 346 (408 of them on the new files, mostly
 scans), so `compat-attribute.py`'s `--max-pages-total` default is now
 2000; on macOS the attribution alone takes about 30 minutes, the whole
 `compat_corpus` check about 90, so its release-verify timeout is 7200 s
-(5400 before). The baselines were extended with the 62 files' records; the 574
-files' records are unchanged.
+(5400 before). The baselines were extended with the 62 files' records;
+the 574 files' records are unchanged.
+
+Measured again at `e983f10` (release-verify, macOS 27) and `8095b3a`
+(the same code with its review changes; nightly 50737648991, Linux; the
+two agree), after a JPX image under an `/Indexed` colour space takes the
+codestream's values as indices (a JP2 palette is not applied) and an
+optional content `/Type` may be indirect: render 571 (was 568), rewrite
+554 (551), text 584 (584); of the 550 `expect: pass` files 459 pass
+every stage (454); on macOS the full round trip is 548 (547). Six files
+change, nothing else: three render that failed on the JPX channel count
+— two of tranche 2 and `en-b-ntrs-20200005045` of tranche 1 — and three
+of tranche 2 rewrite that were refused for a group whose `/Type` is a
+reference. Nine pages of the files that render for the first time are
+first measured below SSIM 0.95 (0.91–0.95 but one; the references
+disagree on 7 of the 8 compared). The exception, a tall page of nested
+transparency groups at SSIM 0.62 against Poppler, which MuPDF is far
+from too, is `not_comparable`: at 300 dpi its group buffers exceed
+`max_render_buffer_bytes`.
 
 ## Corpus growth: tranche 1 (574 files, 2026-12)
 
