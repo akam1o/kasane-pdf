@@ -6232,6 +6232,17 @@ impl<'a> Renderer<'a> {
                 show_name(name)
             )));
         }
+        // Parsed before a JPX decode: an /Indexed space makes the
+        // codestream's values its indices (crate::jpx).
+        let parsed_cs = match (is_mask, dict.get(b"ColorSpace".as_slice())) {
+            (false, Some(o)) => Some(ColorSpace::parse(
+                self.doc,
+                o,
+                &self.resources,
+                self.limits,
+            )?),
+            _ => None,
+        };
         let jpx = if is_jpx {
             if is_mask {
                 return Err(Error::Structure(format!(
@@ -6239,7 +6250,8 @@ impl<'a> Renderer<'a> {
                     show_name(name)
                 )));
             }
-            let img = self.decode_jpx_stream(dict, raw, &filters)?;
+            let indexed = matches!(parsed_cs, Some(ColorSpace::Indexed { .. }));
+            let img = self.decode_jpx_stream(dict, raw, &filters, indexed)?;
             if img.width != width || img.height != height {
                 return Err(Error::Structure(format!(
                     "JPX codestream in /{} is {}x{} but the dictionary says {width}x{height}",
@@ -6295,7 +6307,7 @@ impl<'a> Renderer<'a> {
         };
         let cs: Option<Rc<ColorSpace>> = if is_mask {
             None
-        } else if let (Some(j), None) = (&jpx, dict.get(b"ColorSpace".as_slice())) {
+        } else if let (Some(j), None) = (&jpx, &parsed_cs) {
             // §7.4.9: no /ColorSpace → the codestream's declaration.
             let cs = match j.space {
                 crate::jpx::JpxSpace::Gray => ColorSpace::DeviceGray,
@@ -6325,10 +6337,9 @@ impl<'a> Renderer<'a> {
             };
             Some(Rc::new(cs))
         } else {
-            let cs_obj = dict.get(b"ColorSpace".as_slice()).ok_or_else(|| {
+            let cs = parsed_cs.ok_or_else(|| {
                 Error::Structure(format!("image /{} has no /ColorSpace", show_name(name)))
             })?;
-            let cs = ColorSpace::parse(self.doc, cs_obj, &self.resources, self.limits)?;
             if cs.is_pattern() {
                 return Err(Error::Structure(format!(
                     "image /{} has a /Pattern colour space (§8.9.5: not allowed)",
@@ -6722,6 +6733,7 @@ impl<'a> Renderer<'a> {
         dict: &Dict,
         raw: &[u8],
         filters: &[Vec<u8>],
+        indexed: bool,
     ) -> Result<crate::jpx::JpxImage, Error> {
         let mut pre = dict.clone();
         let n = filters.len() - 1;
@@ -6750,7 +6762,7 @@ impl<'a> Renderer<'a> {
             ),
         );
         let bytes = self.decode_image_data(&pre, raw)?;
-        let img = crate::jpx::decode(&bytes, self.limits, &|n| self.doc.check_decoded(n))?;
+        let img = crate::jpx::decode(&bytes, self.limits, indexed, &|n| self.doc.check_decoded(n))?;
         // The decode's output, as for any image (`decode_image_samples`).
         let out = img.samples.len() + img.alpha.as_ref().map_or(0, |a| a.len());
         self.doc.charge_decoded(out.max(raw.len()) as u64)?;
@@ -6870,7 +6882,7 @@ impl<'a> Renderer<'a> {
             .map(|f| f == b"JPXDecode")
             .unwrap_or(false)
         {
-            let img = self.decode_jpx_stream(sd, sraw, &sm_filters)?;
+            let img = self.decode_jpx_stream(sd, sraw, &sm_filters, false)?;
             if img.width as usize != sw || img.height as usize != sh {
                 return Err(Error::Structure(format!(
                     "JPX /SMask codestream is {}x{} but the dictionary says {sw}x{sh}",

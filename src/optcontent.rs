@@ -186,7 +186,12 @@ impl OcConfig {
                 ))
             }
         };
-        match dict.get(b"Type".as_slice()).and_then(|o| o.as_name()) {
+        // `/Type` may be stored indirectly (§7.3.10).
+        let ty = dict
+            .get(b"Type".as_slice())
+            .map(|o| doc.deref(o))
+            .transpose()?;
+        match ty.as_ref().and_then(|o| o.as_name()) {
             Some(b"OCMD") => self.ocmd_visible(doc, &dict),
             // An OCG (or an untyped dictionary — treated as a group).
             _ => Ok(reference.map(|r| self.group_visible(r)).unwrap_or(true)),
@@ -459,7 +464,11 @@ impl Validator<'_> {
         let d = o.as_dict().ok_or_else(|| {
             Error::Structure(format!("{what}: {r} is not an optional content group"))
         })?;
-        if d.get(b"Type".as_slice()).and_then(|t| t.as_name()) != Some(b"OCG") {
+        let ty = d
+            .get(b"Type".as_slice())
+            .map(|t| self.doc.deref(t))
+            .transpose()?;
+        if ty.as_ref().and_then(|t| t.as_name()) != Some(b"OCG") {
             return Err(Error::Structure(format!("{what}: {r} is not /Type /OCG")));
         }
         match d

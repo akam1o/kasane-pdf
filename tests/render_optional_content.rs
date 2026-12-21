@@ -171,6 +171,15 @@ fn ocmd_policies() {
         let r = render(&pdf(content, OFF_G1, &props, vec![])).unwrap();
         assert_eq!(px(&r, 20, 80), expect, "{p}");
     }
+    // §7.3.10: /Type may be indirect; the dictionary is still an OCMD.
+    let r = render(&pdf(
+        content,
+        OFF_G1,
+        "/M << /Type 40 0 R /OCGs [10 0 R 11 0 R] /P /AllOn >>",
+        vec![(40, b"/OCMD".to_vec())],
+    ))
+    .unwrap();
+    assert_eq!(px(&r, 20, 80), WHITE);
     // Single reference, default AnyOn.
     let r = render(&pdf(
         content,
