@@ -354,6 +354,15 @@ const MAX_ORDER_DEPTH: usize = 32;
 /// Entries walked across every `/Order`, `/RBGroups` and `/AS` array.
 const MAX_CONFIG_NODES: usize = 262_144;
 
+/// A dictionary's `/Type` name, which may be stored indirectly
+/// (§7.3.10); `None` when absent or not a name.
+pub(crate) fn dict_type(doc: &Document, d: &Dict) -> Result<Option<Vec<u8>>, Error> {
+    Ok(match d.get(b"Type".as_slice()) {
+        Some(t) => doc.deref(t)?.as_name().map(<[u8]>::to_vec),
+        None => None,
+    })
+}
+
 /// Check `/OCProperties` before the rewriter carries it (§8.11.4). The
 /// rewriter copies the structure verbatim with renumbered references,
 /// so what has to hold is that the structure means exactly one thing:
@@ -365,15 +374,6 @@ const MAX_CONFIG_NODES: usize = 262_144;
 /// them. Content-level references (`/Properties`, XObject and annotation
 /// `/OC`, OCMDs) are ordinary objects of the graph and are copied with
 /// it.
-/// A dictionary's `/Type` name, which may be stored indirectly
-/// (§7.3.10); `None` when absent or not a name.
-pub(crate) fn dict_type(doc: &Document, d: &Dict) -> Result<Option<Vec<u8>>, Error> {
-    Ok(match d.get(b"Type".as_slice()) {
-        Some(t) => doc.deref(t)?.as_name().map(<[u8]>::to_vec),
-        None => None,
-    })
-}
-
 pub(crate) fn validate_for_rewrite(doc: &Document) -> Result<(), Error> {
     let Some(ocp) = doc.catalog().get(b"OCProperties".as_slice()) else {
         return Ok(());
