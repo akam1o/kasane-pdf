@@ -1,4 +1,4 @@
-# Nightly / on-demand: the full real-world corpus (574 files) — strict
+# Nightly / on-demand: the full real-world corpus (636 files) — strict
 # and recovery parse, render, text, rewrite, every-page round-trip with
 # Poppler and qpdf verification, visual fidelity, performance and the
 # robustness set — and the redaction corpus (117 runs in four option
@@ -53,7 +53,7 @@ env:
 
 jobs:
   full-corpus:
-    name: full compatibility + round-trip (574)
+    name: full compatibility + round-trip (636)
     runs-on: ubuntu-latest
     timeout-minutes: 180
     # Secrets are not available to expressions in `if`; gate on a
@@ -249,7 +249,7 @@ jobs:
               print(f"| {k} | {v} |")
           print(f"\nin scope, not comparable: {s['in_scope_not_comparable']}\n")
           PY
-      - name: regression check and exact-render quality gate vs committed 574 baseline
+      - name: regression check and exact-render quality gate vs committed 636 baseline
         # Fails on any stage / round-trip regression, on a new
         # quality-gate flag (compat/quality-gate.json), on a file missing
         # from the run, and — against a baseline of the same environment

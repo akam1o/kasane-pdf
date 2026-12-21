@@ -954,7 +954,7 @@ class ReleaseCheck(unittest.TestCase):
 
     rc = load("release_check", "scripts/release-check.py")
     SHA = "a" * 40
-    CORPUS_OK = {"name": "full compatibility + round-trip (574)", "conclusion": "success", "steps": [
+    CORPUS_OK = {"name": "full compatibility + round-trip (636)", "conclusion": "success", "steps": [
         {"name": "redaction corpus — four option sets", "conclusion": "success"},
         {"name": "full run (all pages)", "conclusion": "success"},
         {"name": "regression check and quality gate", "conclusion": "success"}]}

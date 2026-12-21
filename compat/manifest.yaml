@@ -7513,3 +7513,747 @@ files:
   producer: 'www.adlibsoftware.com:'
   version: '1.7'
   encrypted: false
+- id: browser-arxiv-2211.02143
+  sha256: b54aa14c13c8c0edffe2a093fc9e805e1a16df4493cfa20d56f38e19cf438ca6
+  category: browser
+  source: https://arxiv.org/pdf/2211.02143
+  license: CC BY 4.0
+  expect: pass
+  pages: 8
+  notes: tranche 2 (2026-12); group browser
+  redistribute: 'yes'
+  producer: cairo (Firefox)
+  version: '1.5'
+  encrypted: false
+- id: browser-zenodo-15545445
+  sha256: b9b2621b3c025b6c9623bcdadb32032e6df0670c7faa309c05e4b57531edb74a
+  category: browser
+  source: https://zenodo.org/records/15545445
+  license: CC BY 4.0
+  expect: pass
+  pages: 4
+  notes: tranche 2 (2026-12); group browser
+  redistribute: 'yes'
+  producer: Skia (Chrome)
+  version: '1.4'
+  encrypted: false
+- id: browser-zenodo-24763908
+  sha256: 3fa317c4ba3a26c6376e5e2974c1e5405f8e7035457794c39b6bdf78c44bcb82
+  category: browser
+  source: https://zenodo.org/records/24763908
+  license: CC BY 4.0
+  expect: pass
+  pages: 200
+  notes: tranche 2 (2026-12); group browser
+  redistribute: 'yes'
+  producer: Skia (Chrome)
+  version: '1.4'
+  encrypted: false
+- id: browser-zenodo-24936674
+  sha256: e3857d2b2417d50939168dcbf83730549df7f3f555efb81d52970d6baca50d69
+  category: browser
+  source: https://zenodo.org/records/24936674
+  license: CC BY 4.0
+  expect: pass
+  pages: 43
+  notes: tranche 2 (2026-12); group browser
+  redistribute: 'yes'
+  producer: Skia\057PDF
+  version: '1.4'
+  encrypted: false
+- id: browser-zenodo-25087339
+  sha256: 470f8abfc8b15fd7a70aaba31cc8d1702642534143ca8b55b261c31c790d2c35
+  category: browser
+  source: https://zenodo.org/records/25087339
+  license: CC BY 4.0
+  expect: pass
+  pages: 11
+  notes: tranche 2 (2026-12); group browser
+  redistribute: 'yes'
+  producer: Skia (Chrome)
+  version: '1.4'
+  encrypted: false
+- id: browser-zenodo-25449765
+  sha256: 81ee36a27f7775b6717233b0a1dd90fd9a8a200c74d1aa084fd987bb5e75dcea
+  category: browser
+  source: https://zenodo.org/records/25449765
+  license: CC BY 4.0
+  expect: pass
+  pages: 4
+  notes: tranche 2 (2026-12); group browser
+  redistribute: 'yes'
+  producer: Skia (Chrome)
+  version: '1.4'
+  encrypted: false
+- id: encrypted-nta-kosei-aes128-pos
+  sha256: 1cfd05c40b5e6331bbb63a91d0d530c97299708154e922f85efbbba2d3a5921a
+  category: encrypted
+  source: https://www.nta.go.jp/taxes/tetsuzuki/shinsei/annai/shinkoku/pdf/r07kosei.pdf
+  license: PDL1.0
+  expect: pass
+  pages: 1
+  notes: tranche 2 (2026-12); group encrypted
+  redistribute: 'yes'
+  producer: unknown
+  version: '1.4'
+  encrypted: true
+- id: encrypted-nta-pamph-d13-aes256
+  sha256: b78f513ded0185712f06cdaeb0c0c1231efa47bd3a0916a55163e372badf7010
+  category: encrypted
+  source: https://www.nta.go.jp/publication/pamph/sozoku/shikata-sozoku2025/pdf/D13.pdf
+  license: PDL1.0
+  expect: pass
+  pages: 51
+  notes: tranche 2 (2026-12); group encrypted
+  redistribute: 'yes'
+  producer: iLovePDF
+  version: '1.7'
+  encrypted: true
+- id: encrypted-nta-sozoku-a1-aes256
+  sha256: 4461c3575ce215f47628f1da5719692fdaded2f0d4f2128aec0da02d39cdca8e
+  category: encrypted
+  source: https://www.nta.go.jp/taxes/tetsuzuki/shinsei/annai/sozoku-zoyo/annai/r07pdf/A1.pdf
+  license: PDL1.0
+  expect: pass
+  pages: 1
+  notes: tranche 2 (2026-12); group encrypted
+  redistribute: 'yes'
+  producer: Adobe PDF Library
+  version: '1.7'
+  encrypted: true
+- id: encrypted-nta-taisyoku-aes256
+  sha256: 7663dbfe2d5187236f4906cd7c99b615d36666917b6bbdac0f82288352ae4506
+  category: encrypted
+  source: https://www.nta.go.jp/taxes/shiraberu/shinkoku/kisairei/pdf/taisyokusentaku.pdf
+  license: PDL1.0
+  expect: pass
+  pages: 6
+  notes: tranche 2 (2026-12); group encrypted
+  redistribute: 'yes'
+  producer: pypdf
+  version: '1.6'
+  encrypted: true
+- id: encrypted-opm-sf113a-rc4-40
+  sha256: c6304f9cf42a8b21543054efbc79f1fa1cfc33f699676dea7dd030c620ce990a
+  category: encrypted
+  source: https://www.opm.gov/forms/pdf_fill/sf113a.pdf
+  license: US Gov public domain
+  expect: pass
+  pages: 1
+  notes: tranche 2 (2026-12); group encrypted
+  redistribute: 'yes'
+  producer: Acrobat
+  version: '1.6'
+  encrypted: true
+- id: encrypted-opm-sf144a-rc4-128
+  sha256: 63861dc172f2e3c0f472ea0c56541111dd560dd81c19ebdd33117ab3cd3452bd
+  category: encrypted
+  source: https://www.opm.gov/forms/pdf_fill/sf144a.pdf
+  license: US Gov public domain
+  expect: pass
+  pages: 1
+  notes: tranche 2 (2026-12); group encrypted
+  redistribute: 'yes'
+  producer: LiveCycle Designer
+  version: '1.6'
+  encrypted: true
+- id: encrypted-opm-sf181-rc4-128
+  sha256: e9f5d332702514c19f41bd4350a005cfaec5ab2d92740119ac80906d83b787d7
+  category: encrypted
+  source: https://www.opm.gov/forms/pdf_fill/sf181.pdf
+  license: US Gov public domain
+  expect: pass
+  pages: 1
+  notes: tranche 2 (2026-12); group encrypted
+  redistribute: 'yes'
+  producer: LiveCycle Designer
+  version: '1.6'
+  encrypted: true
+- id: encrypted-opm-sf2821-rc4-128
+  sha256: 5f89bea4db5c6bb8e0a1ef9c83e21cda1af6559fe6e7662c7d101e5002f5449e
+  category: encrypted
+  source: https://www.opm.gov/forms/pdf_fill/sf2821.pdf
+  license: US Gov public domain
+  expect: pass
+  pages: 4
+  notes: tranche 2 (2026-12); group encrypted
+  redistribute: 'yes'
+  producer: Acrobat
+  version: '1.6'
+  encrypted: true
+- id: encrypted-opm-sf3112-aes128
+  sha256: d2592eee48c72254e8a6d9b831860202f6ce48c5a6fe44c34843b7e61e4d6dd9
+  category: encrypted
+  source: https://www.opm.gov/forms/pdf_fill/sf3112.pdf
+  license: US Gov public domain
+  expect: pass
+  pages: 10
+  notes: tranche 2 (2026-12); group encrypted
+  redistribute: 'yes'
+  producer: Acrobat Distiller
+  version: '1.6'
+  encrypted: true
+- id: encrypted-opm-sf39-aes128
+  sha256: a5d8c4e52db63ff027512ca13601e28d378c35ee2b1ad9cf38af324ddbb1253e
+  category: encrypted
+  source: https://www.opm.gov/forms/pdf_fill/sf39.pdf
+  license: US Gov public domain
+  expect: pass
+  pages: 2
+  notes: tranche 2 (2026-12); group encrypted
+  redistribute: 'yes'
+  producer: LiveCycle Designer
+  version: '1.6'
+  encrypted: true
+- id: encrypted-opm-sf61-rc4-40
+  sha256: d196bccbb8f14aa7c16e376687bad30703e11c0f54d3d152165b927b1c570ab2
+  category: encrypted
+  source: https://www.opm.gov/forms/pdf_fill/sf61.pdf
+  license: US Gov public domain
+  expect: pass
+  pages: 1
+  notes: tranche 2 (2026-12); group encrypted
+  redistribute: 'yes'
+  producer: OmniForm
+  version: '1.6'
+  encrypted: true
+- id: encrypted-opm-sf75-rc4-40
+  sha256: fb46783973617ad712561b6ce4dc2d3e8ab8375f6014dc599d6890415323d970
+  category: encrypted
+  source: https://www.opm.gov/forms/pdf_fill/sf75.pdf
+  license: US Gov public domain
+  expect: pass
+  pages: 4
+  notes: tranche 2 (2026-12); group encrypted
+  redistribute: 'yes'
+  producer: Acrobat Distiller
+  version: '1.6'
+  encrypted: true
+- id: images-ia-foundationsoffai00robe
+  sha256: 302cd58e9e9260ff68eec176b565a39c0fdd2d513800a8f13155a2c8be1465ce
+  category: scan
+  source: https://archive.org/download/foundationsoffai00robe/foundationsoffai00robe.pdf
+  license: CC0 1.0
+  expect: pass
+  pages: 68
+  notes: tranche 2 (2026-12); group images
+  redistribute: 'yes'
+  producer: MuPDF
+  version: '1.5'
+  encrypted: false
+- id: images-ia-goandtelljesus01winsgoog
+  sha256: 0c12d1f1aaa5011c294dee0f4f24107ead2b432cab95fc77e909f30cb21ae64e
+  category: scan
+  source: https://archive.org/download/goandtelljesus01winsgoog/goandtelljesus01winsgoog.pdf
+  license: not in copyright (Internet Archive; Google scan)
+  expect: pass
+  pages: 71
+  notes: tranche 2 (2026-12); group images
+  redistribute: 'no'
+  producer: Google Docs
+  version: '1.4'
+  encrypted: false
+- id: images-ia-holylife00unkngoog
+  sha256: 462d852a355a451b667755a87bac10456ab6557c12631beafa8e0e61dd1f8180
+  category: scan
+  source: https://archive.org/download/holylife00unkngoog/holylife00unkngoog.pdf
+  license: not in copyright (Internet Archive; Google scan)
+  expect: pass
+  pages: 93
+  notes: tranche 2 (2026-12); group images
+  redistribute: 'no'
+  producer: Google Docs
+  version: '1.4'
+  encrypted: false
+- id: images-ia-orazionepronunzi00fran
+  sha256: 8f45564d3fcccf6387a102f753ff29be60a085a610c6ef5d2ace02d9dc72a9a5
+  category: scan
+  source: https://archive.org/download/orazionepronunzi00fran/orazionepronunzi00fran.pdf
+  license: Public Domain Mark 1.0
+  expect: pass
+  pages: 24
+  notes: tranche 2 (2026-12); group images
+  redistribute: 'yes'
+  producer: Recoded
+  version: '1.5'
+  encrypted: false
+- id: images-ntrs-19630002661
+  sha256: 97f80af54da057c6a08a7b8e51c15b0765449917986ce8662e4d598f92aaa5d0
+  category: scan
+  source: https://ntrs.nasa.gov/api/citations/19630002661/downloads/19630002661.pdf
+  license: 'US Gov public domain (NASA NTRS: public use permitted)'
+  expect: pass
+  pages: 19
+  notes: tranche 2 (2026-12); group images
+  redistribute: 'yes'
+  producer: Adobe PDF Library
+  version: '1.6'
+  encrypted: false
+- id: images-ntrs-19750014810
+  sha256: ced98fcc85f6675f4799c804d4d18ad66b479b1007c3e32f32f58970eb115355
+  category: scan
+  source: https://ntrs.nasa.gov/api/citations/19750014810/downloads/19750014810.pdf
+  license: 'US Gov public domain (NASA NTRS: public use permitted)'
+  expect: pass
+  pages: 52
+  notes: tranche 2 (2026-12); group images
+  redistribute: 'yes'
+  producer: www.adlibsoftware.com:EXS3210-Windows
+  version: '1.4'
+  encrypted: false
+- id: images-ntrs-19810016956
+  sha256: 26a77264737f30f6c1b2bfac79acf9edd5b04219e37e2f390f352a1fd5ce97e2
+  category: scan
+  source: https://ntrs.nasa.gov/api/citations/19810016956/downloads/19810016956.pdf
+  license: 'US Gov public domain (NASA NTRS: public use permitted)'
+  expect: pass
+  pages: 54
+  notes: tranche 2 (2026-12); group images
+  redistribute: 'yes'
+  producer: Pdf.Capture
+  version: '1.2'
+  encrypted: false
+- id: images-ntrs-19930084528
+  sha256: 84452714b61f7e4d3f530803895466b7fa5685643d90e8037c810c9b552e443c
+  category: scan
+  source: https://ntrs.nasa.gov/api/citations/19930084528/downloads/19930084528.pdf
+  license: 'US Gov public domain (NASA NTRS: public use permitted)'
+  expect: pass
+  pages: 36
+  notes: tranche 2 (2026-12); group images
+  redistribute: 'yes'
+  producer: Acrobat
+  version: '1.4'
+  encrypted: false
+- id: incremental-digital-guideline
+  sha256: ad9416fd82771502e67383126b092845020dd1fb7f08c223551dc33d6ace1084
+  category: incremental
+  source: https://digital.go.jp/assets/contents/node/basic_page/field_ref_resources/b033337d-dad1-4493-9316-d929597e4667/947a42d0/20261204_policies_genai_guideline_01.pdf
+  license: PDL1.0
+  expect: pass
+  pages: 54
+  notes: tranche 2 (2026-12); group incremental
+  redistribute: 'yes'
+  producer: Microsoft Office
+  version: '1.7'
+  encrypted: false
+- id: incremental-mhlw-00
+  sha256: be4b128b24032799140d139157eb9d5746fe9def289ba9c83d44a5e073ae55de
+  category: incremental
+  source: https://www.mhlw.go.jp/content/10900000/000812890.pdf
+  license: PDL1.0
+  expect: pass
+  pages: 1
+  notes: tranche 2 (2026-12); group incremental
+  redistribute: 'no'
+  producer: Microsoft Office
+  version: '1.5'
+  encrypted: false
+- id: incremental-mhlw-03
+  sha256: 53cd1ad70959f8c167f3e02266f045b73b262a1e23ae5994a821b4bda391a51e
+  category: incremental
+  source: https://www.mhlw.go.jp/content/10900000/000812892.pdf
+  license: PDL1.0
+  expect: pass
+  pages: 40
+  notes: tranche 2 (2026-12); group incremental
+  redistribute: 'no'
+  producer: JUST
+  version: '1.4'
+  encrypted: false
+- id: incremental-mhlw-09
+  sha256: a829dadd03aa38577ca95d78392e5ce3da303fcb12db45d1ec02b64d726b0e4d
+  category: incremental
+  source: https://www.mhlw.go.jp/content/10900000/000812898.pdf
+  license: PDL1.0
+  expect: pass
+  pages: 123
+  notes: tranche 2 (2026-12); group incremental
+  redistribute: 'no'
+  producer: Microsoft Office
+  version: '1.7'
+  encrypted: false
+- id: incremental-mhlw-11
+  sha256: 07bb9776b007f5aeb8edeab73b0869fe0d349afee26b556e5b7885fadec986db
+  category: incremental
+  source: https://www.mhlw.go.jp/content/10900000/000812900.pdf
+  license: PDL1.0
+  expect: pass
+  pages: 12
+  notes: tranche 2 (2026-12); group incremental
+  redistribute: 'no'
+  producer: Microsoft Office
+  version: '1.7'
+  encrypted: false
+- id: incremental-nps-wrst
+  sha256: 54f39f7a15aa3154527ed65c7ab8da91e2da4da95795d5b1dc45b443c6d16136
+  category: incremental
+  source: https://www.nps.gov/wrst/learn/photosmultimedia/upload/WRST_Unigrid_English-508.pdf
+  license: US Gov public domain
+  expect: pass
+  pages: 2
+  notes: tranche 2 (2026-12); group incremental
+  redistribute: 'no'
+  producer: Acrobat
+  version: '1.6'
+  encrypted: false
+- id: incremental-opm-sf2812a
+  sha256: f61abb870810512f342c73c23932714754e4b21f93492b5d54d440a45768ad13
+  category: incremental
+  source: https://www.opm.gov/forms/pdf_fill/sf2812a-1.pdf
+  license: US Gov public domain
+  expect: pass
+  pages: 1
+  notes: tranche 2 (2026-12); group incremental
+  redistribute: 'yes'
+  producer: Adobe PDF Library
+  version: '1.5'
+  encrypted: false
+- id: incremental-opm-sf86
+  sha256: 973e23e3ba1e30efd613e03561c88d1aad2bce9978f095a9bbc06541ff38b810
+  category: incremental
+  source: https://www.opm.gov/forms/pdf_fill/sf86.pdf
+  license: US Gov public domain
+  expect: pass
+  pages: 136
+  notes: tranche 2 (2026-12); group incremental
+  redistribute: 'yes'
+  producer: LiveCycle Designer
+  version: '1.7'
+  encrypted: false
+- id: incremental-soumu-wp-outline
+  sha256: f9d003cd002b07a24130576f1f14314edf8edaa6d1782fb608e88654f452d5f2
+  category: incremental
+  source: https://www.soumu.go.jp/johotsusintokei/whitepaper/eng/WP2022_outline.pdf
+  license: PDL1.0
+  expect: pass
+  pages: 23
+  notes: tranche 2 (2026-12); group incremental
+  redistribute: 'yes'
+  producer: Acrobat Distiller
+  version: '1.6'
+  encrypted: false
+- id: papers-arxiv-0807.2466
+  sha256: 9a12cfb420ece871c270a2c49ea8c45595781456cc908feec97b5cfd8d0e6a70
+  category: latex
+  source: https://arxiv.org/pdf/0807.2466
+  license: CC0 1.0 (public domain dedication)
+  expect: pass
+  pages: 11
+  notes: tranche 2 (2026-12); group papers
+  redistribute: 'yes'
+  producer: Quartz (macOS)
+  version: '1.4'
+  encrypted: false
+- id: papers-arxiv-0807.4721
+  sha256: 8637fe8a51e6118fc3fd6652071f89bfb809ae2bc54654307b4e410a7fb87d0b
+  category: latex
+  source: https://arxiv.org/pdf/0807.4721
+  license: CC0 1.0 (public domain dedication)
+  expect: pass
+  pages: 26
+  notes: tranche 2 (2026-12); group papers
+  redistribute: 'yes'
+  producer: dvips
+  version: '1.4'
+  encrypted: false
+- id: papers-arxiv-0809.4553
+  sha256: 42f014fef978dad7c97c5b23916045f1c62bace90c74a5d6e8813bf6ce028f80
+  category: latex
+  source: https://arxiv.org/pdf/0809.4553
+  license: CC0 1.0 (public domain dedication)
+  expect: pass
+  pages: 32
+  notes: tranche 2 (2026-12); group papers
+  redistribute: 'yes'
+  producer: dvips
+  version: '1.4'
+  encrypted: false
+- id: papers-arxiv-0901.2623
+  sha256: 929f3c387ace7b675f292044f014a020fcb455a4244d5a9948b941558d4a4f3d
+  category: latex
+  source: https://arxiv.org/pdf/0901.2623
+  license: CC0 1.0 (public domain dedication)
+  expect: pass
+  pages: 5
+  notes: tranche 2 (2026-12); group papers
+  redistribute: 'yes'
+  producer: dvips
+  version: '1.4'
+  encrypted: false
+- id: papers-arxiv-2006.11952
+  sha256: 565c13833cc38e1d874b98606cf684b82c44117183c3bd045ead4fc377d59792
+  category: latex
+  source: https://arxiv.org/pdf/2006.11952
+  license: CC BY 4.0
+  expect: pass
+  pages: 14
+  notes: tranche 2 (2026-12); group papers
+  redistribute: 'yes'
+  producer: Ghostscript
+  version: '1.4'
+  encrypted: false
+- id: papers-arxiv-2103.15693
+  sha256: 3a43bfcc565246ebefc5dcbbf61b9ebda003db44952b2ba5c7e97842974f83b2
+  category: latex
+  source: https://arxiv.org/pdf/2103.15693
+  license: CC BY 4.0
+  expect: pass
+  pages: 30
+  notes: tranche 2 (2026-12); group papers
+  redistribute: 'yes'
+  producer: pdfTeX
+  version: '1.5'
+  encrypted: false
+- id: papers-arxiv-2111.07697
+  sha256: b0e23c805e39431a20522558dacb899c686684818c8b06ad5ebaa7a0fe015f49
+  category: latex
+  source: https://arxiv.org/pdf/2111.07697
+  license: CC BY 4.0
+  expect: pass
+  pages: 18
+  notes: tranche 2 (2026-12); group papers
+  redistribute: 'yes'
+  producer: Ghostscript
+  version: '1.4'
+  encrypted: false
+- id: papers-arxiv-2206.02729
+  sha256: e791b302362718ef817668972499f01d7cc79ed29f6b6e4dd72a1a94e2b976c3
+  category: latex
+  source: https://arxiv.org/pdf/2206.02729
+  license: CC BY 4.0
+  expect: pass
+  pages: 28
+  notes: tranche 2 (2026-12); group papers
+  redistribute: 'yes'
+  producer: pdfTeX
+  version: '1.5'
+  encrypted: false
+- id: papers-arxiv-2504.21212
+  sha256: 4ed13039a3cb23126c77470593c1aadab445b748d0bc02fbcf9463460514caed
+  category: latex
+  source: https://arxiv.org/pdf/2504.21212
+  license: CC BY 4.0
+  expect: pass
+  pages: 18
+  notes: tranche 2 (2026-12); group papers
+  redistribute: 'yes'
+  producer: pikepdf
+  version: '1.5'
+  encrypted: false
+- id: papers-arxiv-2505.00532
+  sha256: 33d8ead193971d75b3dd4334d8f36c3467bff04523aae88f59eee5ccfff10c5c
+  category: latex
+  source: https://arxiv.org/pdf/2505.00532
+  license: CC BY 4.0
+  expect: pass
+  pages: 17
+  notes: tranche 2 (2026-12); group papers
+  redistribute: 'yes'
+  producer: pikepdf
+  version: '1.7'
+  encrypted: false
+- id: papers-joss-00500
+  sha256: 9603bdbdf57774930ed082f479f6443a1740d978521de705707fdc549234bc0a
+  category: latex
+  source: https://joss.theoj.org/papers/10.21105/joss.00500.pdf
+  license: CC BY 4.0
+  expect: pass
+  pages: 3
+  notes: tranche 2 (2026-12); group papers
+  redistribute: 'yes'
+  producer: dvipdfmx
+  version: '1.5'
+  encrypted: false
+- id: papers-joss-03000
+  sha256: 638571aa1e298b37424af99498de9fda201a42dadd17730c3a9b325b06920341
+  category: latex
+  source: https://joss.theoj.org/papers/10.21105/joss.03000.pdf
+  license: CC BY 4.0
+  expect: pass
+  pages: 4
+  notes: tranche 2 (2026-12); group papers
+  redistribute: 'yes'
+  producer: XeTeX
+  version: '1.5'
+  encrypted: false
+- id: papers-joss-06001
+  sha256: d20986880af1c077ecca23fb9d9b502f613371e9a88cb9e557fb72db16d8fd9b
+  category: latex
+  source: https://joss.theoj.org/papers/10.21105/joss.06001.pdf
+  license: CC BY 4.0
+  expect: pass
+  pages: 7
+  notes: tranche 2 (2026-12); group papers
+  redistribute: 'yes'
+  producer: LaTeX
+  version: '1.5'
+  encrypted: false
+- id: transparency-nasa-armd
+  sha256: 88321cf06cf175819a29ddae28da0f2974e89b546b2eb2e581dfc9b0a4b9a528
+  category: transparency
+  source: https://www3.nasa.gov/sites/default/files/atoms/files/armd-18x24-infographics-aero-toolkit-06-2020.pdf
+  license: US Gov public domain
+  expect: pass
+  pages: 9
+  notes: tranche 2 (2026-12); group transparency
+  redistribute: 'yes'
+  producer: Adobe PDF Library
+  version: '1.6'
+  encrypted: false
+- id: transparency-nasa-pluto
+  sha256: 3acfae67a67d9ddffa38f59a1523522552cd86cd2ee75acb247479c2aa27aa57
+  category: transparency
+  source: https://www.nasa.gov/wp-content/uploads/2015/05/spmaug15.pdf
+  license: US Gov public domain
+  expect: pass
+  pages: 25
+  notes: tranche 2 (2026-12); group transparency
+  redistribute: 'yes'
+  producer: Adobe PDF Library
+  version: '1.7'
+  encrypted: false
+- id: transparency-nasa-reconnection
+  sha256: 05bbb2461fcc72fabfce032ca7ab65073c5041e553211582ae464bdd8bb4670d
+  category: transparency
+  source: https://www.nasa.gov/sites/default/files/atoms/files/magnetic_reconnection_infographic.pdf
+  license: US Gov public domain
+  expect: pass
+  pages: 1
+  notes: tranche 2 (2026-12); group transparency
+  redistribute: 'yes'
+  producer: Adobe PDF Library
+  version: '1.5'
+  encrypted: false
+- id: transparency-nasa-solarwind
+  sha256: 5342246aaee96f1c45fdca46b126269e4dcf2ac16c2ed53cffff900b1d8d1310
+  category: transparency
+  source: https://www.nasa.gov/sites/default/files/atoms/files/solar_wind_infographic_final.pdf
+  license: US Gov public domain
+  expect: pass
+  pages: 1
+  notes: tranche 2 (2026-12); group transparency
+  redistribute: 'yes'
+  producer: Adobe PDF Library
+  version: '1.5'
+  encrypted: false
+- id: transparency-nasa-switchback
+  sha256: 7d4dbfc091e4713af590fb7eb2d401b617fbe688a4b1538513dd7f1cd2c531a3
+  category: transparency
+  source: https://www.nasa.gov/sites/default/files/atoms/files/switchback_theory_infographic_nasa_identifier_0.pdf
+  license: US Gov public domain
+  expect: pass
+  pages: 1
+  notes: tranche 2 (2026-12); group transparency
+  redistribute: 'yes'
+  producer: Adobe PDF Library
+  version: '1.4'
+  encrypted: false
+- id: transparency-noaa-seastar
+  sha256: 1db8b1f5261b792d55e9a66e8fec1f8c9049768f79f08f07eceb6e538495ebb7
+  category: transparency
+  source: https://www.fisheries.noaa.gov/s3/2023-03/sunflower-sea-star-ecological-effects-infographic.pdf
+  license: US Gov public domain
+  expect: pass
+  pages: 1
+  notes: tranche 2 (2026-12); group transparency
+  redistribute: 'no'
+  producer: Adobe PDF Library
+  version: '1.4'
+  encrypted: false
+- id: transparency-noaa-shark
+  sha256: ae5b1d096d6b58c3b5a133d4928b5177b1bf11cca36309dcf64d36b51f40243b
+  category: transparency
+  source: https://sanctuaries.noaa.gov/media/posters/sanctuary-shark-infographic-poster.pdf
+  license: US Gov public domain
+  expect: pass
+  pages: 2
+  notes: tranche 2 (2026-12); group transparency
+  redistribute: 'no'
+  producer: Adobe PDF Library
+  version: '1.4'
+  encrypted: false
+- id: transparency-noaa-surf
+  sha256: 06f735a00e9315d74f801e789d1eedfc8db86d0bd1f05d9f04772b5eb7b4779d
+  category: transparency
+  source: https://sanctuaries.noaa.gov/media/posters/sanctuary-surfing-infographic-poster.pdf
+  license: US Gov public domain
+  expect: pass
+  pages: 1
+  notes: tranche 2 (2026-12); group transparency
+  redistribute: 'no'
+  producer: Adobe PDF Library
+  version: '1.4'
+  encrypted: false
+- id: transparency-nps-yell
+  sha256: 817ecf62533d0dd18ac5cd5fe6ed06a00aa01f5df547eec7bf9de540b5566406
+  category: transparency
+  source: https://www.nps.gov/yell/planyourvisit/upload/2025_Yellowstone-Unigrid_Web-508.pdf
+  license: US Gov public domain
+  expect: pass
+  pages: 2
+  notes: tranche 2 (2026-12); group transparency
+  redistribute: 'no'
+  producer: Adobe PDF Library
+  version: '1.6'
+  encrypted: false
+- id: transparency-usgs-fs3005
+  sha256: 8b9f7773100b784334fbf05fe896f6dc71831695463cb102e0acac9c52ca7ff5
+  category: transparency
+  source: https://pubs.usgs.gov/fs/2024/3005/fs20243005.pdf
+  license: US Gov public domain
+  expect: pass
+  pages: 2
+  notes: tranche 2 (2026-12); group transparency
+  redistribute: 'yes'
+  producer: Adobe PDF Library
+  version: '1.4'
+  encrypted: false
+- id: transparency-usgs-fs3020
+  sha256: d60f3606d86dbcef6442c78f17480bee14b07eec9efb4e874d57c56b374c37a8
+  category: transparency
+  source: https://pubs.usgs.gov/fs/2024/3020/fs20243020.pdf
+  license: US Gov public domain
+  expect: pass
+  pages: 4
+  notes: tranche 2 (2026-12); group transparency
+  redistribute: 'yes'
+  producer: Adobe PDF Library
+  version: '1.6'
+  encrypted: false
+- id: transparency-usgs-fs3024
+  sha256: cb01e0a3e44d1e751975da468704fdbde9b2d0e394625473815359f67af4159a
+  category: transparency
+  source: https://pubs.usgs.gov/fs/2024/3024/fs20243024.pdf
+  license: US Gov public domain
+  expect: pass
+  pages: 6
+  notes: tranche 2 (2026-12); group transparency
+  redistribute: 'yes'
+  producer: Adobe PDF Library
+  version: '1.6'
+  encrypted: false
+- id: transparency-usgs-fs3033
+  sha256: 8ddc29313920464d1be9dd38fad54c0ddb2de9e894045601b757acf1e2428f3f
+  category: transparency
+  source: https://pubs.usgs.gov/fs/2024/3033/fs20243033_print.pdf
+  license: US Gov public domain
+  expect: pass
+  pages: 4
+  notes: tranche 2 (2026-12); group transparency
+  redistribute: 'yes'
+  producer: Adobe PDF Library
+  version: '1.7'
+  encrypted: false
+- id: transparency-usgs-fs3043
+  sha256: 31dc32535b43c1f9cce9004add6d1dc0397c50c454b835f623135bbaf377c255
+  category: transparency
+  source: https://pubs.usgs.gov/fs/2024/3043/fs20243043.pdf
+  license: US Gov public domain
+  expect: pass
+  pages: 4
+  notes: tranche 2 (2026-12); group transparency
+  redistribute: 'yes'
+  producer: Adobe PDF Library
+  version: '1.6'
+  encrypted: false

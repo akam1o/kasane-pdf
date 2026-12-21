@@ -73,7 +73,7 @@ PR = ".github/workflows/pr.yml"
 NIGHTLY = ".github/workflows/nightly.yml"
 CODEQL = ".github/workflows/codeql-release.yml"
 # The nightly's corpus job, by its name's prefix: the name ends with the
-# corpus size, "(574)", which grows with the corpus.
+# corpus size, "(636)", which grows with the corpus.
 CORPUS_JOB = "full compatibility + round-trip ("
 CORPUS_STEPS = ("redaction corpus —", "full run", "regression check")
 
