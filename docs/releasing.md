@@ -159,7 +159,7 @@ Every row of *The release gate*, on `M`:
 # the push of M to main ran pr.yml (the full gate) on it
 gh workflow run codeql-release.yml --ref main         # while main = M; check the run's head is M
 gh workflow run nightly.yml --ref main                # the same
-scripts/release-verify.py run --ref <M>               # about 30 minutes
+scripts/release-verify.py run --ref <M>               # 2 hours or more (the corpus check alone about 90 minutes)
 scripts/release-check.py <M> --require-nightly --local-results <DIR of the run>
 ```
 

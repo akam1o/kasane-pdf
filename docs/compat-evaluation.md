@@ -354,8 +354,8 @@ private store, as before.
 - `fixtures-smoke.json` records no numeric measures: the PR smoke run
   compares stages only.
 - The attribution covers at most `--max-pages-total` pages (2000; 1 346
-  on macOS 27 with the 636 files); a run with more is truncated and fails rather than passing
-  unmeasured. A baseline written before M2 has no `below` flag: a page
+  on both platforms with the 636 files); a run with more is truncated
+  and fails rather than passing unmeasured. A baseline written before M2 has no `below` flag: a page
   whose SSIM rounds to the threshold reads as not below it there, so
   its first measurement can fail as new until the baseline is updated
   (the safe side).

@@ -345,9 +345,13 @@ sections), 13 `latex` (dvips with Ghostscript, pdfTeX 1.40.4 to 1.40.25,
 xdvipdfmx, XeTeX and LuaHBTeX; four from 2008–09), 8 `scan` (JPEG 2000
 with JBIG2 masks, JBIG2 with globals, CCITT G4) and 6 `browser` (Firefox,
 Edge, Chrome and Chromium headless). Sources and licences: US federal
-government works (`US Gov public domain`), Japanese ministries'
-documents under PDL 1.0, arXiv, JOSS and Zenodo items under CC BY 4.0
-or the CC0 public-domain dedication. Every file was checked with qpdf,
+government works (`US Gov public domain`; 29, 4 of them NASA reports
+that NTRS marks for public use), Japanese ministries' documents under
+PDL 1.0 (10), arXiv, JOSS and Zenodo items under CC BY 4.0 (15), CC0
+1.0 (5: arXiv's public-domain dedication and an Internet Archive item),
+an Internet Archive scan under the Public Domain Mark and 2
+Google-scanned books on the Internet Archive marked "not in copyright".
+Every file was checked with qpdf,
 Poppler and MuPDF (all pages render in both) and registered
 `expect: pass`. 11 are `redistribute: no`: 9 posters and reports that
 may contain third-party photos and 2 Google-scanned books whose
@@ -371,7 +375,9 @@ current point 2 (render and text in strict mode). Over all 636: render
 every stage. The pages below SSIM 0.95 that the second witness
 measures grow from 938 to 1 346 (408 of them on the new files, mostly
 scans), so `compat-attribute.py`'s `--max-pages-total` default is now
-2000. The baselines were extended with the 62 files' records; the 574
+2000; on macOS the attribution alone takes about 30 minutes, the whole
+`compat_corpus` check about 90, so its release-verify timeout is 7200 s
+(5400 before). The baselines were extended with the 62 files' records; the 574
 files' records are unchanged.
 
 ## Corpus growth: tranche 1 (574 files, 2026-12)

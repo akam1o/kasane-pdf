@@ -100,8 +100,8 @@ changed on macOS; on Linux one did, `en-a-ia-canadiantwilight00trotuoft`,
 whose round-trip render finished inside the 120 s budget this time
 (timing), and its previous record was restored, so only records were
 added. The `aggregate` and `meta` are the new runs', of all 636 files
-(on Linux the full round trip is 546, counting that file). Each passes `ci-regression.py check --require-same-env` against its
-run.
+(on Linux the full round trip is 546, counting that file). Each passes
+`ci-regression.py check --require-same-env` against its run.
 
 ## Updating a baseline
 

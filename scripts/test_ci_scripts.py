@@ -1511,5 +1511,23 @@ class RedactSelection(unittest.TestCase):
                 self.mod.selected(self.files, self.write(fid + "\n"))
 
 
+class ProducerString(unittest.TestCase):
+    """fetch-corpus.py decodes a literal string's escapes (ISO 32000-1
+    §7.3.4.2) before the producer family is taken from it."""
+
+    def setUp(self):
+        self.mod = load("fetch_corpus", "compat/fetch-corpus.py")
+
+    def test_escapes(self):
+        for raw, text in ((rb"(Skia\057PDF m120)", "Skia/PDF m120"), (rb"(a\(b\)c\\d)", "a(b)c\\d"),
+                          (rb"(x\ny\t)", "x\ny\t"), (rb"(\101\0102)", "A\b2"), (b"(ab\\\ncd)", "abcd"),
+                          (b"(ab\\\r\ncd)", "abcd"), (rb"(\q)", "q")):
+            self.assertEqual(self.mod._pdf_string(raw), text)
+
+    def test_family_of_an_escaped_producer(self):
+        self.assertEqual(self.mod.normalise_producer(self.mod._pdf_string(rb"(Skia\057PDF m120)")),
+                         "Skia (Chrome)")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)

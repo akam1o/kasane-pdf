@@ -7558,7 +7558,7 @@ files:
   pages: 43
   notes: tranche 2 (2026-12); group browser
   redistribute: 'yes'
-  producer: Skia\057PDF
+  producer: Skia (Chrome)
   version: '1.4'
   encrypted: false
 - id: browser-zenodo-25087339
@@ -7736,7 +7736,7 @@ files:
   license: CC0 1.0
   expect: pass
   pages: 68
-  notes: tranche 2 (2026-12); group images
+  notes: tranche 2 (2026-12); group scan
   redistribute: 'yes'
   producer: MuPDF
   version: '1.5'
@@ -7748,7 +7748,7 @@ files:
   license: not in copyright (Internet Archive; Google scan)
   expect: pass
   pages: 71
-  notes: tranche 2 (2026-12); group images
+  notes: tranche 2 (2026-12); group scan
   redistribute: 'no'
   producer: Google Docs
   version: '1.4'
@@ -7760,7 +7760,7 @@ files:
   license: not in copyright (Internet Archive; Google scan)
   expect: pass
   pages: 93
-  notes: tranche 2 (2026-12); group images
+  notes: tranche 2 (2026-12); group scan
   redistribute: 'no'
   producer: Google Docs
   version: '1.4'
@@ -7769,10 +7769,10 @@ files:
   sha256: 8f45564d3fcccf6387a102f753ff29be60a085a610c6ef5d2ace02d9dc72a9a5
   category: scan
   source: https://archive.org/download/orazionepronunzi00fran/orazionepronunzi00fran.pdf
-  license: Public Domain Mark 1.0
+  license: 'Public Domain (Internet Archive, Public Domain Mark)'
   expect: pass
   pages: 24
-  notes: tranche 2 (2026-12); group images
+  notes: tranche 2 (2026-12); group scan
   redistribute: 'yes'
   producer: Recoded
   version: '1.5'
@@ -7784,7 +7784,7 @@ files:
   license: 'US Gov public domain (NASA NTRS: public use permitted)'
   expect: pass
   pages: 19
-  notes: tranche 2 (2026-12); group images
+  notes: tranche 2 (2026-12); group scan
   redistribute: 'yes'
   producer: Adobe PDF Library
   version: '1.6'
@@ -7796,9 +7796,9 @@ files:
   license: 'US Gov public domain (NASA NTRS: public use permitted)'
   expect: pass
   pages: 52
-  notes: tranche 2 (2026-12); group images
+  notes: tranche 2 (2026-12); group scan
   redistribute: 'yes'
-  producer: www.adlibsoftware.com:EXS3210-Windows
+  producer: 'www.adlibsoftware.com:'
   version: '1.4'
   encrypted: false
 - id: images-ntrs-19810016956
@@ -7808,7 +7808,7 @@ files:
   license: 'US Gov public domain (NASA NTRS: public use permitted)'
   expect: pass
   pages: 54
-  notes: tranche 2 (2026-12); group images
+  notes: tranche 2 (2026-12); group scan
   redistribute: 'yes'
   producer: Pdf.Capture
   version: '1.2'
@@ -7820,7 +7820,7 @@ files:
   license: 'US Gov public domain (NASA NTRS: public use permitted)'
   expect: pass
   pages: 36
-  notes: tranche 2 (2026-12); group images
+  notes: tranche 2 (2026-12); group scan
   redistribute: 'yes'
   producer: Acrobat
   version: '1.4'
@@ -7937,10 +7937,10 @@ files:
   sha256: 9a12cfb420ece871c270a2c49ea8c45595781456cc908feec97b5cfd8d0e6a70
   category: latex
   source: https://arxiv.org/pdf/0807.2466
-  license: CC0 1.0 (public domain dedication)
+  license: CC0 1.0
   expect: pass
   pages: 11
-  notes: tranche 2 (2026-12); group papers
+  notes: tranche 2 (2026-12); group latex
   redistribute: 'yes'
   producer: Quartz (macOS)
   version: '1.4'
@@ -7949,10 +7949,10 @@ files:
   sha256: 8637fe8a51e6118fc3fd6652071f89bfb809ae2bc54654307b4e410a7fb87d0b
   category: latex
   source: https://arxiv.org/pdf/0807.4721
-  license: CC0 1.0 (public domain dedication)
+  license: CC0 1.0
   expect: pass
   pages: 26
-  notes: tranche 2 (2026-12); group papers
+  notes: tranche 2 (2026-12); group latex
   redistribute: 'yes'
   producer: dvips
   version: '1.4'
@@ -7961,10 +7961,10 @@ files:
   sha256: 42f014fef978dad7c97c5b23916045f1c62bace90c74a5d6e8813bf6ce028f80
   category: latex
   source: https://arxiv.org/pdf/0809.4553
-  license: CC0 1.0 (public domain dedication)
+  license: CC0 1.0
   expect: pass
   pages: 32
-  notes: tranche 2 (2026-12); group papers
+  notes: tranche 2 (2026-12); group latex
   redistribute: 'yes'
   producer: dvips
   version: '1.4'
@@ -7973,10 +7973,10 @@ files:
   sha256: 929f3c387ace7b675f292044f014a020fcb455a4244d5a9948b941558d4a4f3d
   category: latex
   source: https://arxiv.org/pdf/0901.2623
-  license: CC0 1.0 (public domain dedication)
+  license: CC0 1.0
   expect: pass
   pages: 5
-  notes: tranche 2 (2026-12); group papers
+  notes: tranche 2 (2026-12); group latex
   redistribute: 'yes'
   producer: dvips
   version: '1.4'
@@ -7988,7 +7988,7 @@ files:
   license: CC BY 4.0
   expect: pass
   pages: 14
-  notes: tranche 2 (2026-12); group papers
+  notes: tranche 2 (2026-12); group latex
   redistribute: 'yes'
   producer: Ghostscript
   version: '1.4'
@@ -8000,7 +8000,7 @@ files:
   license: CC BY 4.0
   expect: pass
   pages: 30
-  notes: tranche 2 (2026-12); group papers
+  notes: tranche 2 (2026-12); group latex
   redistribute: 'yes'
   producer: pdfTeX
   version: '1.5'
@@ -8012,7 +8012,7 @@ files:
   license: CC BY 4.0
   expect: pass
   pages: 18
-  notes: tranche 2 (2026-12); group papers
+  notes: tranche 2 (2026-12); group latex
   redistribute: 'yes'
   producer: Ghostscript
   version: '1.4'
@@ -8024,7 +8024,7 @@ files:
   license: CC BY 4.0
   expect: pass
   pages: 28
-  notes: tranche 2 (2026-12); group papers
+  notes: tranche 2 (2026-12); group latex
   redistribute: 'yes'
   producer: pdfTeX
   version: '1.5'
@@ -8036,7 +8036,7 @@ files:
   license: CC BY 4.0
   expect: pass
   pages: 18
-  notes: tranche 2 (2026-12); group papers
+  notes: tranche 2 (2026-12); group latex
   redistribute: 'yes'
   producer: pikepdf
   version: '1.5'
@@ -8048,7 +8048,7 @@ files:
   license: CC BY 4.0
   expect: pass
   pages: 17
-  notes: tranche 2 (2026-12); group papers
+  notes: tranche 2 (2026-12); group latex
   redistribute: 'yes'
   producer: pikepdf
   version: '1.7'
@@ -8060,7 +8060,7 @@ files:
   license: CC BY 4.0
   expect: pass
   pages: 3
-  notes: tranche 2 (2026-12); group papers
+  notes: tranche 2 (2026-12); group latex
   redistribute: 'yes'
   producer: dvipdfmx
   version: '1.5'
@@ -8072,7 +8072,7 @@ files:
   license: CC BY 4.0
   expect: pass
   pages: 4
-  notes: tranche 2 (2026-12); group papers
+  notes: tranche 2 (2026-12); group latex
   redistribute: 'yes'
   producer: XeTeX
   version: '1.5'
@@ -8084,7 +8084,7 @@ files:
   license: CC BY 4.0
   expect: pass
   pages: 7
-  notes: tranche 2 (2026-12); group papers
+  notes: tranche 2 (2026-12); group latex
   redistribute: 'yes'
   producer: LaTeX
   version: '1.5'
