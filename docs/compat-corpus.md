@@ -335,6 +335,45 @@ exist anywhere in the file, a page-tree cycle and a page without a
 MediaBox — none of which a scan can repair, and none of which should
 be invented.
 
+## Corpus growth: tranche 2 (636 files, 2026-12)
+
+62 files joined the 574 for features the corpus had few real examples
+of: 14 `transparency` (blend modes, soft masks, knockout groups), 12
+`encrypted` (RC4 40 and 128 bits, AES-128, AES-256 revision 6, three
+each, all with an empty user password), 9 `incremental` (2 to 9 xref
+sections), 13 `latex` (dvips with Ghostscript, pdfTeX 1.40.4 to 1.40.25,
+xdvipdfmx, XeTeX and LuaHBTeX; four from 2008–09), 8 `scan` (JPEG 2000
+with JBIG2 masks, JBIG2 with globals, CCITT G4) and 6 `browser` (Firefox,
+Edge, Chrome and Chromium headless). Sources and licences: US federal
+government works (`US Gov public domain`), Japanese ministries'
+documents under PDL 1.0, arXiv, JOSS and Zenodo items under CC BY 4.0
+or the CC0 public-domain dedication. Every file was checked with qpdf,
+Poppler and MuPDF (all pages render in both) and registered
+`expect: pass`. 11 are `redistribute: no`: 9 posters and reports that
+may contain third-party photos and 2 Google-scanned books whose
+Internet Archive record says only "not in copyright".
+
+First measurement of the 62 (macOS 27, Poppler 26.10.0, MuPDF 1.28.6,
+commit `e11f79d`; the nightly 50711255790 on Linux at `2b413d0`
+agrees): parse 62, render 54, text 56 (55 scored
+at F1 ≥ 0.9), rewrite 50, full PASS 45. Render SSIM ≥ 0.95 on 21 of the
+44 scored. The failures, by cause: usage rights (`/Perms /UR3`) on 8
+encrypted government forms, so the full rewrite is refused by design
+(2 of them also have a TrueType font without `/Widths`, refused by
+render and text); an `/OCProperties /OCGs` entry that is not an
+optional content group 3 (rewrite; one of them also has a ToUnicode
+`bfchar` code wider than its codespace, refused by render and text); a
+JavaScript name tree 1 (rewrite, outside the profile); a `/BG`
+black-generation function 1 (render, text); a JPX codestream with more
+channels than its colour space 2 (render); a path segment without a
+current point 2 (render and text in strict mode). Over all 636: render
+568, text 584, rewrite 551; of the 550 `expect: pass` files 454 pass
+every stage. The pages below SSIM 0.95 that the second witness
+measures grow from 938 to 1 346 (408 of them on the new files, mostly
+scans), so `compat-attribute.py`'s `--max-pages-total` default is now
+2000. The baselines were extended with the 62 files' records; the 574
+files' records are unchanged.
+
 ## Corpus growth: tranche 1 (574 files, 2026-12)
 
 63 files joined the 511 where the corpus was thin (roadmap M2-a): 21
