@@ -3,7 +3,7 @@
 compatibility run (M1-a, M1-b; docs/compat-evaluation.md).
 
     compat-attribute.py RUN.json KASANE --out PAGES.json [--summary SUMMARY.json]
-        [--threshold 0.95] [--max-pages-per-file N] [--max-pages-total 1000]
+        [--threshold 0.95] [--max-pages-per-file N] [--max-pages-total 2000]
         [--timeout 120] [--jobs 4] [--features FEATURES] [--commit SHA]
 
 For every page of an `expect: pass` file whose strict render passed and
@@ -311,7 +311,7 @@ def main(argv=None):
     ap.add_argument("--threshold", type=float, default=0.95)
     ap.add_argument("--max-pages-per-file", type=int, default=None,
                     help="cap per file (default: every page below the threshold)")
-    ap.add_argument("--max-pages-total", type=int, default=1000,
+    ap.add_argument("--max-pages-total", type=int, default=2000,
                     help="pages measured at most; beyond it the result is recorded as truncated")
     ap.add_argument("--timeout", type=int, default=120)
     ap.add_argument("--jobs", type=int, default=4)
