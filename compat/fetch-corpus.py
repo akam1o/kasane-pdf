@@ -236,7 +236,11 @@ def _pdf_string(raw):
         except ValueError:
             return ""
     else:
-        b = raw[1:-1].replace(b"\\(", b"(").replace(b"\\)", b")").replace(b"\\\\", b"\\")
+        esc = {b"n": b"\n", b"r": b"\r", b"t": b"\t", b"b": b"\b", b"f": b"\f"}
+        b = re.sub(rb"\\([0-7]{1,3}|\r\n|[\s\S])",
+                   lambda m: bytes([int(m.group(1), 8) & 0xFF]) if m.group(1)[:1] in b"01234567"
+                   else b"" if m.group(1) in (b"\r\n", b"\r", b"\n") else esc.get(m.group(1), m.group(1)),
+                   raw[1:-1])
     if b.startswith(b"\xfe\xff"):
         return b[2:].decode("utf-16-be", "replace")
     return b.decode("latin-1", "replace")

@@ -8,7 +8,7 @@ smoke run; nightly: the full corpus).
 | file | source run | population |
 |---|---|---|
 | `fixtures-smoke.json` | `kasane-compat run --corpus tests/fixtures --mode smoke --with-poppler` | the 66 deterministic fixtures under `tests/fixtures/` |
-| `corpus-full.json` | the nightly job: runner built with `--features cjk-fallback` on ubuntu-latest, `kasane-compat run --corpus compat/corpus --mode full --with-poppler --dpi 96 --timeout-secs 20`, Poppler's reference E2 | the 574-file real-world corpus (`compat/manifest.yaml`) |
+| `corpus-full.json` | the nightly job: runner built with `--features cjk-fallback` on ubuntu-latest, `kasane-compat run --corpus compat/corpus --mode full --with-poppler --dpi 96 --timeout-secs 20`, Poppler's reference E2 | the 636-file real-world corpus (`compat/manifest.yaml`) |
 | `cmyk-policy-macos-27-arm64.json` | `scripts/compat-cmyk-policy.py` on release-verify's macOS 27 arm64 run of `199d5dc` (its runner report `rv-J1`, the CLI built from `199d5dc` with `cjk-fallback`, MuPDF 1.28.6, qpdf 12.4.2), then `ci-regression.py cmyk-policy-baseline`: the DeviceCMYK group policy `cmyk-group-v1` (docs/decisions/cmyk-group-reference.md) — the pages in its scope and their measures against MuPDF without ICC | the corpus pages in the policy's scope (1) |
 | `cmyk-policy-synthetic.json` | pr.yml job `cmyk-policy` (`scripts/ci-cmyk-policy.py --write-baseline`), run 46325633255 on branch `ci/cmyk-policy-reference-job` at `fddc35a` — the product of main `af6a629` — in the pinned image with MuPDF 1.27.0 (compat/cmyk-policy-reference.json) | the public synthetic pages of `ci-cmyk-policy.py` (34 measured: 24 in the policy's scope, 10 near misses) |
 | `cmyk-policy-linux-ubuntu-26.04-x86_64.json` | the same on Linux: the nightly's `compat-cmyk-policy.py` output (artifact `compat-full-report`, run 46268734609, dispatched on `570db99` — the product of `199d5dc` with this policy's evaluator; MuPDF 1.27.0, qpdf 12.3.2, Pillow 12.1.1), then `ci-regression.py cmyk-policy-baseline` | the same pages (1) |
@@ -82,6 +82,25 @@ other 8 are unsupported there too. On Linux only, the full round trip
 is 495 and the carry one 503 (496, 504): one file's round-trip render
 took just over the 120 s budget (timing; main's nightly at `d937f82`
 measured the same). No regressions, so no acceptance flags. Each passes
+`ci-regression.py check --require-same-env` against its run.
+
+**Tranche 2 (636 files).** Both were extended with the records of the
+62 files added in tranche 2, from the nightly 50711255790 on branch
+`corpus/tranche-2` at `2b413d0` (Linux) and release-verify's run of
+`e11f79d` (main `c9130b2` with the manifest change) with the E2
+reference (macOS 27). That run stopped at the file count
+(`incomparable`: 636 files against a 574-file baseline), so its
+environment, attribution and CMYK policy steps were run by hand on the
+same checkout as `release-verify.py` runs them, the attribution with
+`--max-pages-total 2000` (1 346 pages; the default was 1000).
+`update-baseline --write --accept-regressions`: the pages it reports
+(85 on macOS, 82 on Linux) are all on the new files, pages below the
+threshold measured for the first time. No record of the 574 files
+changed on macOS; on Linux one did, `en-a-ia-canadiantwilight00trotuoft`,
+whose round-trip render finished inside the 120 s budget this time
+(timing), and its previous record was restored, so only records were
+added. The `aggregate` and `meta` are the new runs', of all 636 files
+(on Linux the full round trip is 546, counting that file). Each passes
 `ci-regression.py check --require-same-env` against its run.
 
 ## Updating a baseline

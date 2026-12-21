@@ -335,6 +335,51 @@ exist anywhere in the file, a page-tree cycle and a page without a
 MediaBox — none of which a scan can repair, and none of which should
 be invented.
 
+## Corpus growth: tranche 2 (636 files, 2026-12)
+
+62 files joined the 574 for features the corpus had few real examples
+of: 14 `transparency` (blend modes, soft masks, knockout groups), 12
+`encrypted` (RC4 40 and 128 bits, AES-128, AES-256 revision 6, three
+each, all with an empty user password), 9 `incremental` (2 to 9 xref
+sections), 13 `latex` (dvips with Ghostscript, pdfTeX 1.40.4 to 1.40.25,
+xdvipdfmx, XeTeX and LuaHBTeX; four from 2008–09), 8 `scan` (JPEG 2000
+with JBIG2 masks, JBIG2 with globals, CCITT G4) and 6 `browser` (Firefox,
+Edge, Chrome and Chromium headless). Sources and licences: US federal
+government works (`US Gov public domain`; 29, 4 of them NASA reports
+that NTRS marks for public use), Japanese ministries' documents under
+PDL 1.0 (10), arXiv, JOSS and Zenodo items under CC BY 4.0 (15), CC0
+1.0 (5: arXiv's public-domain dedication and an Internet Archive item),
+an Internet Archive scan under the Public Domain Mark and 2
+Google-scanned books on the Internet Archive marked "not in copyright".
+Every file was checked with qpdf,
+Poppler and MuPDF (all pages render in both) and registered
+`expect: pass`. 11 are `redistribute: no`: 9 posters and reports that
+may contain third-party photos and 2 Google-scanned books whose
+Internet Archive record says only "not in copyright".
+
+First measurement of the 62 (macOS 27, Poppler 26.10.0, MuPDF 1.28.6,
+commit `e11f79d`; the nightly 50711255790 on Linux at `2b413d0`
+agrees): parse 62, render 54, text 56 (55 scored
+at F1 ≥ 0.9), rewrite 50, full PASS 45. Render SSIM ≥ 0.95 on 21 of the
+44 scored. The failures, by cause: usage rights (`/Perms /UR3`) on 8
+encrypted government forms, so the full rewrite is refused by design
+(2 of them also have a TrueType font without `/Widths`, refused by
+render and text); an `/OCProperties /OCGs` entry that is not an
+optional content group 3 (rewrite; one of them also has a ToUnicode
+`bfchar` code wider than its codespace, refused by render and text); a
+JavaScript name tree 1 (rewrite, outside the profile); a `/BG`
+black-generation function 1 (render, text); a JPX codestream with more
+channels than its colour space 2 (render); a path segment without a
+current point 2 (render and text in strict mode). Over all 636: render
+568, text 584, rewrite 551; of the 550 `expect: pass` files 454 pass
+every stage. The pages below SSIM 0.95 that the second witness
+measures grow from 938 to 1 346 (408 of them on the new files, mostly
+scans), so `compat-attribute.py`'s `--max-pages-total` default is now
+2000; on macOS the attribution alone takes about 30 minutes, the whole
+`compat_corpus` check about 90, so its release-verify timeout is 7200 s
+(5400 before). The baselines were extended with the 62 files' records; the 574
+files' records are unchanged.
+
 ## Corpus growth: tranche 1 (574 files, 2026-12)
 
 63 files joined the 511 where the corpus was thin (roadmap M2-a): 21
@@ -1694,7 +1739,7 @@ Three workflows under `.github/workflows/` (plus `codeql-release.yml`, for relea
 | `pr.yml` → `render-fuzz-smoke` (since 0.5.1) | as above | two jobs: per structured render fuzz target (`render_content`, `render_graph`), through `fuzz/ci-run.sh`: the committed seeds replayed with the reach report (pages that paint required, the table printed), then 3000 new inputs from libFuzzer `-seed=1` (≤ 180 s, 2 GiB RSS and malloc, 30 s per input); and `redact_model` through `fuzz/ci-run-sharded.sh`: its seeds replayed and 3000 new inputs in eight shards (libFuzzer seeds 1–8, 375 new inputs each, ≤ 300 s), four at a time in each of two jobs; nightly toolchain `nightly-2026-10-29`, `cargo-fuzz` 0.13.2; on failure the input (a synthetic document) is uploaded for 7 days | nothing |
 | `pr.yml` → `r2-depth-linux` (since 0.5.1) | as above | `tests/render_xobject_depth.rs` in debug and release builds on Linux x86_64 (the `max_xobject_depth` boundary on every nesting path, cycles, the state after a refusal, the default depth in a 2 MiB / 512 KiB thread and a 64 KiB overflow, in child processes), then the measured stack per path; ≈ 1 minute | nothing |
 | `fuzz-nightly.yml` (since 0.5.1) | daily cron (this repository only), manual dispatch, pull requests that change it or `fuzz/` | each render target 15 minutes through `fuzz/ci-run.sh` from its seeds and the corpus kept in the Actions cache (restored from the latest run, saved — minimised, at most 10 minutes — only after a clean run); a crash, timeout (30 s per input), out-of-memory (2 GiB) or any input libFuzzer saves (a slow unit too) fails the job and uploads the input for 14 days. Job `selftest` (not on the schedule): `ci_selftest` made to crash, hang and exhaust memory must each fail the runner, with the input saved and uploaded. ≈ 35 runner minutes a scheduled day (2 × ≈ 17.5) | nothing (no credentials, no documents) |
-| `nightly.yml` | daily cron, manual dispatch | `scripts/fetch-cjk-assets.sh`, runner built with `cjk-fallback`, corpus fetched from the private store, `--mode full --with-poppler` over the 574 files, regression check against `compat/baselines/corpus-full.json`; a second job runs clippy + tests with the `cjk-fallback` feature | repository secrets `KASANE_R2_*` and the variable `KASANE_CORPUS_ENABLED=true`; the job is skipped when they are absent (forks, public mirrors) |
+| `nightly.yml` | daily cron, manual dispatch | `scripts/fetch-cjk-assets.sh`, runner built with `cjk-fallback`, corpus fetched from the private store, `--mode full --with-poppler` over the 636 files, regression check against `compat/baselines/corpus-full.json`; a second job runs clippy + tests with the `cjk-fallback` feature | repository secrets `KASANE_R2_*` and the variable `KASANE_CORPUS_ENABLED=true`; the job is skipped when they are absent (forks, public mirrors) |
 
 Rules the workflows follow: the store credentials are only read by
 the nightly job and never by pull-request runs (secrets are not

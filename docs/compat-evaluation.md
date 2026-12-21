@@ -47,7 +47,7 @@ read it as a new one (v0.11 Q1: 12 pages of one file improved, page 8
 left the 8 worst, page 10 — outside both witnesses before as well —
 entered them). Counted on the corpus (Linux nightly): 143 pages with the
 cap, 152 without it, of the same 65 files; two files have more than 8.
-`--max-pages-total` (1000) bounds the work; pages beyond it are recorded
+`--max-pages-total` (2000) bounds the work; pages beyond it are recorded
 as `truncated`, and the check fails on them.
 
 At **300 dpi**, box-downsampled to the 72 dpi grid, kasane is **within
@@ -353,12 +353,12 @@ private store, as before.
 
 - `fixtures-smoke.json` records no numeric measures: the PR smoke run
   compares stages only.
-- The attribution covers at most `--max-pages-total` pages (1000; 152
-  today); a run with more is truncated and fails rather than passing
-  unmeasured. A baseline written before M2 has no `below` flag: a page
-  whose SSIM rounds to the threshold reads as not below it there, so
-  its first measurement can fail as new until the baseline is updated
-  (the safe side).
+- The attribution covers at most `--max-pages-total` pages (2000; 1 346
+  on both platforms with the 636 files); a run with more is truncated
+  and fails rather than passing unmeasured. A baseline written before
+  M2 has no `below` flag: a page whose SSIM rounds to the threshold
+  reads as not below it there, so its first measurement can fail as new
+  until the baseline is updated (the safe side).
 - A page that crosses the threshold by less than the SSIM drop rule
   (0.002) is still measured, and fails when it is outside both
   witnesses; one that stays above the threshold is screened by the SSIM,
