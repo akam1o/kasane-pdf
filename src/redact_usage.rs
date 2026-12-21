@@ -330,7 +330,11 @@ impl OcDefault {
                         // Unresolvable: not a group (and not an error here).
                         Object::Ref(r) => doc.resolve(*r).ok().is_some_and(|o| {
                             o.as_dict().is_some_and(|d| {
-                                d.get(b"Type".as_slice()).and_then(|t| t.as_name()) == Some(b"OCG")
+                                crate::optcontent::dict_type(doc, d)
+                                    .ok()
+                                    .flatten()
+                                    .as_deref()
+                                    == Some(b"OCG")
                             })
                         }),
                         _ => false,
@@ -413,11 +417,11 @@ impl OcDefault {
     fn shows(&self, doc: &Document, oc: &Object) -> Result<bool, Error> {
         let Object::Ref(r) = oc else { return Ok(false) };
         let g = doc.resolve(*r)?;
-        let ty = g
-            .as_dict()
-            .and_then(|d| d.get(b"Type".as_slice()))
-            .and_then(|t| t.as_name());
-        if ty == Some(b"OCMD".as_slice()) {
+        let ty = match g.as_dict() {
+            Some(d) => crate::optcontent::dict_type(doc, d)?,
+            None => None,
+        };
+        if ty.as_deref() == Some(b"OCMD".as_slice()) {
             let d = g.as_dict().expect("typed above");
             if d.get(b"VE".as_slice()).is_some() {
                 return Ok(false);
@@ -464,9 +468,10 @@ impl OcDefault {
     fn shows_group(&self, doc: &Document, oc: &Object) -> Result<bool, Error> {
         let Object::Ref(r) = oc else { return Ok(false) };
         let g = doc.resolve(*r)?;
-        let is_group = g
-            .as_dict()
-            .is_some_and(|d| d.get(b"Type".as_slice()).and_then(|t| t.as_name()) == Some(b"OCG"));
+        let is_group = match g.as_dict() {
+            Some(d) => crate::optcontent::dict_type(doc, d)?.as_deref() == Some(b"OCG"),
+            None => false,
+        };
         // `/OFF` applies after `/ON` (as mutool, Poppler and pdf.js
         // read a group in both); a group whose usage turns it off for
         // viewing, printing or export, or a configuration for an intent

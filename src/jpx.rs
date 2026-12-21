@@ -11,6 +11,9 @@
 //!   enumerated space (Gray / sRGB / CMYK) is used, an ICC profile
 //!   falls back to the device space with the same channel count and is
 //!   reported as an approximation;
+//! * with an `/Indexed` `/ColorSpace` the component values are its
+//!   indices: a JP2 palette is not applied (the PDF's lookup table is
+//!   used instead) and samples of fewer than 8 bits are not scaled;
 //! * `/Decode` is ignored (the default range applies);
 //! * an alpha channel is used only when `/SMaskInData` is 1 (straight)
 //!   or 2 (premultiplied — undone); with 0 it is dropped.
@@ -53,15 +56,30 @@ pub(crate) struct JpxImage {
 /// colour samples and the alpha plane, `width × height × (components +
 /// alpha)` bytes, the size checked afterwards — fits in what is left of
 /// the operation's decoded-bytes budget; the caller charges it once the
-/// decode has succeeded.
+/// decode has succeeded. With `indices` (an `/Indexed` colour space)
+/// one channel of palette indices is delivered, unscaled. A JP2 palette
+/// is then not applied, and its file's channel definitions are not
+/// read for an alpha channel: a palette image with a second component
+/// is refused (its decoded size is not one channel's).
 pub(crate) fn decode(
     data: &[u8],
     limits: &Limits,
+    indices: bool,
     budget: &dyn Fn(u64) -> Result<(), Error>,
 ) -> Result<JpxImage, Error> {
-    let settings = hayro_jpeg2000::DecodeSettings::default();
+    let settings = hayro_jpeg2000::DecodeSettings {
+        resolve_palette_indices: !indices,
+        ..Default::default()
+    };
     let image = hayro_jpeg2000::Image::new(data, &settings)
         .map_err(|e| Error::Parse(format!("JPXDecode: {e:?}")))?;
+    let depth = image.original_bit_depth();
+    if indices && !(1..=8).contains(&depth) {
+        return Err(Error::Unsupported {
+            feature: "JPX colour space",
+            detail: format!("{depth}-bit indices of an /Indexed colour space"),
+        });
+    }
     let (width, height) = (image.width(), image.height());
     if width == 0 || height == 0 {
         return Err(Error::Structure("JPXDecode: empty image".into()));
@@ -111,7 +129,7 @@ pub(crate) fn decode(
             buf.len()
         )));
     }
-    let (samples_out, alpha) = if has_alpha {
+    let (mut samples_out, alpha) = if has_alpha {
         let mut colour = Vec::with_capacity(samples as usize * ncomps);
         let mut alpha = Vec::with_capacity(samples as usize);
         for px in buf.chunks_exact(channels) {
@@ -122,6 +140,15 @@ pub(crate) fn decode(
     } else {
         (buf, None)
     };
+    if indices && depth < 8 {
+        // The decoder scaled each colour value to 8 bits (`v × 255 /
+        // (2^d − 1)`, rounded): a step of at least 2, so rounding back is
+        // exact. The alpha plane keeps its scale.
+        let max = ((1u32 << depth) - 1) as f32;
+        for v in &mut samples_out {
+            *v = (*v as f32 * max / 255.0).round() as u8;
+        }
+    }
     Ok(JpxImage {
         width,
         height,

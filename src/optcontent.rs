@@ -186,7 +186,7 @@ impl OcConfig {
                 ))
             }
         };
-        match dict.get(b"Type".as_slice()).and_then(|o| o.as_name()) {
+        match dict_type(doc, &dict)?.as_deref() {
             Some(b"OCMD") => self.ocmd_visible(doc, &dict),
             // An OCG (or an untyped dictionary — treated as a group).
             _ => Ok(reference.map(|r| self.group_visible(r)).unwrap_or(true)),
@@ -354,6 +354,15 @@ const MAX_ORDER_DEPTH: usize = 32;
 /// Entries walked across every `/Order`, `/RBGroups` and `/AS` array.
 const MAX_CONFIG_NODES: usize = 262_144;
 
+/// A dictionary's `/Type` name, which may be stored indirectly
+/// (§7.3.10); `None` when absent or not a name.
+pub(crate) fn dict_type(doc: &Document, d: &Dict) -> Result<Option<Vec<u8>>, Error> {
+    Ok(match d.get(b"Type".as_slice()) {
+        Some(t) => doc.deref(t)?.as_name().map(<[u8]>::to_vec),
+        None => None,
+    })
+}
+
 /// Check `/OCProperties` before the rewriter carries it (§8.11.4). The
 /// rewriter copies the structure verbatim with renumbered references,
 /// so what has to hold is that the structure means exactly one thing:
@@ -459,7 +468,7 @@ impl Validator<'_> {
         let d = o.as_dict().ok_or_else(|| {
             Error::Structure(format!("{what}: {r} is not an optional content group"))
         })?;
-        if d.get(b"Type".as_slice()).and_then(|t| t.as_name()) != Some(b"OCG") {
+        if dict_type(self.doc, d)?.as_deref() != Some(b"OCG") {
             return Err(Error::Structure(format!("{what}: {r} is not /Type /OCG")));
         }
         match d

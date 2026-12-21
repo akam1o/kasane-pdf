@@ -3995,7 +3995,7 @@ impl<'a> DiagWalker<'a> {
         // drawn, whether a viewer shows it or not: what meets a rect is
         // removed (hidden content too), the rest kept.
         if tag == b"OC" && !self.redaction_mode {
-            match dict.get(b"Type".as_slice()).and_then(|t| t.as_name()) {
+            match crate::optcontent::dict_type(self.doc, dict)?.as_deref() {
                 Some(b"OCG") | Some(b"OCMD") => self.push_blocker(Blocker {
                     site: Some(self.site()),
                     what: "optional content (/OC)".into(),

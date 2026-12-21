@@ -103,6 +103,20 @@ added. The `aggregate` and `meta` are the new runs', of all 636 files
 (on Linux the full round trip is 546, counting that file). Each passes
 `ci-regression.py check --require-same-env` against its run.
 
+**After the JPX `/Indexed` and optional content `/Type` fixes.** Both
+were replaced whole (`update-baseline --write`) from release-verify's
+run of `e983f10` with E2 on macOS 27 and the nightly 50737648991 at
+`8095b3a` (the same code with its review changes; Linux). Changes, the
+same on both: 3 files' render and 3 files' rewrite from error to pass,
+and first attributions of the pages of the files that render for the
+first time. Accepted with `--accept-regressions`: those pages below the
+threshold, measured for the first time (6 reported on macOS, 5 on Linux;
+one is `not_comparable`, its 300 dpi render over
+`max_render_buffer_bytes`). On macOS the full round trip is 548 (547).
+The redaction corpus projection of `8095b3a` equals `e983f10`'s but for
+timings. No other record changed. Each passes `ci-regression.py check
+--require-same-env` against its run.
+
 ## Updating a baseline
 
 Only by a person, with a commit: `scripts/ci-regression.py

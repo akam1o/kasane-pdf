@@ -1,42 +1,42 @@
 {
  "aggregate": {
   "attribution": {
-   "both": 330,
-   "mupdf": 299,
-   "neither": 547,
-   "not_comparable": 6,
-   "poppler": 164
+   "both": 332,
+   "mupdf": 300,
+   "neither": 551,
+   "not_comparable": 7,
+   "poppler": 165
   },
   "by_config": {
    "carry": {
     "crash_timeout": 0,
     "default_differs": 0,
     "default_identical": 0,
-    "error": 9,
+    "error": 6,
     "files": 613,
-    "full_pass": 462,
-    "full_pass_verified": 461,
+    "full_pass": 467,
+    "full_pass_verified": 465,
     "full_rt": 554,
     "full_rt_declared": 554,
-    "graph_rt": 558,
+    "graph_rt": 559,
     "graph_rt_declared": 0,
-    "inventory_agree": 560,
-    "inventory_checked": 560,
+    "inventory_agree": 563,
+    "inventory_checked": 563,
     "inventory_runner_error": 0,
     "multimedia_refusal": 0,
     "report_external": 8695,
-    "report_files": 565,
+    "report_files": 568,
     "report_multimedia": 0,
-    "report_navigation": 9370,
+    "report_navigation": 9371,
     "report_script": 396,
     "report_state": 6,
     "report_unclassified": 0,
     "report_unknown": 0,
-    "rewrite_pass": 560,
+    "rewrite_pass": 563,
     "script_refusal": 0,
     "semantic_error": 0,
     "semantic_fail": 0,
-    "semantic_pass": 425,
+    "semantic_pass": 428,
     "semantic_transformed": 0,
     "semantic_unsupported": 0,
     "signature_refusal": 37,
@@ -54,31 +54,31 @@
     "crash_timeout": 0,
     "default_differs": 0,
     "default_identical": 613,
-    "error": 14,
+    "error": 11,
     "files": 613,
-    "full_pass": 454,
-    "full_pass_verified": 454,
+    "full_pass": 459,
+    "full_pass_verified": 458,
     "full_rt": 546,
     "full_rt_declared": 546,
-    "graph_rt": 550,
+    "graph_rt": 551,
     "graph_rt_declared": 0,
-    "inventory_agree": 551,
-    "inventory_checked": 551,
+    "inventory_agree": 554,
+    "inventory_checked": 554,
     "inventory_runner_error": 0,
     "multimedia_refusal": 0,
     "report_external": 8689,
-    "report_files": 556,
+    "report_files": 559,
     "report_multimedia": 0,
-    "report_navigation": 9315,
+    "report_navigation": 9316,
     "report_script": 236,
     "report_state": 6,
     "report_unclassified": 0,
     "report_unknown": 0,
-    "rewrite_pass": 551,
+    "rewrite_pass": 554,
     "script_refusal": 9,
     "semantic_error": 0,
     "semantic_fail": 0,
-    "semantic_pass": 416,
+    "semantic_pass": 419,
     "semantic_transformed": 0,
     "semantic_unsupported": 0,
     "signature_refusal": 37,
@@ -89,7 +89,7 @@
     "usage_rights_none_present": 0,
     "usage_rights_refused": 0,
     "usage_rights_removed": 0,
-    "version_agrees": 556,
+    "version_agrees": 559,
     "version_differs": 0
    }
   },
@@ -99,10 +99,10 @@
   "parse_pass": 574,
   "quality_exempt": 8,
   "quality_flag": 2,
-  "quality_pages": 2231,
-  "quality_report": 19,
-  "render_pass": 568,
-  "rewrite_pass": 551,
+  "quality_pages": 2264,
+  "quality_report": 20,
+  "render_pass": 571,
+  "rewrite_pass": 554,
   "roundtrip_full": 546,
   "text_pass": 584,
   "timeout": 0
@@ -29041,31 +29041,89 @@
    "warnings": 0
   },
   "en-b-ntrs-20200005045": {
-   "attribution": {},
+   "attribution": {
+    "3": {
+     "agreement": "poppler",
+     "dpx_km": 0.00606,
+     "dpx_kp": 0.00336,
+     "mad_km": 2.06672,
+     "mad_kp": 1.84852,
+     "references_agree": false
+    },
+    "8": {
+     "agreement": "neither",
+     "dpx_km": 0.00739,
+     "dpx_kp": 0.00609,
+     "mad_km": 1.76089,
+     "mad_kp": 1.45788,
+     "references_agree": false
+    }
+   },
    "causes": [],
    "expect": "pass",
    "incremental": "pass",
    "options": {
     "carry": {
-     "full_pass": false,
+     "full_pass": true,
      "rewrite": "pass",
      "semantic": "pass",
      "signatures": "not_applicable"
     }
    },
-   "pages": {},
+   "pages": {
+    "1": {
+     "below": false,
+     "cssim": 0.9575,
+     "ssim": 0.9572
+    },
+    "2": {
+     "below": false,
+     "cssim": 0.9845,
+     "ssim": 0.989
+    },
+    "3": {
+     "below": true,
+     "cssim": 0.9069,
+     "ssim": 0.935
+    },
+    "4": {
+     "below": false,
+     "cssim": 0.9815,
+     "ssim": 0.9897
+    },
+    "5": {
+     "below": false,
+     "cssim": 0.9193,
+     "ssim": 0.9601
+    },
+    "6": {
+     "below": false,
+     "cssim": 0.9063,
+     "ssim": 0.9559
+    },
+    "7": {
+     "below": false,
+     "cssim": 0.9419,
+     "ssim": 0.9755
+    },
+    "8": {
+     "below": true,
+     "cssim": 0.8669,
+     "ssim": 0.9394
+    }
+   },
    "policy": {
     "identical": true,
     "inventory_agree": true,
     "version_agrees": true
    },
-   "quality": "n/a",
-   "quality_pages": 0,
+   "quality": "ok",
+   "quality_pages": 8,
    "quality_pages_flagged": 0,
    "quality_report_rules": [],
    "recovery_notes": 0,
    "render_approximate": false,
-   "render_recovered": "error",
+   "render_recovered": "skip",
    "roundtrip": {
     "annotations": "Pass",
     "external_no_new": "Pass",
@@ -29100,13 +29158,13 @@
    },
    "stages": {
     "parse": "pass",
-    "render": "error",
+    "render": "pass",
     "rewrite": "pass",
     "text": "pass"
    },
    "text_f1": 1.0,
    "text_f1_annots": 1.0,
-   "verdict": "error",
+   "verdict": "pass",
    "warnings": 0
   },
   "en-b-ntrs-20205003030": {
@@ -39182,9 +39240,10 @@
    "incremental": "pass",
    "options": {
     "carry": {
-     "full_pass": false,
-     "rewrite": "error",
-     "semantic": null
+     "full_pass": true,
+     "rewrite": "pass",
+     "semantic": "pass",
+     "signatures": "not_applicable"
     }
    },
    "pages": {
@@ -39390,7 +39449,9 @@
     }
    },
    "policy": {
-    "identical": true
+    "identical": true,
+    "inventory_agree": true,
+    "version_agrees": true
    },
    "quality": "report:displaced_ink",
    "quality_pages": 40,
@@ -39402,26 +39463,51 @@
    "render_approximate": false,
    "render_recovered": "skip",
    "roundtrip": {
-    "annotations": "NotAttempted",
-    "external_no_new": "NotAttempted",
-    "external_valid": "NotAttempted",
-    "render": "NotAttempted",
-    "reparse": "NotAttempted",
-    "structure": "NotAttempted",
-    "text": "NotAttempted"
+    "annotations": "NotApplicable",
+    "external_no_new": "Pass",
+    "external_valid": "Pass",
+    "render": "Partial",
+    "reparse": "Pass",
+    "structure": "Fail",
+    "text": "Pass"
    },
    "roundtrip_full": false,
-   "semantic": {},
-   "semantic_report": {},
+   "semantic": {
+    "acroform": "not_applicable",
+    "doc_actions": "pass",
+    "embedded_files": "not_applicable",
+    "javascript": "not_applicable",
+    "metadata": "pass",
+    "named_dests": "not_applicable",
+    "optional_content": "pass",
+    "outlines": "not_applicable",
+    "page_labels": "not_applicable",
+    "struct_tree": "not_applicable",
+    "viewer_prefs": "pass",
+    "xfa": "not_applicable"
+   },
+   "semantic_report": {
+    "associated_files": "not_applicable",
+    "dparts": "not_applicable",
+    "multimedia": "not_applicable",
+    "page_metadata": "not_applicable",
+    "signatures": "not_applicable",
+    "version": "transformed"
+   },
+   "semantic_rules": {
+    "version": [
+     "T1 version raised"
+    ]
+   },
    "stages": {
     "parse": "pass",
     "render": "pass",
-    "rewrite": "error",
+    "rewrite": "pass",
     "text": "pass"
    },
    "text_f1": 1.0,
    "text_f1_annots": 1.0,
-   "verdict": "error",
+   "verdict": "pass",
    "warnings": 0
   },
   "incremental-mhlw-09": {
@@ -40064,9 +40150,10 @@
    "incremental": "pass",
    "options": {
     "carry": {
-     "full_pass": false,
-     "rewrite": "error",
-     "semantic": null
+     "full_pass": true,
+     "rewrite": "pass",
+     "semantic": "pass",
+     "signatures": "not_applicable"
     }
    },
    "pages": {
@@ -40687,7 +40774,9 @@
     }
    },
    "policy": {
-    "identical": true
+    "identical": true,
+    "inventory_agree": true,
+    "version_agrees": true
    },
    "quality": "n/a",
    "quality_pages": 0,
@@ -40700,26 +40789,46 @@
    "render_approximate": true,
    "render_recovered": "skip",
    "roundtrip": {
-    "annotations": "NotAttempted",
-    "external_no_new": "NotAttempted",
-    "external_valid": "NotAttempted",
-    "render": "NotAttempted",
-    "reparse": "NotAttempted",
-    "structure": "NotAttempted",
-    "text": "NotAttempted"
+    "annotations": "Pass",
+    "external_no_new": "Pass",
+    "external_valid": "Pass",
+    "render": "Pass",
+    "reparse": "Pass",
+    "structure": "Pass",
+    "text": "Pass"
    },
-   "roundtrip_full": false,
-   "semantic": {},
-   "semantic_report": {},
+   "roundtrip_full": true,
+   "semantic": {
+    "acroform": "not_applicable",
+    "doc_actions": "not_applicable",
+    "embedded_files": "not_applicable",
+    "javascript": "not_applicable",
+    "metadata": "pass",
+    "named_dests": "not_applicable",
+    "optional_content": "pass",
+    "outlines": "not_applicable",
+    "page_labels": "not_applicable",
+    "struct_tree": "pass",
+    "viewer_prefs": "pass",
+    "xfa": "not_applicable"
+   },
+   "semantic_report": {
+    "associated_files": "not_applicable",
+    "dparts": "not_applicable",
+    "multimedia": "not_applicable",
+    "page_metadata": "not_applicable",
+    "signatures": "not_applicable",
+    "version": "pass"
+   },
    "stages": {
     "parse": "pass",
     "render": "pass",
-    "rewrite": "error",
+    "rewrite": "pass",
     "text": "pass"
    },
    "text_f1": 1.0,
    "text_f1_annots": 1.0,
-   "verdict": "error",
+   "verdict": "pass",
    "warnings": 0
   },
   "incremental-mhlw-11": {
@@ -40730,13 +40839,16 @@
    "options": {
     "carry": {
      "full_pass": false,
-     "rewrite": "error",
-     "semantic": null
+     "rewrite": "pass",
+     "semantic": "pass",
+     "signatures": "not_applicable"
     }
    },
    "pages": {},
    "policy": {
-    "identical": true
+    "identical": true,
+    "inventory_agree": true,
+    "version_agrees": true
    },
    "quality": "n/a",
    "quality_pages": 0,
@@ -40746,26 +40858,46 @@
    "render_approximate": false,
    "render_recovered": "unsupported",
    "roundtrip": {
-    "annotations": "NotAttempted",
-    "external_no_new": "NotAttempted",
-    "external_valid": "NotAttempted",
-    "render": "NotAttempted",
-    "reparse": "NotAttempted",
-    "structure": "NotAttempted",
-    "text": "NotAttempted"
+    "annotations": "Pass",
+    "external_no_new": "Pass",
+    "external_valid": "Pass",
+    "render": "NotApplicable",
+    "reparse": "Pass",
+    "structure": "Fail",
+    "text": "NotApplicable"
    },
    "roundtrip_full": false,
-   "semantic": {},
-   "semantic_report": {},
+   "semantic": {
+    "acroform": "not_applicable",
+    "doc_actions": "not_applicable",
+    "embedded_files": "not_applicable",
+    "javascript": "not_applicable",
+    "metadata": "pass",
+    "named_dests": "not_applicable",
+    "optional_content": "pass",
+    "outlines": "not_applicable",
+    "page_labels": "not_applicable",
+    "struct_tree": "not_applicable",
+    "viewer_prefs": "not_applicable",
+    "xfa": "not_applicable"
+   },
+   "semantic_report": {
+    "associated_files": "not_applicable",
+    "dparts": "not_applicable",
+    "multimedia": "not_applicable",
+    "page_metadata": "not_applicable",
+    "signatures": "not_applicable",
+    "version": "pass"
+   },
    "stages": {
     "parse": "pass",
     "render": "unsupported",
-    "rewrite": "error",
+    "rewrite": "pass",
     "text": "unsupported"
    },
    "text_f1": null,
    "text_f1_annots": null,
-   "verdict": "error",
+   "verdict": "unsupported",
    "warnings": 0
   },
   "incremental-nps-wrst": {
@@ -66743,31 +66875,209 @@
    "warnings": 0
   },
   "transparency-nasa-pluto": {
-   "attribution": {},
+   "attribution": {
+    "1": {
+     "agreement": "both",
+     "dpx_km": 0.00145,
+     "dpx_kp": 8e-05,
+     "mad_km": 1.25231,
+     "mad_kp": 1.83311,
+     "references_agree": false
+    },
+    "20": {
+     "agreement": "neither",
+     "dpx_km": 0.01754,
+     "dpx_kp": 0.01547,
+     "mad_km": 7.14321,
+     "mad_kp": 7.43492,
+     "references_agree": false
+    },
+    "25": {
+     "agreement": "both",
+     "dpx_km": 0.00187,
+     "dpx_kp": 0.00126,
+     "mad_km": 0.88166,
+     "mad_kp": 0.61824,
+     "references_agree": true
+    },
+    "6": {
+     "agreement": "mupdf",
+     "dpx_km": 0.00048,
+     "dpx_kp": 0.00105,
+     "mad_km": 1.63358,
+     "mad_kp": 2.37529,
+     "references_agree": true
+    },
+    "7": {
+     "agreement": "neither",
+     "dpx_km": 0.00377,
+     "dpx_kp": 0.00137,
+     "mad_km": 2.37196,
+     "mad_kp": 2.31188,
+     "references_agree": false
+    },
+    "9": {
+     "agreement": "neither",
+     "dpx_km": 0.00185,
+     "dpx_kp": 0.00071,
+     "mad_km": 3.15857,
+     "mad_kp": 2.21961,
+     "references_agree": false
+    }
+   },
    "causes": [],
    "expect": "pass",
    "incremental": "pass",
    "options": {
     "carry": {
-     "full_pass": false,
+     "full_pass": true,
      "rewrite": "pass",
      "semantic": "pass",
      "signatures": "not_applicable"
     }
    },
-   "pages": {},
+   "pages": {
+    "1": {
+     "below": true,
+     "cssim": 0.9433,
+     "ssim": 0.946
+    },
+    "10": {
+     "below": false,
+     "cssim": 0.941,
+     "ssim": 0.9517
+    },
+    "11": {
+     "below": false,
+     "cssim": 0.9536,
+     "ssim": 0.9649
+    },
+    "12": {
+     "below": false,
+     "cssim": 0.9846,
+     "ssim": 0.9846
+    },
+    "13": {
+     "below": false,
+     "cssim": 0.9737,
+     "ssim": 0.9746
+    },
+    "14": {
+     "below": false,
+     "cssim": 0.9816,
+     "ssim": 0.9816
+    },
+    "15": {
+     "below": false,
+     "cssim": 0.9551,
+     "ssim": 0.9552
+    },
+    "16": {
+     "below": false,
+     "cssim": 0.9743,
+     "ssim": 0.9739
+    },
+    "17": {
+     "below": false,
+     "cssim": 0.9509,
+     "ssim": 0.9566
+    },
+    "18": {
+     "below": false,
+     "cssim": 0.923,
+     "ssim": 0.9526
+    },
+    "19": {
+     "below": false,
+     "cssim": 0.9456,
+     "ssim": 0.9632
+    },
+    "2": {
+     "below": false,
+     "cssim": 0.9809,
+     "ssim": 0.9889
+    },
+    "20": {
+     "below": true,
+     "cssim": 0.9208,
+     "ssim": 0.9369
+    },
+    "21": {
+     "below": false,
+     "cssim": 0.9425,
+     "ssim": 0.9666
+    },
+    "22": {
+     "below": false,
+     "cssim": 0.9518,
+     "ssim": 0.9594
+    },
+    "23": {
+     "below": false,
+     "cssim": 0.9517,
+     "ssim": 0.9601
+    },
+    "24": {
+     "below": false,
+     "cssim": 0.9481,
+     "ssim": 0.9617
+    },
+    "25": {
+     "below": true,
+     "cssim": 0.913,
+     "ssim": 0.9129
+    },
+    "3": {
+     "below": false,
+     "cssim": 0.9695,
+     "ssim": 0.9782
+    },
+    "4": {
+     "below": false,
+     "cssim": 0.9613,
+     "ssim": 0.9745
+    },
+    "5": {
+     "below": false,
+     "cssim": 0.9507,
+     "ssim": 0.9614
+    },
+    "6": {
+     "below": true,
+     "cssim": 0.896,
+     "ssim": 0.9213
+    },
+    "7": {
+     "below": true,
+     "cssim": 0.896,
+     "ssim": 0.9149
+    },
+    "8": {
+     "below": false,
+     "cssim": 0.9556,
+     "ssim": 0.9665
+    },
+    "9": {
+     "below": true,
+     "cssim": 0.9133,
+     "ssim": 0.921
+    }
+   },
    "policy": {
     "identical": true,
     "inventory_agree": true,
     "version_agrees": true
    },
-   "quality": "n/a",
-   "quality_pages": 0,
+   "quality": "report:colour_hue,colour_tile",
+   "quality_pages": 25,
    "quality_pages_flagged": 0,
-   "quality_report_rules": [],
+   "quality_report_rules": [
+    "colour_hue",
+    "colour_tile"
+   ],
    "recovery_notes": 0,
    "render_approximate": false,
-   "render_recovered": "error",
+   "render_recovered": "skip",
    "roundtrip": {
     "annotations": "Pass",
     "external_no_new": "Pass",
@@ -66802,29 +67112,44 @@
    },
    "stages": {
     "parse": "pass",
-    "render": "error",
+    "render": "pass",
     "rewrite": "pass",
     "text": "pass"
    },
    "text_f1": 1.0,
    "text_f1_annots": 1.0,
-   "verdict": "error",
+   "verdict": "pass",
    "warnings": 0
   },
   "transparency-nasa-reconnection": {
-   "attribution": {},
+   "attribution": {
+    "1": {
+     "agreement": "not_comparable",
+     "dpx_km": null,
+     "dpx_kp": null,
+     "mad_km": null,
+     "mad_kp": null,
+     "references_agree": null
+    }
+   },
    "causes": [],
    "expect": "pass",
    "incremental": "pass",
    "options": {
     "carry": {
-     "full_pass": false,
+     "full_pass": true,
      "rewrite": "pass",
      "semantic": "pass",
      "signatures": "not_applicable"
     }
    },
-   "pages": {},
+   "pages": {
+    "1": {
+     "below": true,
+     "cssim": 0.6205,
+     "ssim": 0.6218
+    }
+   },
    "policy": {
     "identical": true,
     "inventory_agree": true,
@@ -66835,13 +67160,13 @@
    "quality_pages_flagged": 0,
    "quality_report_rules": [],
    "recovery_notes": 0,
-   "render_approximate": false,
-   "render_recovered": "error",
+   "render_approximate": true,
+   "render_recovered": "skip",
    "roundtrip": {
     "annotations": "NotApplicable",
     "external_no_new": "Pass",
     "external_valid": "Pass",
-    "render": "NotApplicable",
+    "render": "Pass",
     "reparse": "Pass",
     "structure": "Pass",
     "text": "Pass"
@@ -66871,13 +67196,13 @@
    },
    "stages": {
     "parse": "pass",
-    "render": "error",
+    "render": "pass",
     "rewrite": "pass",
     "text": "pass"
    },
    "text_f1": 1.0,
    "text_f1_annots": 1.0,
-   "verdict": "error",
+   "verdict": "pass",
    "warnings": 0
   },
   "transparency-nasa-solarwind": {
@@ -72436,7 +72761,7 @@
  "meta": {
   "attribution": {
    "max_pages_per_file": null,
-   "pages": 1346,
+   "pages": 1355,
    "threshold": 0.95,
    "tolerance": {
     "dpx": 0.005,
@@ -72445,7 +72770,7 @@
   },
   "env": {
    "arch": "x86_64",
-   "commit": "2b413d0e6dc07576db02bb199b3c5ba973e21450",
+   "commit": "8095b3afb86eaac8f0a35a10d36058487c3feba7",
    "features": "cjk-fallback",
    "mupdf": "1.27.0",
    "os": "linux-ubuntu-26.04",

@@ -9032,3 +9032,43 @@ fn truetype_bearings_readers_apply_differently() {
         }
     }
 }
+
+/// A diagnosis reports content under optional content as needing its
+/// visibility evaluated; the membership dictionary's `/Type` may be
+/// stored indirectly (§7.3.10), and a dictionary of no type is not one.
+#[test]
+fn diagnosis_reports_an_ocmd_whose_type_is_indirect() {
+    let blocked = |props: &str| {
+        let pdf = build_pdf(&[
+            (
+                1,
+                b"<< /Type /Catalog /Pages 2 0 R /OCProperties << /OCGs [10 0 R] /D << >> >> >>"
+                    .to_vec(),
+            ),
+            (2, b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_vec()),
+            (
+                3,
+                format!(
+                    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] \
+                     /Resources << /Properties << /M {props} >> >> /Contents 4 0 R >>"
+                )
+                .into_bytes(),
+            ),
+            (4, stream_obj("", b"/OC /M BDC 0 g 10 10 50 50 re f EMC")),
+            (10, b"<< /Type /OCG /Name (G) >>".to_vec()),
+            (11, b"/OCMD".to_vec()),
+        ]);
+        let doc = Document::from_bytes(&pdf).unwrap();
+        let d = kasane_pdf::diagnose_redaction(
+            &doc,
+            0,
+            &[(100.0, 100.0, 150.0, 150.0)],
+            &kasane_pdf::Limits::default(),
+        )
+        .unwrap();
+        d.blockers.iter().any(|b| b.what.contains("/OC"))
+    };
+    assert!(blocked("<< /Type /OCMD /OCGs [10 0 R] >>"));
+    assert!(blocked("<< /Type 11 0 R /OCGs [10 0 R] >>"));
+    assert!(!blocked("<< /OCGs [10 0 R] >>"));
+}

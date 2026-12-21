@@ -178,6 +178,23 @@ versions follow [Semantic Versioning](https://semver.org/).
   the globals and for the page (`Error::LimitExceeded`). On the 511-file
   compatibility corpus no file's result changes.
 
+### Fixed
+- Rendering: a JPEG 2000 image with an `/Indexed` colour space
+  (ISO 32000-1 §7.4.9) takes the codestream's values as the indices of
+  the PDF's lookup table. A JP2 palette (`pclr`) was applied first, so
+  the image had the palette's three or four channels and was refused
+  (`… has 3 channels, /ColorSpace has 1`); samples of fewer than 8 bits
+  were scaled to 8 bits, which selected other entries. More than 8 bits
+  per index is refused as unsupported. Without an `/Indexed` space the
+  palette is applied as before.
+- Optional content: a group's or a membership dictionary's `/Type` may
+  be stored indirectly (§7.3.10). `rewrite` refused such a group
+  (`… is not /Type /OCG`), and the renderer read such an `/OCMD` as a
+  group, so its policy or visibility expression was not evaluated.
+  `diagnose_redaction` did not report content under such a dictionary
+  as needing its visibility evaluated, and redaction's check of what
+  the pages use counted it as hidden.
+
 ## [0.15.0] - 2026-12-13
 
 ### Added

@@ -471,6 +471,11 @@ fn indirect_values_and_null_entries_are_accepted() {
             "<< /OCGs [10 0 R] /D << /Intent [51 0 R] /AS [<< /Event 52 0 R /OCGs [10 0 R] /Category [51 0 R] >>] >> >>",
             vec![(51, "/View"), (52, "/View")],
         ),
+        (
+            "indirect /Type of a group",
+            "<< /OCGs [10 0 R 60 0 R] /D << /OFF [60 0 R] >> >>",
+            vec![(60, "<< /Type 61 0 R /Name (G4) >>"), (61, "/OCG")],
+        ),
     ] {
         round_trip(&pdf(ocp, &extra), what);
     }
