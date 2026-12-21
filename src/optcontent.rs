@@ -186,12 +186,7 @@ impl OcConfig {
                 ))
             }
         };
-        // `/Type` may be stored indirectly (§7.3.10).
-        let ty = dict
-            .get(b"Type".as_slice())
-            .map(|o| doc.deref(o))
-            .transpose()?;
-        match ty.as_ref().and_then(|o| o.as_name()) {
+        match dict_type(doc, &dict)?.as_deref() {
             Some(b"OCMD") => self.ocmd_visible(doc, &dict),
             // An OCG (or an untyped dictionary — treated as a group).
             _ => Ok(reference.map(|r| self.group_visible(r)).unwrap_or(true)),
@@ -370,6 +365,15 @@ const MAX_CONFIG_NODES: usize = 262_144;
 /// them. Content-level references (`/Properties`, XObject and annotation
 /// `/OC`, OCMDs) are ordinary objects of the graph and are copied with
 /// it.
+/// A dictionary's `/Type` name, which may be stored indirectly
+/// (§7.3.10); `None` when absent or not a name.
+pub(crate) fn dict_type(doc: &Document, d: &Dict) -> Result<Option<Vec<u8>>, Error> {
+    Ok(match d.get(b"Type".as_slice()) {
+        Some(t) => doc.deref(t)?.as_name().map(<[u8]>::to_vec),
+        None => None,
+    })
+}
+
 pub(crate) fn validate_for_rewrite(doc: &Document) -> Result<(), Error> {
     let Some(ocp) = doc.catalog().get(b"OCProperties".as_slice()) else {
         return Ok(());
@@ -464,11 +468,7 @@ impl Validator<'_> {
         let d = o.as_dict().ok_or_else(|| {
             Error::Structure(format!("{what}: {r} is not an optional content group"))
         })?;
-        let ty = d
-            .get(b"Type".as_slice())
-            .map(|t| self.doc.deref(t))
-            .transpose()?;
-        if ty.as_ref().and_then(|t| t.as_name()) != Some(b"OCG") {
+        if dict_type(self.doc, d)?.as_deref() != Some(b"OCG") {
             return Err(Error::Structure(format!("{what}: {r} is not /Type /OCG")));
         }
         match d

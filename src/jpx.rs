@@ -57,7 +57,10 @@ pub(crate) struct JpxImage {
 /// alpha)` bytes, the size checked afterwards — fits in what is left of
 /// the operation's decoded-bytes budget; the caller charges it once the
 /// decode has succeeded. With `indices` (an `/Indexed` colour space)
-/// one channel of palette indices is delivered, unscaled.
+/// one channel of palette indices is delivered, unscaled. A JP2 palette
+/// is then not applied, and its file's channel definitions are not
+/// read for an alpha channel: a palette image with a second component
+/// is refused (its decoded size is not one channel's).
 pub(crate) fn decode(
     data: &[u8],
     limits: &Limits,
@@ -126,16 +129,7 @@ pub(crate) fn decode(
             buf.len()
         )));
     }
-    let mut buf = buf;
-    if indices && depth < 8 {
-        // The decoder scaled each value to 8 bits (`v × 255 / (2^d − 1)`,
-        // rounded): a step of at least 1, so rounding back is exact.
-        let max = ((1u32 << depth) - 1) as f32;
-        for v in &mut buf {
-            *v = (*v as f32 * max / 255.0).round() as u8;
-        }
-    }
-    let (samples_out, alpha) = if has_alpha {
+    let (mut samples_out, alpha) = if has_alpha {
         let mut colour = Vec::with_capacity(samples as usize * ncomps);
         let mut alpha = Vec::with_capacity(samples as usize);
         for px in buf.chunks_exact(channels) {
@@ -146,6 +140,15 @@ pub(crate) fn decode(
     } else {
         (buf, None)
     };
+    if indices && depth < 8 {
+        // The decoder scaled each colour value to 8 bits (`v × 255 /
+        // (2^d − 1)`, rounded): a step of at least 2, so rounding back is
+        // exact. The alpha plane keeps its scale.
+        let max = ((1u32 << depth) - 1) as f32;
+        for v in &mut samples_out {
+            *v = (*v as f32 * max / 255.0).round() as u8;
+        }
+    }
     Ok(JpxImage {
         width,
         height,

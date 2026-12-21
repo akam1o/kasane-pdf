@@ -191,6 +191,9 @@ versions follow [Semantic Versioning](https://semver.org/).
   be stored indirectly (§7.3.10). `rewrite` refused such a group
   (`… is not /Type /OCG`), and the renderer read such an `/OCMD` as a
   group, so its policy or visibility expression was not evaluated.
+  `diagnose_redaction` did not report content under such a dictionary
+  as needing its visibility evaluated, and redaction's check of what
+  the pages use counted it as hidden.
 
 ## [0.15.0] - 2026-12-13
 
