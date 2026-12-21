@@ -1521,7 +1521,7 @@ class ProducerString(unittest.TestCase):
     def test_escapes(self):
         for raw, text in ((rb"(Skia\057PDF m120)", "Skia/PDF m120"), (rb"(a\(b\)c\\d)", "a(b)c\\d"),
                           (rb"(x\ny\t)", "x\ny\t"), (rb"(\101\0102)", "A\b2"), (b"(ab\\\ncd)", "abcd"),
-                          (b"(ab\\\r\ncd)", "abcd"), (rb"(\q)", "q")):
+                          (b"(ab\\\r\ncd)", "abcd"), (rb"(\q)", "q"), (rb"(a\8b)", "a8b"), (rb"(\9)", "9")):
             self.assertEqual(self.mod._pdf_string(raw), text)
 
     def test_family_of_an_escaped_producer(self):

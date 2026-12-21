@@ -355,10 +355,10 @@ private store, as before.
   compares stages only.
 - The attribution covers at most `--max-pages-total` pages (2000; 1 346
   on both platforms with the 636 files); a run with more is truncated
-  and fails rather than passing unmeasured. A baseline written before M2 has no `below` flag: a page
-  whose SSIM rounds to the threshold reads as not below it there, so
-  its first measurement can fail as new until the baseline is updated
-  (the safe side).
+  and fails rather than passing unmeasured. A baseline written before
+  M2 has no `below` flag: a page whose SSIM rounds to the threshold
+  reads as not below it there, so its first measurement can fail as new
+  until the baseline is updated (the safe side).
 - A page that crosses the threshold by less than the SSIM drop rule
   (0.002) is still measured, and fails when it is outside both
   witnesses; one that stays above the threshold is screened by the SSIM,

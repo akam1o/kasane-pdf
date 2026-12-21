@@ -238,7 +238,7 @@ def _pdf_string(raw):
     else:
         esc = {b"n": b"\n", b"r": b"\r", b"t": b"\t", b"b": b"\b", b"f": b"\f"}
         b = re.sub(rb"\\([0-7]{1,3}|\r\n|[\s\S])",
-                   lambda m: bytes([int(m.group(1), 8) & 0xFF]) if m.group(1)[:1].isdigit()
+                   lambda m: bytes([int(m.group(1), 8) & 0xFF]) if m.group(1)[:1] in b"01234567"
                    else b"" if m.group(1) in (b"\r\n", b"\r", b"\n") else esc.get(m.group(1), m.group(1)),
                    raw[1:-1])
     if b.startswith(b"\xfe\xff"):
