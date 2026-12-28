@@ -67,6 +67,13 @@ versions follow [Semantic Versioning](https://semver.org/).
   width, as Poppler and MuPDF do (a value defined at both widths takes
   its later definition). It was refused as unsupported, failing the
   page. Type 3 redaction still refuses such a CMap.
+- Rendering: an ExtGState's black generation and undercolour removal
+  (`/BG`, `/BG2`, `/UCR`, `/UCR2`; §10.3.4) are ignored, as Poppler,
+  MuPDF and pdf.js ignore them: they apply only where DeviceRGB is
+  converted to DeviceCMYK for the device, which an RGB rasteriser never
+  does (measured with a DeviceCMYK group as well). A function there was
+  refused as unsupported, failing the page. Transfer functions are still
+  refused.
 
 ### Changed
 - An indirect object read from the file again within one operation (a

@@ -818,8 +818,9 @@ fn indexed_components(base: &ColorSpace, hival: u32, lookup: &[u8], c: &[f64]) -
 }
 
 /// RGB → DeviceCMYK by §10.3.4 with black generation and undercolour
-/// removal the identity (BG(k) = k, UCR(k) = k; non-`/Default` BG and
-/// UCR are refused): c' = 1 − r, …; k = min(c', m', y'); c = c' − k.
+/// removal the identity (BG(k) = k, UCR(k) = k; an ExtGState's `/BG`
+/// and `/UCR` are ignored, as Poppler, MuPDF and pdf.js ignore them):
+/// c' = 1 − r, …; k = min(c', m', y'); c = c' − k.
 /// §10.3.5 maps the result back to exactly `rgb`.
 pub(crate) fn rgb_to_cmyk([r, g, b]: [f64; 3]) -> [f64; 4] {
     let (c, m, y) = (1.0 - clamp01(r), 1.0 - clamp01(g), 1.0 - clamp01(b));

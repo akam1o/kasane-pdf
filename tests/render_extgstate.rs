@@ -252,6 +252,39 @@ fn gs_transfer_function_is_unsupported() {
     }
 }
 
+#[test]
+fn gs_black_generation_and_undercolour_removal_are_ignored() {
+    // An RGB rasteriser converts nothing to DeviceCMYK for the device
+    // (§10.3.4); Poppler, MuPDF and pdf.js ignore them, a DeviceCMYK
+    // group included.
+    let stream = b"/GS0 gs 0.2 0.5 0.8 rg 0 0 100 100 re f";
+    let plain = render_gs(stream, "<< >>").unwrap();
+    let f = "<< /FunctionType 2 /Domain [0 1] /C0 [0] /C1 [0.5] /N 1 >>";
+    for gs in [
+        format!("<< /BG {f} /UCR {f} >>"),
+        format!("<< /BG2 /Default /UCR2 {f} >>"),
+        "<< /BG 7 >>".to_string(),
+    ] {
+        let r = render_gs(stream, &gs).unwrap();
+        assert_eq!(r.pixmap().data(), plain.pixmap().data(), "{gs}");
+    }
+    // A page blending in DeviceCMYK, where DeviceRGB is converted to it.
+    let cmyk = |gs: &str| {
+        let pdf = pdf_with_resources(
+            stream,
+            &format!(
+                "/Resources << /ExtGState << /GS0 {gs} >> >> \
+                 /Group << /S /Transparency /CS /DeviceCMYK >>"
+            ),
+        );
+        let doc = Document::from_bytes(&pdf).unwrap();
+        render_page(&doc, &doc.pages()[0], &RenderOptions::default()).unwrap()
+    };
+    let plain = cmyk("<< >>");
+    let r = cmyk(&format!("<< /BG {f} /UCR {f} >>"));
+    assert_eq!(r.pixmap().data(), plain.pixmap().data());
+}
+
 // -------------------------------------------------------------------
 // Structure errors
 // -------------------------------------------------------------------
