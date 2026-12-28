@@ -2692,6 +2692,45 @@ fn a_shading_clipped_away_from_the_rects_is_kept() {
     assert_eq!(run(&crossing, vec![RECT]).unwrap().shadings_cut, 1);
 }
 
+/// A segment after `re` begins a new subpath at the rectangle's first
+/// corner (§8.5.2.1): the path is no longer rectangles alone. Here an
+/// even-odd clip of two rectangles and a triangle shows part of the inner
+/// rectangle again, and the shading painted there must not be kept as
+/// clipped away.
+#[test]
+fn a_clip_with_a_segment_after_re_is_not_read_as_rectangles() {
+    let sh = "/Shading << /Sh << /ShadingType 2 /ColorSpace /DeviceRGB /Coords [0 0 200 0] \
+              /Function << /FunctionType 2 /Domain [0 1] /C0 [0 0 0] /C1 [0 0 0] /N 1 >> >> >>";
+    let pdf = doc_with(
+        sh,
+        &[b"q 0 0 200 200 re 50 50 100 100 re 50 150 l 150 150 l W* n /Sh sh Q"],
+        vec![(99, b"<< >>".to_vec())],
+    );
+    // Shown before.
+    assert_eq!(at(&pdf, 70, 130), 0);
+    match run(&pdf, vec![(60.0, 120.0, 80.0, 140.0)]) {
+        Ok(r) => assert_eq!(
+            at(&r.output, 70, 130),
+            255,
+            "the shading is shown in the rect"
+        ),
+        Err(e) => assert!(matches!(e, Error::Unsupported { .. }), "{e:?}"),
+    }
+}
+
+/// A stroked path whose segment follows a `re` is cut at the rect like
+/// any other.
+#[test]
+fn a_stroke_with_a_segment_after_re_is_cut() {
+    let pdf = one_page("4 w 0 0 1 RG 50 50 40 40 re 10 10 l S", "", "", vec![]);
+    assert_eq!(at(&pdf, 25, 25), 0);
+    let r = run(&pdf, vec![(20.0, 20.0, 30.0, 30.0)]).unwrap();
+    assert_eq!(at(&r.output, 25, 25), 255);
+    // The rest of the segment and the rectangle stay.
+    assert_eq!(at(&r.output, 15, 15), 0);
+    assert_eq!(at(&r.output, 70, 50), 0);
+}
+
 // Pre-release review (P0s, fixed).
 
 /// Text-bearing marked-content properties (/ActualText on any tag,
