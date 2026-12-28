@@ -117,6 +117,17 @@ The redaction corpus projection of `8095b3a` equals `e983f10`'s but for
 timings. No other record changed. Each passes `ci-regression.py check
 --require-same-env` against its run.
 
+**After the path segment fix.** A segment after `h` or `re` is drawn
+from the closed subpath's start. Both were replaced whole
+(`update-baseline --write`) from release-verify's run of `d6669d3` with
+E2 on macOS 27 and the nightly 52232291059 at the same commit (Linux).
+One record changed, the same on both: `transparency-usgs-fs3020`,
+render and text from error to pass. Accepted with
+`--accept-regressions`: its page 2, below the threshold, measured for
+the first time (the file's page 4, measured before, has the same
+missing ink). No other record changed. Each passes `ci-regression.py
+check --require-same-env` against its run.
+
 ## Updating a baseline
 
 Only by a person, with a commit: `scripts/ci-regression.py

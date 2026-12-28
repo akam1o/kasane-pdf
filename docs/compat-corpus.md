@@ -397,6 +397,16 @@ transparency groups at SSIM 0.62 against Poppler, which MuPDF is far
 from too, is `not_comparable`: at 300 dpi its group buffers exceed
 `max_render_buffer_bytes`.
 
+Measured again at `d6669d3` (release-verify, macOS 27, and nightly
+52232291059, Linux; the two agree), after a path segment right after
+`h` or `re` is drawn from the closed subpath's start (§8.5.2.1): render
+572 (was 571), text 585 (584), rewrite 554 (554); of the 550 `expect:
+pass` files 460 pass every stage (459). One file changes,
+`transparency-usgs-fs3020`; its page 2 is first measured below SSIM
+0.95. `transparency-usgs-fs3024`, which refused the same construct, now
+stops at a later error (a truncated Flate stream; it renders in
+recovery mode).
+
 ## Corpus growth: tranche 1 (574 files, 2026-12)
 
 63 files joined the 511 where the corpus was thin (roadmap M2-a): 21
