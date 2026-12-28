@@ -1252,7 +1252,7 @@ fn compare_text(a: &Document, b: &Document) -> (RtCheck, Option<f64>) {
             ));
         }
     }
-    let norm = (norm_total > 0).then(|| norm_match as f64 / norm_total as f64);
+    let norm = (norm_total > 0).then_some(norm_match as f64 / norm_total as f64);
     if attempted == 0 {
         return (
             RtCheck::na("no page's text extracts from the original"),
