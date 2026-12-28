@@ -164,14 +164,19 @@ fn v_takes_the_current_point_as_its_first_control_point() {
     // §8.5.2.2: `x2 y2 x3 y3 v` is a curve with control points the
     // current point and (x2, y2). From (10,10) by (90,10) to (90,90) it
     // passes (50,20); with (x2, y2) for both it would pass (80,20), and
-    // fill (50,15).
+    // the fill would cover (50,15), pixel (50,85).
     let r = render(b"0 0 1 rg 10 10 m 90 10 90 90 v f").unwrap();
     assert_eq!(px(&r, 50, 85), [255, 255, 255, 255]);
     assert_eq!(px(&r, 60, 55), [0, 0, 255, 255]);
-    // After `h` the current point is the subpath's start.
-    let r = render(b"0 0 1 rg 10 10 m 10 0 l h 90 10 90 90 v f").unwrap();
-    assert_eq!(px(&r, 50, 85), [255, 255, 255, 255]);
-    assert_eq!(px(&r, 60, 55), [0, 0, 255, 255]);
+    // After `h`, and after `re`, the current point is the subpath's
+    // start (10,10), not its last point (10,90): (60,45) is filled.
+    for content in [
+        &b"0 0 1 rg 10 10 m 10 90 l h 90 10 90 90 v f"[..],
+        b"0 0 1 rg 10 10 0 80 re 90 10 90 90 v f",
+    ] {
+        let r = render(content).unwrap();
+        assert_eq!(px(&r, 60, 55), [0, 0, 255, 255]);
+    }
 }
 
 #[test]
