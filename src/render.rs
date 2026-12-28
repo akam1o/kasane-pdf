@@ -2057,7 +2057,7 @@ const MAX_NAMED_SPACES: usize = 256;
 /// a chain ends at, so references aliasing one object share one copy: the
 /// cache holds at most each distinct object once, and about
 /// [`OBJECT_CACHE_BYTES`] in all.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(crate) struct ObjectCache {
     objects: HashMap<IndirectRef, Rc<Object>>,
     /// A reference whose chain ends at a cached object.
@@ -4326,15 +4326,12 @@ impl<'a> Renderer<'a> {
         // Fetch the (still-indirect) XObject entry so the form's own
         // reference can be tracked for cycle detection — resolve it
         // only after recording which object the name points at.
-        let entry = self
-            .doc
-            .resolve_resource_raw(&self.resources, "XObject", name)?
-            .ok_or_else(|| {
-                Error::Structure(format!(
-                    "/XObject /{} is not defined in the current resources",
-                    String::from_utf8_lossy(name)
-                ))
-            })?;
+        let entry = self.resource_entry("XObject", name)?.ok_or_else(|| {
+            Error::Structure(format!(
+                "/XObject /{} is not defined in the current resources",
+                String::from_utf8_lossy(name)
+            ))
+        })?;
         let entry_ref = entry.as_ref();
         let obj = deref_cached(self.doc, &mut self.xobjects, &entry)?;
         let (dict, raw) = obj.as_stream().ok_or_else(|| {
@@ -4752,6 +4749,7 @@ impl<'a> Renderer<'a> {
             substitutions: self.substitutions.len(),
             color_approximations: self.color_approximations.len(),
             image_approximations: self.image_approximations.borrow().len(),
+            xobjects: self.xobjects.clone(),
             doc: self.doc.work_mark(),
         }
     }
@@ -4814,6 +4812,7 @@ impl<'a> Renderer<'a> {
         self.image_approximations
             .borrow_mut()
             .truncate(m.image_approximations);
+        self.xobjects = m.xobjects.clone();
         self.doc.reset_work(&m.doc);
     }
 
@@ -7624,17 +7623,14 @@ impl<'a> Renderer<'a> {
         space: &ColorSpace,
         comps: &[f64],
     ) -> Result<Rc<PatternPaint>, Error> {
-        let entry = self
-            .doc
-            .resolve_resource_raw(&self.resources, "Pattern", name)?
-            .ok_or_else(|| {
-                Error::Structure(format!(
-                    "/Pattern /{} is not defined in the current resources",
-                    show_name(name)
-                ))
-            })?;
+        let entry = self.resource_entry("Pattern", name)?.ok_or_else(|| {
+            Error::Structure(format!(
+                "/Pattern /{} is not defined in the current resources",
+                show_name(name)
+            ))
+        })?;
         let entry_ref = entry.as_ref();
-        let obj = self.doc.deref(&entry)?;
+        let obj = deref_cached(self.doc, &mut self.xobjects, &entry)?;
         let dict = obj
             .as_dict_like()
             .ok_or_else(|| Error::Structure("pattern is not a dictionary".into()))?;
@@ -10027,6 +10023,9 @@ struct RendererMark {
     substitutions: usize,
     color_approximations: usize,
     image_approximations: usize,
+    /// The painting's object cache as it was: a repeat reads again what
+    /// was read since, recording its warnings again.
+    xobjects: ObjectCache,
     doc: crate::document::WorkMark,
 }
 
