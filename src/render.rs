@@ -253,6 +253,9 @@ struct CurrentPath {
     /// True while a path object is open (first construction op seen,
     /// not yet painted/`n`-ed).
     in_progress: bool,
+    /// Where the last subpath began (`m`, or a `re`'s first corner): the
+    /// current point once it is closed.
+    subpath_start: (f32, f32),
 }
 
 impl CurrentPath {
@@ -274,6 +277,14 @@ impl CurrentPath {
     /// at the last move-to.
     fn has_current_point(&self) -> bool {
         self.in_progress
+    }
+
+    /// The current point, when [`Self::has_current_point`].
+    fn current_point(&self) -> (f32, f32) {
+        match self.builder.last_point() {
+            Some(p) if self.has_open_subpath => (p.x, p.y),
+            _ => self.subpath_start,
+        }
     }
 
     /// Whether the path is empty (no elements).
@@ -3158,6 +3169,7 @@ impl<'a> Renderer<'a> {
                 }
                 self.path.bump_elements(self.limits)?;
                 self.path.builder.move_to(*x as f32, *y as f32);
+                self.path.subpath_start = (*x as f32, *y as f32);
                 self.path.has_open_subpath = true;
                 self.path.in_progress = true;
             }
@@ -3199,9 +3211,12 @@ impl<'a> Renderer<'a> {
                     ));
                 }
                 self.path.bump_elements(self.limits)?;
-                self.path.builder.cubic_to(
-                    *x2 as f32, *y2 as f32, *x2 as f32, *y2 as f32, *x3 as f32, *y3 as f32,
-                );
+                // §8.5.2.2: the current point and (x2, y2) are the
+                // control points.
+                let (x0, y0) = self.path.current_point();
+                self.path
+                    .builder
+                    .cubic_to(x0, y0, *x2 as f32, *y2 as f32, *x3 as f32, *y3 as f32);
                 self.path.has_open_subpath = true;
             }
             Operation::CurveToY(x1, y1, x3, y3) => {
@@ -3238,6 +3253,7 @@ impl<'a> Renderer<'a> {
                 }
                 self.path.bump_elements(self.limits)?;
                 self.path.builder.move_to(*x as f32, *y as f32);
+                self.path.subpath_start = (*x as f32, *y as f32);
                 self.path.builder.line_to((*x + *w) as f32, *y as f32);
                 self.path
                     .builder

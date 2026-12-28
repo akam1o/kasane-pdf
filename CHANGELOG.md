@@ -214,6 +214,10 @@ versions follow [Semantic Versioning](https://semver.org/).
   closed subpath's start (§8.5.2.1: the current point is left there), as
   Poppler, MuPDF and pdf.js draw it. It was refused as having no current
   point. A segment before any `m` or `re` is still refused.
+- Rendering: a `v` curve takes the current point as its first control
+  point (§8.5.2.2); (x2, y2) was used for both, so the curve bent
+  elsewhere than Poppler, MuPDF and pdf.js draw it. The redaction walkers
+  already bounded it by the current point.
 
 ## [0.15.0] - 2026-12-13
 
