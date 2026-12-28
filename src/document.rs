@@ -1263,13 +1263,10 @@ impl Document {
         }
     }
 
-    /// [`Self::deref`] that borrows a direct object instead of cloning
-    /// it — resource lookups go through the resources dictionary on
-    /// every name.
     /// `obj` dereferenced, as [`Self::deref`] does, for a resources or
     /// resource-category dictionary: within an operation the object read
     /// is kept ([`OperationReads::dicts`]), so a lookup at every operator
-    /// reads it once.
+    /// reads it once; one that is not a dictionary is kept as null.
     fn deref_resource_dict<'o>(&self, obj: &'o Object) -> Result<ResourceDict<'o>, Error> {
         let Object::Ref(r) = obj else {
             return Ok(ResourceDict::Borrowed(obj));
@@ -1280,7 +1277,15 @@ impl Document {
         if let Some(o) = self.reads.borrow().dicts.get(r) {
             return Ok(ResourceDict::Shared(o.clone()));
         }
-        let o = Arc::new(self.resolve(*r)?);
+        let o = self.resolve(*r)?;
+        // Callers read it only as a dictionary: anything else (a large
+        // stream, say) is kept as null, which no caller reads otherwise,
+        // so it is not read again at every lookup.
+        let o = Arc::new(if o.as_dict().is_some() {
+            o
+        } else {
+            Object::Null
+        });
         let bytes = crate::object::approx_bytes(&o);
         let mut reads = self.reads.borrow_mut();
         if reads.dict_bytes + bytes <= RESOURCE_DICT_CACHE_BYTES {
