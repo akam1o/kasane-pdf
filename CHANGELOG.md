@@ -75,12 +75,14 @@ versions follow [Semantic Versioning](https://semver.org/).
   its later definition). It was refused as unsupported, failing the
   page. Type 3 redaction still refuses such a CMap.
 - Text and rendering: in a `/ToUnicode` CMap whose codespace has one
-  width, a mapping's source wider than it is read by its value
-  (`<0041>` in a one-byte CMap maps code 0x41), and one whose value is
-  beyond the codespace maps nothing, as Poppler, MuPDF and pdf.js read
-  them. Such a CMap was refused as unsupported, failing the page. A
-  bfrange running from the codespace beyond it, and a wider source in a
-  mixed codespace, are still refused.
+  width, a mapping's source wider than it, of an even number of digits,
+  is read by its value (`<0041>` in a one-byte CMap maps code 0x41),
+  and one whose value is beyond the codespace maps nothing when the
+  font's codes are no wider (a simple font, a composite font of two-byte
+  codes), as Poppler, MuPDF and pdf.js read them. Such a CMap was
+  refused as unsupported, failing the page. A bfrange running from the
+  codespace beyond it, a wider source of an odd number of digits, and a
+  wider source in a mixed codespace, are still refused.
 
 ### Changed
 - An indirect object read from the file again within one operation (a

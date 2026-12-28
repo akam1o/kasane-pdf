@@ -468,8 +468,9 @@ font's codes (`<1241>` in a simple font) maps no code it shows.
 font's code width — one byte for a simple font, two for a composite
 font whose CMap has two-byte codes only (`Identity-H`, say) — sources
 by their value as in any CMap of one width (a source beyond it maps
-nothing); `ToUnicodeCodespaceAssumed` records the font's CMap. A
-composite font with codes of other widths stays an error.
+nothing); `ToUnicodeCodespaceAssumed` records the width assumed. A
+composite font with codes of other widths stays an error, and so does
+a CMap that declares its codespace only after mappings.
 
 **Region redaction** refuses text shown in such a font: the text it
 reads is what recovery chose, and the walker measures every show.
