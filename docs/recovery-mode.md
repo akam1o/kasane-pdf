@@ -41,6 +41,7 @@ together with its cases there (R0 in
 | `IgnoredShowWithoutFont` (R10) | a `Tj` or `TJ` in a text object before any `Tf` | shows nothing, moves nothing | refused |
 | `IgnoredInvalidAcroForm` (R11) | a catalog `/AcroForm` that is not a dictionary, or refers to null or an undefined object | read as absent | refused |
 | `UnselectedAppearanceState` (R12) | an annotation whose `/AP /N` has two or more states, one `/Off`, no `/AS` naming a state and (a widget) no field `/V` | a check box or radio button: `/Off` (nothing under `/NeedAppearances`); anything else: nothing — the reading two of the three readers share | refused |
+| `ToUnicodeCodespaceAssumed` (R13) | a `/ToUnicode` CMap without `begincodespacerange` | read with the font's code width (one byte for a simple font, two for a composite font with two-byte codes) | refused where text in the font is shown |
 
 ## R1 — operators with the wrong number of operands
 
@@ -448,3 +449,27 @@ choice against another's, and the output, which keeps the annotation,
 would not render in strict mode. As with R11, the region and text
 removal editors are not given this check: they already refuse a page
 they edit that has `/Annots`.
+
+## R13 — a `/ToUnicode` without a codespace
+
+**The construct.** A `/ToUnicode` CMap with `bfchar` or `bfrange`
+entries and no `begincodespacerange` (§9.10.3 requires one). Strict
+mode refuses the text and the page:
+`ToUnicode source code width`.
+
+**Readers agree.** Measured with Poppler 26.10, MuPDF 1.28 and pdf.js
+on synthetic files (a simple font and an `Identity-H` composite font;
+sources of two, four and six hex digits, `bfchar` and `bfrange`): the
+codes are read as the font reads them, and each mapping's source by its
+value — `<0041>` and `<41>` both map code 0x41 — while one beyond the
+font's codes (`<1241>` in a simple font) maps no code it shows.
+
+**Recovery mode.** The CMap is read as one whose codespace is the
+font's code width — one byte for a simple font, two for a composite
+font whose CMap has two-byte codes only (`Identity-H`, say) — sources
+by their value as in any CMap of one width (a source beyond it maps
+nothing); `ToUnicodeCodespaceAssumed` records the font's CMap. A
+composite font with codes of other widths stays an error.
+
+**Region redaction** refuses text shown in such a font: the text it
+reads is what recovery chose, and the walker measures every show.

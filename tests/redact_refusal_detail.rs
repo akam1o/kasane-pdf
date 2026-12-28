@@ -279,15 +279,19 @@ fn refusals_for_damaged_operands_do_not_depend_on_their_bytes() {
 
 #[test]
 fn refusals_for_a_damaged_tounicode_do_not_depend_on_its_codes() {
-    // A source code wider than the codespace; an unexpected byte; a
+    // A source range running beyond the codespace; an unexpected byte; a
     // bad number. The text shown is the same — only the CMap differs.
     let hex = |s: &[u8]| s.iter().map(|b| format!("{b:02X}")).collect::<String>();
     assert_same_refusals(
         |s| {
-            let body = format!("1 beginbfchar <{}> <0041> endbfchar", hex(&s[..2]));
+            let body = format!(
+                "1 beginbfrange <00{}> <{}> <0041> endbfrange",
+                hex(&s[..1]),
+                hex(&s[..2])
+            );
             tounicode_with(body.as_bytes(), b"AB")
         },
-        "bfchar width",
+        "bfrange width",
         &["ToUnicode"],
     );
     assert_same_refusals(
