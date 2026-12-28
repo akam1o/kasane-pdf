@@ -164,7 +164,7 @@ impl ToUnicode {
         }
         // A wider source of an odd number of digits: the readers pad,
         // truncate or read it by value.
-        if self.widths == 0 || self.mixed() || digits.len() % 2 != 0 {
+        if self.widths == 0 || self.mixed() || !digits.len().is_multiple_of(2) {
             return Source::Refused;
         }
         let significant = digits
@@ -315,7 +315,7 @@ impl ToUnicode {
                             seen_codespace = true;
                         }
                         Tok::BareWord(b"beginbfchar") => {
-                            if !seen_codespace && assumed != 0 {
+                            if !seen_codespace && assumed != 0 && n > 0 {
                                 out.widths |= assumed;
                                 out.assumed_codespace = true;
                             }
@@ -323,7 +323,7 @@ impl ToUnicode {
                             _entry_count += used;
                         }
                         Tok::BareWord(b"beginbfrange") => {
-                            if !seen_codespace && assumed != 0 {
+                            if !seen_codespace && assumed != 0 && n > 0 {
                                 out.widths |= assumed;
                                 out.assumed_codespace = true;
                             }
@@ -1177,6 +1177,14 @@ mod mixed_tests {
         assert_eq!(t.code_len(), 1);
         assert_eq!(t.text(0x41), CmapText::Mapped("X".into()));
         assert_eq!(t.text(0x42), CmapText::Mapped("Y".into()));
+        // An empty block before the codespace is read as strict mode
+        // reads it.
+        let empty = b"0 beginbfchar endbfchar \
+                      1 begincodespacerange <00> <FF> endcodespacerange \
+                      1 beginbfchar <41> <0058> endbfchar";
+        let t = ToUnicode::parse_assuming(empty, &Limits::default(), 1, true, &mut w).unwrap();
+        assert!(!t.assumed_codespace());
+        assert_eq!(t.text(0x41), CmapText::Mapped("X".into()));
         // A codespace declared after the mappings is refused.
         let late = b"1 beginbfchar <41> <0058> endbfchar \
                      1 begincodespacerange <0000> <FFFF> endcodespacerange";
