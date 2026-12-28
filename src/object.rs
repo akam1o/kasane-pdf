@@ -168,3 +168,31 @@ impl Object {
         }
     }
 }
+
+/// An estimate of the memory an object holds, nested objects included.
+pub(crate) fn approx_bytes(o: &Object) -> usize {
+    let mut n = 0usize;
+    let mut stack = vec![o];
+    while let Some(o) = stack.pop() {
+        n = n.saturating_add(32);
+        match o {
+            Object::Dict(d) => {
+                for (k, v) in d.iter() {
+                    n = n.saturating_add(k.len() + 32);
+                    stack.push(v);
+                }
+            }
+            Object::Stream { dict, data } => {
+                n = n.saturating_add(data.len());
+                for (k, v) in dict.iter() {
+                    n = n.saturating_add(k.len() + 32);
+                    stack.push(v);
+                }
+            }
+            Object::Array(a) => stack.extend(a.iter()),
+            Object::Name(s) | Object::String(s) => n = n.saturating_add(s.len()),
+            _ => {}
+        }
+    }
+    n
+}

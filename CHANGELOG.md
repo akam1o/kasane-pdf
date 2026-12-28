@@ -69,6 +69,21 @@ versions follow [Semantic Versioning](https://semver.org/).
   page. Type 3 redaction still refuses such a CMap.
 
 ### Changed
+- An indirect object read from the file again within one operation (a
+  render, a text extraction, a redaction, a rewrite …) is charged what
+  the read cost to `max_total_decoded_bytes`: the bytes lexed or the
+  estimated size of the objects built, the larger (a stream's data aside,
+  which is charged when decoded), or for an object-stream member its
+  estimated size. The first read of each is free, and so is
+  a read of under 4 KiB. A resource named at every operator of a content
+  stream was read anew each time, uncharged. Within an operation the
+  resources and resource-category dictionaries a lookup reads are now
+  kept (up to 16 MiB), for every reader; rendering and text extraction
+  read the XObjects, patterns and the resources named by `gs`, `sh` and
+  `BDC` once through the painting's bounded object cache, and parse a
+  colour space selected by name (`cs`, `CS`) once each time the resources
+  change. A repeated pass of a DeviceCMYK group reads again what the
+  first pass read, recording its warnings again.
 - Rendering, text extraction and redaction (its walks and its checks of
   what the pages use) read each XObject once per painting — each pass of
   a DeviceCMYK page group, and the RGB painting after it, reads it again

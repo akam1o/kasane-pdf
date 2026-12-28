@@ -68,13 +68,20 @@ pub struct Limits {
     /// the rows each trial decode delivers when finding where an inline
     /// CCITT image ends, kept or discarded (the whole image must fit
     /// before a trial), and the bytes the one inflate that finds where
-    /// an inline FlateDecode image ends delivers. So does, estimated, an
-    /// annotation object or XObject a render, text extraction or
-    /// redaction walk reads again because its cache was emptied to stay
-    /// within its bound, or could not keep it (one larger than the bound
-    /// is kept until another such one replaces it: using it again is not
-    /// charged, large objects used in turn are); an object used once is
-    /// never charged. Default: 1 GiB.
+    /// an inline FlateDecode image ends delivers. So does an indirect
+    /// object an operation reads from the file again, by the bytes
+    /// lexed or the estimated size of what was built, the larger (a
+    /// stream's data aside: it is charged when decoded), or for an
+    /// object-stream member its estimated size: the first
+    /// read of each is free, and so is a read of under 4 KiB. The
+    /// resources and resource-category dictionaries a lookup reads are
+    /// kept for the operation (up to 16 MiB of them); rendering and text
+    /// extraction keep the annotations, XObjects, patterns and the
+    /// resources named by `gs`, `sh` and `BDC` they use (in a cache of
+    /// about 64 MiB, one object larger than that kept until another
+    /// replaces it), and parse a colour space selected by name once
+    /// each time the resources change (256 at most at a time). Default:
+    /// 1 GiB.
     pub max_total_decoded_bytes: u64,
     /// Maximum number of filters in a `/Filter` array. Default: 8.
     pub max_filter_chain: usize,

@@ -1224,5 +1224,5 @@ fn dist(a: (f64, f64), b: (f64, f64)) -> f64 {
 
 fn norm(v: (f64, f64)) -> Option<(f64, f64)> {
     let l = (v.0 * v.0 + v.1 * v.1).sqrt();
-    (l > 0.0 && l.is_finite()).then(|| (v.0 / l, v.1 / l))
+    (l > 0.0 && l.is_finite()).then_some((v.0 / l, v.1 / l))
 }

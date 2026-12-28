@@ -15,6 +15,7 @@ use crate::page::{Page, Rect};
 use crate::parser::Parser;
 use crate::xref::{self, XrefTable};
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 /// Inheritable page attributes accumulated down the page tree
 /// (ISO 32000-1:2008, Table 30).
@@ -61,6 +62,9 @@ pub struct Document {
     objstm_cached_bytes: std::cell::Cell<u64>,
     /// Nesting depth of [`Document::decoded_budget_scope`] guards.
     budget_scope_depth: std::cell::Cell<u32>,
+    /// What the current top-level operation has read
+    /// ([`Document::decoded_budget_scope`]).
+    reads: std::cell::RefCell<OperationReads>,
     /// Re-entrancy guard for resolving an indirect stream `/Length`
     /// while parsing a stream (a `/Length` that points at another
     /// stream whose `/Length` points back must not recurse).
@@ -433,6 +437,7 @@ impl Document {
             decoded_budget: std::cell::Cell::new(limits.max_total_decoded_bytes),
             objstm_cached_bytes: std::cell::Cell::new(0),
             budget_scope_depth: std::cell::Cell::new(0),
+            reads: Default::default(),
             length_resolve_depth: std::cell::Cell::new(0),
             objstm_cache: std::cell::RefCell::new(HashMap::new()),
             warnings: std::cell::RefCell::new(Default::default()),
@@ -509,6 +514,7 @@ impl Document {
             decoded_budget: std::cell::Cell::new(limits.max_total_decoded_bytes),
             objstm_cached_bytes: std::cell::Cell::new(0),
             budget_scope_depth: std::cell::Cell::new(0),
+            reads: Default::default(),
             length_resolve_depth: std::cell::Cell::new(0),
             objstm_cache: std::cell::RefCell::new(HashMap::new()),
             warnings: std::cell::RefCell::new(Default::default()),
@@ -575,8 +581,10 @@ impl Document {
         let cached: std::collections::HashSet<u32> =
             self.objstm_cache.borrow().keys().copied().collect();
         let cached_bytes = self.objstm_cached_bytes.get();
+        let reads = self.reads.borrow().clone();
         let _scope = self.decoded_budget_scope();
         let out = f();
+        *self.reads.borrow_mut() = reads;
         self.ref_budget.set(budget);
         self.objstm_cache
             .borrow_mut()
@@ -585,6 +593,16 @@ impl Document {
         let mut w = self.warnings.borrow_mut();
         w.list = list;
         w.dropped = dropped;
+        out
+    }
+
+    /// Run `f` (a scan ahead of an operation's own reads) and forget the
+    /// objects it read: the operation's first read of each is still free
+    /// ([`Document::charge_reread`]). Its reads again are charged.
+    pub(crate) fn reads_untracked<T>(&self, f: impl FnOnce() -> T) -> T {
+        let read = self.reads.borrow().objects.clone();
+        let out = f();
+        self.reads.borrow_mut().objects = read;
         out
     }
 
@@ -605,7 +623,9 @@ impl Document {
         let cached: std::collections::HashSet<u32> =
             self.objstm_cache.borrow().keys().copied().collect();
         let cached_bytes = self.objstm_cached_bytes.get();
+        let reads = self.reads.borrow().clone();
         let out = f();
+        *self.reads.borrow_mut() = reads;
         self.ref_budget.set(budget);
         self.decoded_budget.set(decoded);
         self.raw_cr_object_strings.set(raw_cr);
@@ -746,6 +766,7 @@ impl Document {
             warnings: (w.list.clone(), w.dropped, w.recoveries),
             objstms: self.objstm_cache.borrow().keys().copied().collect(),
             objstm_bytes: self.objstm_cached_bytes.get(),
+            resource_dicts: self.reads.borrow().dicts.keys().copied().collect(),
             fonts: FONT_CACHE.with(|c| {
                 c.borrow()
                     .get(&me)
@@ -785,6 +806,17 @@ impl Document {
             .borrow_mut()
             .retain(|k, _| m.objstms.contains(k));
         self.objstm_cached_bytes.set(m.objstm_bytes);
+        {
+            let mut reads = self.reads.borrow_mut();
+            let reads = &mut *reads;
+            reads.dicts.retain(|k, v| {
+                let keep = m.resource_dicts.contains(k);
+                if !keep {
+                    reads.dict_bytes -= crate::object::approx_bytes(v);
+                }
+                keep
+            });
+        }
         let me = self as *const Document as usize;
         FONT_CACHE.with(|c| {
             if let Some(f) = c.borrow_mut().get_mut(&me) {
@@ -896,7 +928,10 @@ impl Document {
                 // Type-2 entry: resolve via the object stream; a member
                 // that is itself a reference is followed like any other
                 // link of the chain.
-                match self.resolve_compressed(current, objstm_num, index)? {
+                let object = self.resolve_compressed(current, objstm_num, index)?;
+                // Copied out of the decoded object stream: its size.
+                self.charge_reread(current, crate::object::approx_bytes(&object))?;
+                match object {
                     Object::Ref(next) if follow_chain => {
                         current = next;
                         continue;
@@ -927,8 +962,10 @@ impl Document {
             if self.lenient {
                 parser.tolerate_missing_endobj();
             }
-            parser.seek(Self::object_offset(offset, self.data.len(), current)?);
+            let start = Self::object_offset(offset, self.data.len(), current)?;
+            parser.seek(start);
             let obj = parser.parse_indirect_object();
+            let lexed = parser.pos().saturating_sub(start);
             self.note_raw_cr(parser.raw_cr_strings());
             let obj = obj?.ok_or_else(|| {
                 Error::Parse(format!(
@@ -952,11 +989,37 @@ impl Document {
                 None => obj.object,
             };
             self.note_undefined_refs(&object);
+            // The bytes lexed or the objects built, the larger; a stream's
+            // data is copied, and charged when decoded.
+            let data = object.as_stream().map_or(0, |(_, d)| d.len());
+            let built = crate::object::approx_bytes(&object);
+            self.charge_reread(current, lexed.max(built).saturating_sub(data))?;
             match object {
                 Object::Ref(next) if follow_chain => current = next,
                 other => return Ok(other),
             }
         }
+    }
+
+    /// Within an operation, an object read again from the file costs its
+    /// size, estimated, against the decoded-bytes budget, as a decode
+    /// repeated does: reading is as much work as decoding, and a small
+    /// content stream may name a large object at every operator. The
+    /// first read is free, and so is a read of under
+    /// [`REREAD_FREE_BYTES`] (the reads of which `max_reference_depth`
+    /// bounds); the readers that use an object again and again keep it
+    /// (the renderer's `ObjectCache`, the resource dictionaries
+    /// [`Self::resolve_resource`] keeps). `bytes` is what the read cost:
+    /// the bytes lexed or the objects built (estimated), the larger, a
+    /// stream's data aside.
+    fn charge_reread(&self, r: IndirectRef, bytes: usize) -> Result<(), Error> {
+        if self.budget_scope_depth.get() == 0 || self.reads.borrow_mut().objects.insert(r) {
+            return Ok(());
+        }
+        if bytes < REREAD_FREE_BYTES {
+            return Ok(());
+        }
+        self.charge_decoded(bytes as u64)
     }
 
     /// An indirect stream `/Length` as a byte count, for the parser's
@@ -988,6 +1051,7 @@ impl Document {
         self.budget_scope_depth.set(depth + 1);
         if depth == 0 {
             self.decoded_budget.set(self.fresh_decoded_budget());
+            *self.reads.borrow_mut() = OperationReads::default();
         }
         DecodedBudgetScope {
             doc: self,
@@ -1202,11 +1266,28 @@ impl Document {
     /// [`Self::deref`] that borrows a direct object instead of cloning
     /// it — resource lookups go through the resources dictionary on
     /// every name.
-    fn deref_cow<'o>(&self, obj: &'o Object) -> Result<std::borrow::Cow<'o, Object>, Error> {
-        match obj {
-            Object::Ref(r) => Ok(std::borrow::Cow::Owned(self.resolve(*r)?)),
-            other => Ok(std::borrow::Cow::Borrowed(other)),
+    /// `obj` dereferenced, as [`Self::deref`] does, for a resources or
+    /// resource-category dictionary: within an operation the object read
+    /// is kept ([`OperationReads::dicts`]), so a lookup at every operator
+    /// reads it once.
+    fn deref_resource_dict<'o>(&self, obj: &'o Object) -> Result<ResourceDict<'o>, Error> {
+        let Object::Ref(r) = obj else {
+            return Ok(ResourceDict::Borrowed(obj));
+        };
+        if self.budget_scope_depth.get() == 0 {
+            return Ok(ResourceDict::Owned(self.resolve(*r)?));
         }
+        if let Some(o) = self.reads.borrow().dicts.get(r) {
+            return Ok(ResourceDict::Shared(o.clone()));
+        }
+        let o = Arc::new(self.resolve(*r)?);
+        let bytes = crate::object::approx_bytes(&o);
+        let mut reads = self.reads.borrow_mut();
+        if reads.dict_bytes + bytes <= RESOURCE_DICT_CACHE_BYTES {
+            reads.dict_bytes += bytes;
+            reads.dicts.insert(*r, o.clone());
+        }
+        Ok(ResourceDict::Shared(o))
     }
 
     /// The merged trailer dictionary (newest section, older fills).
@@ -1553,13 +1634,13 @@ impl Document {
         category: &str,
         name: &[u8],
     ) -> Result<Option<Object>, Error> {
-        let res = self.deref_cow(resources)?;
+        let res = self.deref_resource_dict(resources)?;
         let res_dict = res
             .as_dict()
             .ok_or_else(|| Error::Structure("/Resources is not a dictionary".into()))?;
         let category_obj = match res_dict.get(category.as_bytes()) {
             None => return Ok(None),
-            Some(c) => self.deref_cow(c)?,
+            Some(c) => self.deref_resource_dict(c)?,
         };
         let cat_dict = category_obj.as_dict().ok_or_else(|| {
             Error::Structure(format!("/Resources /{category} is not a dictionary"))
@@ -1581,13 +1662,13 @@ impl Document {
         category: &str,
         name: &[u8],
     ) -> Result<Option<Object>, Error> {
-        let res = self.deref_cow(resources)?;
+        let res = self.deref_resource_dict(resources)?;
         let res_dict = res
             .as_dict()
             .ok_or_else(|| Error::Structure("/Resources is not a dictionary".into()))?;
         let category_obj = match res_dict.get(category.as_bytes()) {
             None => return Ok(None),
-            Some(c) => self.deref_cow(c)?,
+            Some(c) => self.deref_resource_dict(c)?,
         };
         let cat_dict = category_obj.as_dict().ok_or_else(|| {
             Error::Structure(format!("/Resources /{category} is not a dictionary"))
@@ -1927,7 +2008,49 @@ pub(crate) struct WorkMark {
     warnings: (Vec<crate::Warning>, u64, u64),
     objstms: std::collections::HashSet<u32>,
     objstm_bytes: u64,
+    resource_dicts: HashSet<IndirectRef>,
     fonts: (std::collections::HashSet<(IndirectRef, crate::Limits)>, u64),
+}
+
+/// What the current top-level operation has read, dropped when it ends.
+#[derive(Clone, Debug, Default)]
+struct OperationReads {
+    /// The indirect objects read from the file: one read again is charged
+    /// ([`Document::charge_reread`]).
+    objects: HashSet<IndirectRef>,
+    /// The resources and resource-category dictionaries
+    /// [`Document::resolve_resource`] read, kept so that a lookup at every
+    /// operator reads them once; `dict_bytes` (estimated) of them, at most
+    /// [`RESOURCE_DICT_CACHE_BYTES`].
+    dicts: HashMap<IndirectRef, Arc<Object>>,
+    dict_bytes: usize,
+}
+
+/// The most [`OperationReads::dicts`] keeps; a dictionary that does not
+/// fit is read again, charged.
+const RESOURCE_DICT_CACHE_BYTES: usize = 16 << 20;
+
+/// A read again of fewer bytes than this is uncharged
+/// ([`Document::decoded_budget_scope`]): dictionaries such as a page's are
+/// read several times by every operation.
+const REREAD_FREE_BYTES: usize = 4096;
+
+/// A dictionary [`Document::deref_resource_dict`] returns.
+enum ResourceDict<'o> {
+    Borrowed(&'o Object),
+    Owned(Object),
+    Shared(Arc<Object>),
+}
+
+impl std::ops::Deref for ResourceDict<'_> {
+    type Target = Object;
+    fn deref(&self) -> &Object {
+        match self {
+            ResourceDict::Borrowed(o) => o,
+            ResourceDict::Owned(o) => o,
+            ResourceDict::Shared(o) => o,
+        }
+    }
 }
 
 /// Guard returned by [`Document::decoded_budget_scope`].
@@ -1942,6 +2065,7 @@ impl Drop for DecodedBudgetScope<'_> {
         self.doc.budget_scope_depth.set(depth.saturating_sub(1));
         if self.outer {
             self.doc.decoded_budget.set(self.doc.fresh_decoded_budget());
+            *self.doc.reads.borrow_mut() = OperationReads::default();
         }
     }
 }
