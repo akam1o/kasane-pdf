@@ -209,6 +209,11 @@ versions follow [Semantic Versioning](https://semver.org/).
   `diagnose_redaction` did not report content under such a dictionary
   as needing its visibility evaluated, and redaction's check of what
   the pages use counted it as hidden.
+- Rendering, text extraction and region redaction: a path segment (`l`,
+  `c`, `v`, `y`) right after `h` or `re` begins a new subpath at the
+  closed subpath's start (§8.5.2.1: the current point is left there), as
+  Poppler, MuPDF and pdf.js draw it. It was refused as having no current
+  point. A segment before any `m` or `re` is still refused.
 
 ## [0.15.0] - 2026-12-13
 

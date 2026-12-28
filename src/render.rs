@@ -267,6 +267,15 @@ impl CurrentPath {
         Ok(())
     }
 
+    /// Whether there is a current point (§8.5.2.1): after `m` or `re`
+    /// until the path is painted. Closing a subpath (`h`, or the close
+    /// `re` ends with) leaves it at the subpath's start, where a segment
+    /// that follows begins a new subpath — tiny-skia's builder starts it
+    /// at the last move-to.
+    fn has_current_point(&self) -> bool {
+        self.in_progress
+    }
+
     /// Whether the path is empty (no elements).
     fn is_empty(&self) -> bool {
         self.elements == 0
@@ -3156,19 +3165,20 @@ impl<'a> Renderer<'a> {
                 if self.path.pending_clip.is_some() {
                     return Err(placement_err("l after W/W*"));
                 }
-                if !self.path.has_open_subpath {
+                if !self.path.has_current_point() {
                     return Err(Error::Structure(
                         "l without a preceding m/re (no current point)".into(),
                     ));
                 }
                 self.path.bump_elements(self.limits)?;
                 self.path.builder.line_to(*x as f32, *y as f32);
+                self.path.has_open_subpath = true;
             }
             Operation::CurveTo(x1, y1, x2, y2, x3, y3) => {
                 if self.path.pending_clip.is_some() {
                     return Err(placement_err("c after W/W*"));
                 }
-                if !self.path.has_open_subpath {
+                if !self.path.has_current_point() {
                     return Err(Error::Structure(
                         "c without a preceding m/re (no current point)".into(),
                     ));
@@ -3183,7 +3193,7 @@ impl<'a> Renderer<'a> {
                 if self.path.pending_clip.is_some() {
                     return Err(placement_err("v after W/W*"));
                 }
-                if !self.path.has_open_subpath {
+                if !self.path.has_current_point() {
                     return Err(Error::Structure(
                         "v without a preceding m/re (no current point)".into(),
                     ));
@@ -3198,7 +3208,7 @@ impl<'a> Renderer<'a> {
                 if self.path.pending_clip.is_some() {
                     return Err(placement_err("y after W/W*"));
                 }
-                if !self.path.has_open_subpath {
+                if !self.path.has_current_point() {
                     return Err(Error::Structure(
                         "y without a preceding m/re (no current point)".into(),
                     ));

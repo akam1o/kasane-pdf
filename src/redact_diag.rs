@@ -2110,7 +2110,9 @@ impl<'a> DiagWalker<'a> {
                 self.path_has_point = true;
             }
             O::LineTo(x, y) => {
+                // No longer rectangles alone: a segment may follow a `re`.
                 self.path_single_rect = false;
+                self.path_rects = None;
                 if !self.path_has_point {
                     return Err(Error::Structure(
                         "l without a preceding m/re (no current point)".into(),
@@ -2119,7 +2121,9 @@ impl<'a> DiagWalker<'a> {
                 self.path_point(*x, *y);
             }
             O::CurveTo(x1, y1, x2, y2, x3, y3) => {
+                // No longer rectangles alone: a segment may follow a `re`.
                 self.path_single_rect = false;
+                self.path_rects = None;
                 if !self.path_has_point {
                     return Err(Error::Structure(
                         "c without a preceding m/re (no current point)".into(),
@@ -2130,6 +2134,9 @@ impl<'a> DiagWalker<'a> {
                 self.path_point(*x3, *y3);
             }
             O::CurveToV(x2, y2, x3, y3) => {
+                // No longer rectangles alone: a segment may follow a `re`.
+                self.path_single_rect = false;
+                self.path_rects = None;
                 if !self.path_has_point {
                     return Err(Error::Structure(
                         "v without a preceding m/re (no current point)".into(),
@@ -2139,6 +2146,9 @@ impl<'a> DiagWalker<'a> {
                 self.path_point(*x3, *y3);
             }
             O::CurveToY(x1, y1, x2, y2) => {
+                // No longer rectangles alone: a segment may follow a `re`.
+                self.path_single_rect = false;
+                self.path_rects = None;
                 if !self.path_has_point {
                     return Err(Error::Structure(
                         "y without a preceding m/re (no current point)".into(),
@@ -2165,9 +2175,13 @@ impl<'a> DiagWalker<'a> {
                 self.path_point(*x + *w, *y);
                 self.path_point(*x, *y + *h);
                 self.path_point(*x + *w, *y + *h);
-                self.path_has_point = false; // re is a complete subpath
+                // The current point is left at the first corner (§8.5.2.1),
+                // already in the bounds.
+                self.path_has_point = true;
             }
-            O::ClosePath => self.path_has_point = false,
+            // The current point goes back to the subpath's start, already
+            // in the bounds.
+            O::ClosePath => {}
             O::Clip | O::ClipEvenOdd => {
                 // A clip path constrains later painting — record its
                 // bounds as the clip rect (conservative: the *path*

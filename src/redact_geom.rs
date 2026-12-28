@@ -138,6 +138,27 @@ fn unsupported(detail: impl Into<String>) -> Error {
     }
 }
 
+/// The subpath a segment extends: the last one, or — when that one is
+/// closed (`h`, `re`) — a new one from its start, where §8.5.2.1 leaves
+/// the current point. `None` before any subpath.
+fn open_subpath<'s>(
+    subs: &'s mut Vec<Subpath>,
+    tp: &impl Fn(f64, f64) -> (f64, f64),
+) -> Option<&'s mut Subpath> {
+    let last = subs.last()?;
+    if last.closed {
+        let start = last.upts[0];
+        subs.push(Subpath {
+            pts: vec![tp(start.0, start.1)],
+            upts: vec![start],
+            segs: Vec::new(),
+            closed: false,
+            curved: false,
+        });
+    }
+    subs.last_mut()
+}
+
 /// Cut the path built by `construction` and painted by `paint` at
 /// `rects` (page space).
 pub(crate) fn cut_path(
@@ -162,20 +183,17 @@ pub(crate) fn cut_path(
                 closed: false,
                 curved: false,
             }),
-            O::LineTo(x, y) => match subs.last_mut() {
-                Some(s) if !s.closed => {
-                    let cur = s.segs.last().map(|g| g.end()).unwrap_or(s.upts[0]);
-                    s.segs.push(USeg::Line(cur, (*x, *y)));
-                    s.pts.push(tp(*x, *y));
-                    s.upts.push((*x, *y));
-                }
-                _ => return Err(unsupported("a segment without a current point")),
-            },
+            O::LineTo(x, y) => {
+                let s = open_subpath(&mut subs, &tp)
+                    .ok_or_else(|| unsupported("a segment without a current point"))?;
+                let cur = s.segs.last().map(|g| g.end()).unwrap_or(s.upts[0]);
+                s.segs.push(USeg::Line(cur, (*x, *y)));
+                s.pts.push(tp(*x, *y));
+                s.upts.push((*x, *y));
+            }
             O::CurveTo(..) | O::CurveToV(..) | O::CurveToY(..) => {
-                let s = match subs.last_mut() {
-                    Some(s) if !s.closed => s,
-                    _ => return Err(unsupported("a curve without a current point")),
-                };
+                let s = open_subpath(&mut subs, &tp)
+                    .ok_or_else(|| unsupported("a curve without a current point"))?;
                 let cur = s.segs.last().map(|g| g.end()).unwrap_or(s.upts[0]);
                 let seg = match *op {
                     O::CurveTo(x1, y1, x2, y2, x3, y3) => {

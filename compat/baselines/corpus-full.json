@@ -3,7 +3,7 @@
   "attribution": {
    "both": 332,
    "mupdf": 300,
-   "neither": 551,
+   "neither": 552,
    "not_comparable": 7,
    "poppler": 165
   },
@@ -14,8 +14,8 @@
     "default_identical": 0,
     "error": 6,
     "files": 613,
-    "full_pass": 467,
-    "full_pass_verified": 465,
+    "full_pass": 468,
+    "full_pass_verified": 466,
     "full_rt": 554,
     "full_rt_declared": 554,
     "graph_rt": 559,
@@ -56,8 +56,8 @@
     "default_identical": 613,
     "error": 11,
     "files": 613,
-    "full_pass": 459,
-    "full_pass_verified": 458,
+    "full_pass": 460,
+    "full_pass_verified": 459,
     "full_rt": 546,
     "full_rt_declared": 546,
     "graph_rt": 551,
@@ -99,12 +99,12 @@
   "parse_pass": 574,
   "quality_exempt": 8,
   "quality_flag": 2,
-  "quality_pages": 2264,
-  "quality_report": 20,
-  "render_pass": 571,
+  "quality_pages": 2268,
+  "quality_report": 21,
+  "render_pass": 572,
   "rewrite_pass": 554,
   "roundtrip_full": 546,
-  "text_pass": 584,
+  "text_pass": 585,
   "timeout": 0
  },
  "files": {
@@ -67798,31 +67798,64 @@
    "warnings": 0
   },
   "transparency-usgs-fs3020": {
-   "attribution": {},
+   "attribution": {
+    "2": {
+     "agreement": "neither",
+     "dpx_km": 0.07018,
+     "dpx_kp": 0.07042,
+     "mad_km": 9.46027,
+     "mad_kp": 11.94026,
+     "references_agree": false
+    }
+   },
    "causes": [],
    "expect": "pass",
    "incremental": "pass",
    "options": {
     "carry": {
-     "full_pass": false,
+     "full_pass": true,
      "rewrite": "pass",
      "semantic": "pass",
      "signatures": "not_applicable"
     }
    },
-   "pages": {},
+   "pages": {
+    "1": {
+     "below": false,
+     "cssim": 0.9689,
+     "ssim": 0.9761
+    },
+    "2": {
+     "below": true,
+     "cssim": 0.8083,
+     "ssim": 0.889
+    },
+    "3": {
+     "below": false,
+     "cssim": 0.9656,
+     "ssim": 0.9751
+    },
+    "4": {
+     "below": false,
+     "cssim": 0.9394,
+     "ssim": 0.9551
+    }
+   },
    "policy": {
     "identical": true,
     "inventory_agree": true,
     "version_agrees": true
    },
-   "quality": "n/a",
-   "quality_pages": 0,
+   "quality": "report:colour_hue,colour_tile",
+   "quality_pages": 4,
    "quality_pages_flagged": 0,
-   "quality_report_rules": [],
+   "quality_report_rules": [
+    "colour_hue",
+    "colour_tile"
+   ],
    "recovery_notes": 0,
    "render_approximate": false,
-   "render_recovered": "error",
+   "render_recovered": "skip",
    "roundtrip": {
     "annotations": "Pass",
     "external_no_new": "Pass",
@@ -67857,13 +67890,13 @@
    },
    "stages": {
     "parse": "pass",
-    "render": "error",
+    "render": "pass",
     "rewrite": "pass",
-    "text": "error"
+    "text": "pass"
    },
-   "text_f1": null,
-   "text_f1_annots": null,
-   "verdict": "error",
+   "text_f1": 0.9993,
+   "text_f1_annots": 0.9993,
+   "verdict": "pass",
    "warnings": 0
   },
   "transparency-usgs-fs3024": {
@@ -67889,9 +67922,9 @@
    "quality_pages": 0,
    "quality_pages_flagged": 0,
    "quality_report_rules": [],
-   "recovery_notes": 0,
+   "recovery_notes": 2,
    "render_approximate": false,
-   "render_recovered": "error",
+   "render_recovered": "pass",
    "roundtrip": {
     "annotations": "Pass",
     "external_no_new": "Pass",
@@ -67933,7 +67966,7 @@
    "text_f1": null,
    "text_f1_annots": null,
    "verdict": "error",
-   "warnings": 0
+   "warnings": 2
   },
   "transparency-usgs-fs3033": {
    "attribution": {},
@@ -72761,7 +72794,7 @@
  "meta": {
   "attribution": {
    "max_pages_per_file": null,
-   "pages": 1355,
+   "pages": 1356,
    "threshold": 0.95,
    "tolerance": {
     "dpx": 0.005,
@@ -72770,7 +72803,7 @@
   },
   "env": {
    "arch": "x86_64",
-   "commit": "8095b3afb86eaac8f0a35a10d36058487c3feba7",
+   "commit": "d6669d31181260612aef4be83fb3b312a853a4e4",
    "features": "cjk-fallback",
    "mupdf": "1.27.0",
    "os": "linux-ubuntu-26.04",

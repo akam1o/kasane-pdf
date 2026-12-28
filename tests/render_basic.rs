@@ -131,6 +131,45 @@ fn stroke_rect_draws_outline() {
 }
 
 #[test]
+fn a_segment_after_a_close_starts_at_the_subpath_start() {
+    // §8.5.2.1: `h` (and `re`, which ends with one) leaves the current
+    // point at the subpath's start; a segment there begins a new
+    // subpath, as Poppler, MuPDF and pdf.js draw it.
+    let r = render(b"4 w 0 0 1 RG 50 50 m 90 10 l h 90 90 l S").unwrap();
+    // On the segment from (50,50) to (90,90).
+    assert_eq!(px(&r, 70, 30), [0, 0, 255, 255]);
+    let r = render(b"4 w 0 0 1 RG 50 50 40 40 re 10 10 l S").unwrap();
+    // On the segment from the rectangle's first corner to (10,10).
+    assert_eq!(px(&r, 30, 70), [0, 0, 255, 255]);
+    // Filled, the new subpath is closed as any: a triangle from the
+    // rectangle's corner (10,50) to (90,10) and (90,50).
+    let r = render(b"0 0 1 rg 10 50 40 40 re 90 10 l 90 50 l f").unwrap();
+    assert_eq!(px(&r, 80, 60), [0, 0, 255, 255]);
+    // As a clip: the rectangle and the triangle (0,0) (90,90) (90,0).
+    let r = render(b"0 0 10 10 re 90 90 l 90 0 l W n 0 0 1 rg 0 0 100 100 re f").unwrap();
+    assert_eq!(px(&r, 80, 80), [0, 0, 255, 255]);
+    assert_eq!(px(&r, 20, 20), [255, 255, 255, 255]);
+    // A curve after `h`, from the subpath's start (50,50): its middle is
+    // at (70,80).
+    let r = render(b"4 w 0 0 1 RG 50 50 m 90 50 l h 50 90 90 90 90 50 c S").unwrap();
+    assert_eq!(px(&r, 70, 20), [0, 0, 255, 255]);
+    // The redaction walker reads it too.
+    let pdf = pdf_with_stream(b"4 w 50 50 40 40 re 10 10 l S", "[0 0 100 100]", "");
+    let doc = Document::from_bytes(&pdf).unwrap();
+    kasane_pdf::diagnose_redaction(&doc, 0, &[(0.0, 0.0, 5.0, 5.0)], &Limits::default()).unwrap();
+}
+
+#[test]
+fn a_segment_without_a_current_point_is_refused() {
+    for content in [&b"50 50 l 90 90 l S"[..], b"0 0 10 10 re f 50 50 l S"] {
+        match render(content) {
+            Err(Error::Structure(m)) => assert!(m.contains("no current point"), "{m}"),
+            other => panic!("{:?}", other.map(|_| ())),
+        }
+    }
+}
+
+#[test]
 fn fill_rules_differ() {
     // Two overlapping rects in one path: winding fills the overlap,
     // even-odd clears it.
