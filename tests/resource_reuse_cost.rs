@@ -242,3 +242,36 @@ fn walks_reading_each_image_once_are_not_charged_its_data_again() {
         audit.incomplete
     );
 }
+
+/// A resource category that is not a dictionary (here a stream larger
+/// than the dictionaries an operation keeps) is read once: each form draw
+/// looks up `/ColorSpace` for its `/Default*` spaces, and the stream is
+/// not read again at every lookup.
+#[test]
+fn a_category_that_is_not_a_dictionary_is_read_once() {
+    let form = stream_obj(
+        "/Type /XObject /Subtype /Form /BBox [0 0 100 100] /Resources 6 0 R",
+        b"0 0 0 RG 0 0 10 10 re S",
+    );
+    let pdf = build_pdf(&[
+        (1, b"<< /Type /Catalog /Pages 2 0 R >>".to_vec()),
+        (2, b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_vec()),
+        (
+            3,
+            b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] \
+              /Resources << /XObject << /X 5 0 R >> >> /Contents 4 0 R >>"
+                .to_vec(),
+        ),
+        (4, stream_obj("", "/X Do\n".repeat(100).as_bytes())),
+        (5, form),
+        (6, b"<< /ColorSpace 7 0 R >>".to_vec()),
+        (7, stream_obj("", &vec![b'A'; 20 << 20])),
+    ]);
+    // Few resolutions allowed: 100 draws could not each read it again
+    // (three lookups a draw).
+    let limits = tight().with_max_reference_depth(200);
+    match render(&pdf, limits) {
+        Ok(()) => {}
+        Err(e) => assert!(!matches!(e, Error::LimitExceeded { .. }), "{e:?}"),
+    }
+}

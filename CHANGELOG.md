@@ -78,8 +78,9 @@ versions follow [Semantic Versioning](https://semver.org/).
   a read of under 4 KiB. A resource named at every operator of a content
   stream was read anew each time, uncharged. Within an operation the
   resources and resource-category dictionaries a lookup reads are now
-  kept (up to 16 MiB), for every reader; rendering and text extraction
-  read the XObjects, patterns and the resources named by `gs`, `sh` and
+  kept (up to 16 MiB; one that is not a dictionary, which every lookup
+  refuses or skips, is kept as null), for every reader; rendering and
+  text extraction read the XObjects, patterns and the resources named by `gs`, `sh` and
   `BDC` once through the painting's bounded object cache, and parse a
   colour space selected by name (`cs`, `CS`) once each time the resources
   change. A repeated pass of a DeviceCMYK group reads again what the
