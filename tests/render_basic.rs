@@ -160,6 +160,21 @@ fn a_segment_after_a_close_starts_at_the_subpath_start() {
 }
 
 #[test]
+fn v_takes_the_current_point_as_its_first_control_point() {
+    // §8.5.2.2: `x2 y2 x3 y3 v` is a curve with control points the
+    // current point and (x2, y2). From (10,10) by (90,10) to (90,90) it
+    // passes (50,20); with (x2, y2) for both it would pass (80,20), and
+    // fill (50,15).
+    let r = render(b"0 0 1 rg 10 10 m 90 10 90 90 v f").unwrap();
+    assert_eq!(px(&r, 50, 85), [255, 255, 255, 255]);
+    assert_eq!(px(&r, 60, 55), [0, 0, 255, 255]);
+    // After `h` the current point is the subpath's start.
+    let r = render(b"0 0 1 rg 10 10 m 10 0 l h 90 10 90 90 v f").unwrap();
+    assert_eq!(px(&r, 50, 85), [255, 255, 255, 255]);
+    assert_eq!(px(&r, 60, 55), [0, 0, 255, 255]);
+}
+
+#[test]
 fn a_segment_without_a_current_point_is_refused() {
     for content in [&b"50 50 l 90 90 l S"[..], b"0 0 10 10 re f 50 50 l S"] {
         match render(content) {
