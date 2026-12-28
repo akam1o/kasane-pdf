@@ -654,7 +654,7 @@ pub(crate) fn load_simple_font_dict(
     };
 
     // ---- ToUnicode (optional) ------------------------------------
-    let tounicode = crate::tounicode::load_tounicode(doc, dict, limits)?;
+    let tounicode = crate::tounicode::load_tounicode(doc, dict, Some(1), limits)?;
 
     Ok(Rc::new(SimpleFont {
         program,
@@ -796,7 +796,7 @@ fn load_type1_font(doc: &Document, dict: &Dict, limits: &Limits) -> Result<Rc<Ty
         None
     };
 
-    let tounicode = crate::tounicode::load_tounicode(doc, dict, limits)?;
+    let tounicode = crate::tounicode::load_tounicode(doc, dict, Some(1), limits)?;
 
     Ok(Rc::new(Type1Font {
         program,
@@ -1381,7 +1381,7 @@ fn load_type3_font(doc: &Document, dict: &Dict, limits: &Limits) -> Result<Rc<Ty
         })
         .filter(|b| b.iter().all(|v| v.is_finite()) && b.iter().any(|v| *v != 0.0));
 
-    let tounicode = crate::tounicode::load_tounicode(doc, dict, limits)?;
+    let tounicode = crate::tounicode::load_tounicode(doc, dict, Some(1), limits)?;
 
     Ok(Rc::new(Type3Font {
         encoding,
@@ -2322,9 +2322,9 @@ fn load_composite_font(
         vertical = false;
     }
 
-    let tounicode = crate::tounicode::load_tounicode(doc, dict, limits)?;
+    let two_byte = cmap.as_ref().map(|c| c.is_two_byte()).unwrap_or(true);
+    let tounicode = crate::tounicode::load_tounicode(doc, dict, two_byte.then_some(2), limits)?;
     if let Some(t) = &tounicode {
-        let two_byte = cmap.as_ref().map(|c| c.is_two_byte()).unwrap_or(true);
         if two_byte && !t.has_width(2) {
             return Err(Error::Unsupported {
                 feature: "ToUnicode codespace",
@@ -2764,6 +2764,18 @@ impl Font {
 
     /// A construction of this font's CMap (or its `/WMode`) that readers
     /// read differently (see `CMap::reader_dependent`).
+    /// Whether the font's `/ToUnicode` was read under recovery rule
+    /// [`crate::RecoveryRule::ToUnicodeCodespaceAssumed`].
+    pub(crate) fn assumed_tounicode_codespace(&self) -> bool {
+        let tu = match self {
+            Font::Simple(f) => f.tounicode.as_ref(),
+            Font::Type1(f) => f.tounicode.as_ref(),
+            Font::Type3(f) => f.tounicode.as_ref(),
+            Font::Composite(f) => f.tounicode.as_ref(),
+        };
+        tu.is_some_and(|t| t.assumed_codespace())
+    }
+
     pub(crate) fn reader_dependent_cmap(&self) -> Option<&'static str> {
         match self {
             Font::Composite(f) => f

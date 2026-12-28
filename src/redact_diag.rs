@@ -2207,6 +2207,16 @@ impl<'a> DiagWalker<'a> {
             O::EndText => self.in_text = false,
             O::SetTextFont { font, size } => {
                 let f = crate::font::load_font(self.doc, &self.resources, font, self.limits)?;
+                if self.redaction_mode && f.assumed_tounicode_codespace() {
+                    return Err(Error::Unsupported {
+                        feature:
+                            "redaction of text in a font whose /ToUnicode was read by recovery",
+                        detail: format!(
+                            "/{} — its /ToUnicode declares no codespace (recovery mode)",
+                            String::from_utf8_lossy(font)
+                        ),
+                    });
+                }
                 if let (true, Some(why)) = (self.redaction_mode, f.reader_dependent_cmap()) {
                     return Err(Error::Unsupported {
                         feature: "redaction of text in a CMap readers read differently",

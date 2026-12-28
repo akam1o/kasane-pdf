@@ -265,6 +265,14 @@ pub enum RecoveryRule {
     /// majority, not a shared, reading. Region redaction refuses such a
     /// document.
     UnselectedAppearanceState,
+    /// A `/ToUnicode` CMap without `begincodespacerange` (§9.10.3
+    /// requires one) is read as a CMap of the font's code width — one
+    /// byte for a simple font, two for a composite font whose CMap has
+    /// two-byte codes only — each mapping's source by its value, as
+    /// Poppler, MuPDF and pdf.js read it. A composite font with codes of
+    /// other widths stays an error. Region redaction refuses text in such
+    /// a font.
+    ToUnicodeCodespaceAssumed,
 }
 
 impl fmt::Display for RecoveryRule {
@@ -311,6 +319,9 @@ impl fmt::Display for RecoveryRule {
             }
             RecoveryRule::UnselectedAppearanceState => {
                 "appearance states with /Off and no /AS drawn as most readers draw them"
+            }
+            RecoveryRule::ToUnicodeCodespaceAssumed => {
+                "/ToUnicode without a codespace read with the font's code width"
             }
             RecoveryRule::FlateChecksumIgnored => {
                 "Flate stream with a wrong or missing Adler-32 checksum decoded as written"

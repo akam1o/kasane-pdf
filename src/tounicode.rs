@@ -58,11 +58,29 @@ pub(crate) struct ToUnicode {
     /// was skipped:
     /// which codes it meant to map is not known.
     skipped: bool,
+    /// The CMap declared no codespace and was read as one of the font's
+    /// code width (recovery rule
+    /// [`crate::RecoveryRule::ToUnicodeCodespaceAssumed`]).
+    assumed_codespace: bool,
+    /// The width in bytes of the font's codes when all have one that is
+    /// known (0 otherwise); read while parsing, by [`Self::source`].
+    font_width: u8,
     /// Codes (inclusive ranges) of skipped entries whose source was read
     /// but whose destination was not: the CMap maps them, unreadably.
     /// Sorted and merged after parsing (disjoint, ascending), so a code is
     /// looked up in logarithmic time however many entries were skipped.
     invalid: Vec<(u32, u32)>,
+}
+
+/// What [`ToUnicode::source`] makes of a mapping's source code.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Source {
+    /// Read by its value.
+    Code,
+    /// A value beyond the codespace: no code reaches it.
+    Unreachable,
+    /// Not read: the CMap is refused.
+    Refused,
 }
 
 /// What a ToUnicode CMap says about one code.
@@ -96,6 +114,12 @@ impl ToUnicode {
         }
     }
 
+    /// Whether the CMap was read under recovery rule
+    /// [`crate::RecoveryRule::ToUnicodeCodespaceAssumed`].
+    pub(crate) fn assumed_codespace(&self) -> bool {
+        self.assumed_codespace
+    }
+
     /// Whether the codespace declares `len`-byte codes.
     pub(crate) fn has_width(&self, len: usize) -> bool {
         matches!(len, 1 | 2) && self.widths & len as u8 != 0
@@ -122,6 +146,39 @@ impl ToUnicode {
     fn fits(&self, digits: usize) -> bool {
         let own = digits.div_ceil(2) as u8;
         self.widths != 0 && own <= self.max_len() && (!self.mixed() || self.has_width(own as usize))
+    }
+
+    /// How a mapping's source code `s` reads. One that [`Self::fits`] is
+    /// read by its value. In a codespace of one width, a wider one of an
+    /// even number of digits is too (`<0041>` in a one-byte CMap is code
+    /// 0x41), and one whose value is beyond the codespace maps nothing
+    /// when the font's codes are no wider — as Poppler, MuPDF and pdf.js
+    /// read them. In a mixed codespace the width says which codes are
+    /// meant: a wider source stays refused.
+    fn source(&self, s: &[u8]) -> Source {
+        let digits = hex_digits(s);
+        // A source that is not hex is read as a code, and fails there
+        // (the entry skipped, as any unreadable one).
+        if self.fits(digits.len()) || !digits.iter().all(u8::is_ascii_hexdigit) {
+            return Source::Code;
+        }
+        // A wider source of an odd number of digits: the readers pad,
+        // truncate or read it by value.
+        if self.widths == 0 || self.mixed() || !digits.len().is_multiple_of(2) {
+            return Source::Refused;
+        }
+        let significant = digits
+            .iter()
+            .position(|d| *d != b'0')
+            .map_or(0, |i| digits.len() - i);
+        if significant <= 2 * self.max_len() as usize {
+            Source::Code
+        } else if self.font_width != 0 && self.font_width <= self.max_len() {
+            // No code of the font is that wide.
+            Source::Unreachable
+        } else {
+            Source::Refused
+        }
     }
 
     /// Look up `code`; `None` if the CMap has no entry for it.
@@ -192,6 +249,22 @@ impl ToUnicode {
         limits: &Limits,
         warnings: &mut Vec<Warning>,
     ) -> Result<Self, Error> {
+        Self::parse_assuming(data, limits, 0, false, warnings)
+    }
+
+    /// [`ToUnicode::parse_with_warnings`] for a font whose codes are all
+    /// `font_width` bytes wide (0: not known): a source beyond them
+    /// maps nothing. With `assume` (recovery mode), a CMap that declares
+    /// no codespace is read as one of codes of that width instead of
+    /// refused.
+    pub(crate) fn parse_assuming(
+        data: &[u8],
+        limits: &Limits,
+        font_width: u8,
+        assume: bool,
+        warnings: &mut Vec<Warning>,
+    ) -> Result<Self, Error> {
+        let assumed = if assume { font_width } else { 0 };
         if data.len() as u64 > limits.max_stream_bytes {
             return Err(Error::LimitExceeded {
                 limit: "max_stream_bytes (ToUnicode)",
@@ -208,6 +281,8 @@ impl ToUnicode {
             entries: Vec::new(),
             identity: false,
             skipped: false,
+            assumed_codespace: false,
+            font_width,
             invalid: Vec::new(),
         };
         let mut seen_codespace = false;
@@ -228,14 +303,30 @@ impl ToUnicode {
                             // A codespace may mix 1- and 2-byte ranges
                             // (Adobe TN 5014); each mapping then keeps
                             // its source's width.
+                            if out.assumed_codespace {
+                                // Declared after mappings that were read
+                                // without it.
+                                return Err(Error::Unsupported {
+                                    feature: "ToUnicode source code width",
+                                    detail: "a codespace declared after mappings".into(),
+                                });
+                            }
                             out.widths |= p.parse_codespace(n, limits)?;
                             seen_codespace = true;
                         }
                         Tok::BareWord(b"beginbfchar") => {
+                            if !seen_codespace && assumed != 0 && n > 0 {
+                                out.widths |= assumed;
+                                out.assumed_codespace = true;
+                            }
                             let used = p.parse_bfchar(n, limits, &mut out, warnings)?;
                             _entry_count += used;
                         }
                         Tok::BareWord(b"beginbfrange") => {
+                            if !seen_codespace && assumed != 0 && n > 0 {
+                                out.widths |= assumed;
+                                out.assumed_codespace = true;
+                            }
                             let used = p.parse_bfrange(n, limits, &mut out, warnings)?;
                             _entry_count += used;
                         }
@@ -296,7 +387,7 @@ impl ToUnicode {
             }
         }
 
-        if !seen_codespace {
+        if !seen_codespace && assumed == 0 {
             // §9.10.3: a ToUnicode CMap shall contain
             // begincodespacerange. Its absence is a defect.
             return Err(Error::Structure(
@@ -581,18 +672,22 @@ impl<'a> Parser<'a> {
                     ))
                 }
             };
-            // Source width must not exceed the declared codespace
-            // length; a *shorter* hex code (`<20>` in a 2-byte CMap —
-            // a common producer slip) is read as its numeric value.
-            if !out.fits(hex_digits(s).len()) {
-                return Err(Error::Unsupported {
-                    feature: "ToUnicode source code width",
-                    detail: format!(
-                        "a bfchar code of {} hex digits does not match the declared codespace",
-                        hex_digits(s).len(),
-                    ),
-                });
-            };
+            // A *shorter* hex code (`<20>` in a 2-byte CMap — a common
+            // producer slip) is read as its numeric value, and so is a
+            // wider one in a codespace of one width (`ToUnicode::source`).
+            match out.source(s) {
+                Source::Code => {}
+                Source::Unreachable => continue,
+                Source::Refused => {
+                    return Err(Error::Unsupported {
+                        feature: "ToUnicode source code width",
+                        detail: format!(
+                            "a bfchar code of {} hex digits does not match the declared codespace",
+                            hex_digits(s).len(),
+                        ),
+                    })
+                }
+            }
             if d.len() > 1024 {
                 return Err(Error::LimitExceeded {
                     limit: "ToUnicode dstString length",
@@ -654,12 +749,28 @@ impl<'a> Parser<'a> {
                     ))
                 }
             };
-            if !(out.fits(hex_digits(lo).len()) && hex_digits(hi).len() == hex_digits(lo).len()) {
-                return Err(Error::Unsupported {
-                    feature: "ToUnicode source code width",
-                    detail: "bfrange bounds do not match the declared codespace".into(),
-                });
-            };
+            match (out.source(lo), out.source(hi)) {
+                // Bounds of unlike widths (`<41> <0042>`) stay refused,
+                // whatever they would read as.
+                _ if hex_digits(hi).len() != hex_digits(lo).len() => {
+                    return Err(Error::Unsupported {
+                        feature: "ToUnicode source code width",
+                        detail: "bfrange bounds do not match the declared codespace".into(),
+                    })
+                }
+                (Source::Code, Source::Code) => {}
+                (Source::Unreachable, Source::Unreachable) => {
+                    self.skip_bfrange_dst()?;
+                    continue;
+                }
+                // Refused, or a range running beyond the codespace.
+                _ => {
+                    return Err(Error::Unsupported {
+                        feature: "ToUnicode source code width",
+                        detail: "bfrange bounds do not match the declared codespace".into(),
+                    })
+                }
+            }
             let (lo_b, hi_b) = (lo, hi);
             let (lo, hi) = match (hex_uint(lo), hex_uint(hi)) {
                 (Ok(l), Ok(h)) => (l as u32, h as u32),
@@ -886,9 +997,15 @@ fn decode_utf16be(hex: &[u8]) -> Result<Vec<u16>, Error> {
 
 /// Load and parse the font's `/ToUnicode` CMap, if present.
 /// Returns `None` when the font has no `/ToUnicode` entry.
+/// `code_width`: the width in bytes of every code of the font (1 for a
+/// simple font, 2 for a composite one whose CMap has two-byte codes
+/// only), if it has one: a source beyond it maps nothing, and in
+/// recovery mode a CMap without a codespace is read as one of codes of
+/// that width.
 pub(crate) fn load_tounicode(
     doc: &Document,
     font_dict: &crate::object::Dict,
+    code_width: Option<u8>,
     limits: &Limits,
 ) -> Result<Option<ToUnicode>, Error> {
     let obj = match font_dict.get(b"ToUnicode".as_slice()) {
@@ -906,6 +1023,8 @@ pub(crate) fn load_tounicode(
                 entries: Vec::new(),
                 identity: true,
                 skipped: false,
+                assumed_codespace: false,
+                font_width: 0,
                 invalid: Vec::new(),
             }));
         }
@@ -928,9 +1047,24 @@ pub(crate) fn load_tounicode(
 
     let data = doc.decode_stream(dict, raw)?;
     let mut warnings = Vec::new();
-    let tu = ToUnicode::parse_with_warnings(&data, limits, &mut warnings)?;
+    let tu = ToUnicode::parse_assuming(
+        &data,
+        limits,
+        code_width.unwrap_or(0),
+        doc.recovery_mode(),
+        &mut warnings,
+    )?;
     for w in warnings {
         doc.push_warning(w);
+    }
+    if tu.assumed_codespace {
+        doc.push_warning(crate::Warning::RecoveryApplied {
+            rule: crate::RecoveryRule::ToUnicodeCodespaceAssumed,
+            detail: format!(
+                "/ToUnicode without begincodespacerange read as {}-byte codes",
+                tu.max_len()
+            ),
+        });
     }
     Ok(Some(tu))
 }
@@ -982,5 +1116,93 @@ mod mixed_tests {
         assert_eq!(t.code_len(), 0);
         assert!(t.has_width(1) && t.has_width(2));
         assert_eq!(t.text(0x41), CmapText::Mapped("X".into()));
+    }
+
+    #[test]
+    fn a_wider_source_is_read_by_its_value_in_a_codespace_of_one_width() {
+        // As Poppler, MuPDF and pdf.js read it; a value beyond the
+        // codespace maps nothing.
+        for (cs, width) in [("<00> <FF>", 1), ("<0000> <FFFF>", 2)] {
+            let t = ToUnicode::parse_assuming(
+                format!(
+                    "1 begincodespacerange {cs} endcodespacerange \
+                     3 beginbfchar <00000041> <0058> <120042> <0059> <43> <005A> endbfchar \
+                     2 beginbfrange <000061> <000062> <0061> <123461> <123462> <0041> endbfrange"
+                )
+                .as_bytes(),
+                &Limits::default(),
+                width,
+                false,
+                &mut Vec::new(),
+            )
+            .unwrap();
+            assert!(!t.skipped);
+            for (code, want) in [
+                (0x41, CmapText::Mapped("X".into())),
+                (0x42, CmapText::Absent),
+                (0x43, CmapText::Mapped("Z".into())),
+                (0x61, CmapText::Mapped("a".into())),
+                (0x62, CmapText::Mapped("b".into())),
+            ] {
+                assert_eq!(t.text(code), want, "{cs} {code:#x}");
+            }
+        }
+        // A value beyond the codespace whose font codes may be wider (a
+        // composite font of other code widths), a wider source of an odd
+        // number of digits, a range that runs from the codespace beyond
+        // it, and a wider source in a mixed codespace, are refused.
+        for cmap in [
+            "1 begincodespacerange <0000> <FFFF> endcodespacerange \
+             1 beginbfchar <00010041> <0058> endbfchar",
+            "1 begincodespacerange <00> <FF> endcodespacerange \
+             1 beginbfchar <041> <0058> endbfchar",
+            "1 begincodespacerange <00> <FF> endcodespacerange \
+             1 beginbfrange <00F0> <0100> <0041> endbfrange",
+            "1 begincodespacerange <00> <7F> endcodespacerange \
+             1 begincodespacerange <8000> <FFFF> endcodespacerange \
+             1 beginbfchar <000041> <0058> endbfchar",
+        ] {
+            let e = ToUnicode::parse(cmap.as_bytes(), &Limits::default()).unwrap_err();
+            assert!(e.to_string().contains("source code width"), "{e}");
+        }
+    }
+
+    #[test]
+    fn a_cmap_without_a_codespace_is_read_as_one_byte_only_when_asked() {
+        let cmap = b"2 beginbfchar <0041> <0058> <42> <0059> endbfchar";
+        assert!(ToUnicode::parse(cmap, &Limits::default()).is_err());
+        let mut w = Vec::new();
+        let t = ToUnicode::parse_assuming(cmap, &Limits::default(), 1, true, &mut w).unwrap();
+        assert!(t.assumed_codespace());
+        assert_eq!(t.code_len(), 1);
+        assert_eq!(t.text(0x41), CmapText::Mapped("X".into()));
+        assert_eq!(t.text(0x42), CmapText::Mapped("Y".into()));
+        // An empty block before the codespace is read as strict mode
+        // reads it.
+        let empty = b"0 beginbfchar endbfchar \
+                      1 begincodespacerange <00> <FF> endcodespacerange \
+                      1 beginbfchar <41> <0058> endbfchar";
+        let t = ToUnicode::parse_assuming(empty, &Limits::default(), 1, true, &mut w).unwrap();
+        assert!(!t.assumed_codespace());
+        assert_eq!(t.text(0x41), CmapText::Mapped("X".into()));
+        // A codespace declared after the mappings is refused.
+        let late = b"1 beginbfchar <41> <0058> endbfchar \
+                     1 begincodespacerange <0000> <FFFF> endcodespacerange";
+        let e = ToUnicode::parse_assuming(late, &Limits::default(), 1, true, &mut w).unwrap_err();
+        assert!(e.to_string().contains("after mappings"), "{e}");
+    }
+
+    #[test]
+    fn a_wider_source_that_is_not_hex_is_skipped_as_unreadable() {
+        let t = ToUnicode::parse_assuming(
+            b"1 begincodespacerange <00> <FF> endcodespacerange \
+              2 beginbfchar <0Z0041> <0058> <42> <0059> endbfchar",
+            &Limits::default(),
+            1,
+            false,
+            &mut Vec::new(),
+        )
+        .unwrap();
+        assert!(t.skipped);
     }
 }

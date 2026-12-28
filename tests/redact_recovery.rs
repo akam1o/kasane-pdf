@@ -1975,3 +1975,84 @@ fn the_appearance_state_check_reads_shared_objects_once() {
         assert!(t.elapsed().as_secs() < 20, "{name}: {:?}", t.elapsed());
     }
 }
+
+/// A page whose text in the rect is in a font whose `/ToUnicode`
+/// declares no codespace, its source codes `src` digits wide: a simple
+/// font, or a composite one (`Identity-H`).
+fn tounicode_page(v: u32, src: &str, composite: bool) -> Vec<u8> {
+    let cmap = format!(
+        "/CIDInit /ProcSet findresource begin 12 dict begin begincmap \
+         2 beginbfchar <{src}> <0058> <42> <0059> endbfchar \
+         endcmap CMapName currentdict /CMap defineresource pop end end"
+    );
+    let shown = if composite {
+        let codes: String = secret(v).bytes().map(|b| format!("00{b:02X}")).collect();
+        format!("<{codes}>")
+    } else {
+        format!("({})", secret(v))
+    };
+    let mut objs = vec![
+        (1, b"<< /Type /Catalog /Pages 2 0 R >>".to_vec()),
+        (2, b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_vec()),
+        (
+            3,
+            b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] \
+              /Resources << /Font << /F1 20 0 R /F2 30 0 R >> >> /Contents 4 0 R >>"
+                .to_vec(),
+        ),
+        (
+            4,
+            stream_obj(
+                "",
+                format!("BT /F2 10 Tf 80 100 Td {shown} Tj ET {KEPT}").as_bytes(),
+            ),
+        ),
+        (31, stream_obj("", cmap.as_bytes())),
+        (
+            32,
+            b"<< /Type /Font /Subtype /CIDFontType2 /BaseFont /LiberationSans \
+              /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> \
+              /DW 600 /FontDescriptor 21 0 R >>"
+                .to_vec(),
+        ),
+    ];
+    objs.push((
+        30,
+        if composite {
+            b"<< /Type /Font /Subtype /Type0 /BaseFont /LiberationSans /Encoding /Identity-H \
+              /DescendantFonts [32 0 R] /ToUnicode 31 0 R >>"
+                .to_vec()
+        } else {
+            b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /ToUnicode 31 0 R >>".to_vec()
+        },
+    ));
+    objs.extend(font_objs());
+    build_pdf(&objs)
+}
+
+#[test]
+fn tounicode_without_a_codespace() {
+    // Recovery reads it as one of one-byte codes, as the readers do;
+    // the redaction, which removes text by what it reads, refuses it.
+    for (src, composite) in [("41", false), ("0041", false), ("41", true), ("0041", true)] {
+        case(
+            &format!("/ToUnicode without a codespace, <{src}>, composite {composite}"),
+            |v| tounicode_page(v, src, composite),
+            strict(false, Refused("ToUnicode source code width")),
+            recovery(
+                true,
+                &[RecoveryRule::ToUnicodeCodespaceAssumed],
+                Refused("whose /ToUnicode was read by recovery"),
+            ),
+        );
+    }
+}
+
+#[test]
+fn tounicode_without_a_codespace_maps_by_value() {
+    for (src, composite) in [("41", false), ("0041", false), ("41", true), ("0041", true)] {
+        let d = Document::from_bytes_recovering(&tounicode_page(1, src, composite)).unwrap();
+        let t = try_page_text(&d).unwrap();
+        assert!(t.starts_with('X'), "<{src}>, composite {composite}: {t:?}");
+    }
+}

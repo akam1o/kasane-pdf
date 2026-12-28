@@ -33,6 +33,13 @@ versions follow [Semantic Versioning](https://semver.org/).
   included, draws nothing, as MuPDF and pdf.js. The first rule
   adopted from a majority rather than a shared reading. Redaction refuses
   such a document (`docs/recovery-mode.md`, R12).
+- Recovery mode: a `/ToUnicode` CMap without `begincodespacerange` is
+  read with the font's code width — one byte for a simple font, two for
+  a composite font with two-byte codes only
+  (`RecoveryRule::ToUnicodeCodespaceAssumed`) — as Poppler, MuPDF and
+  pdf.js read it; strict mode, and a composite font with codes of other
+  widths, still refuse it. Redaction refuses text in such a font (`docs/recovery-mode.md`,
+  R13).
 - Rendering: a soft mask's `/Matte` (ISO 32000-1 §11.6.5.3) is read: the
   image's colour, preblended with the matte colour, is un-blended,
   c = m + (c′ − m)/α, on the decoded values in the image's own colour
@@ -67,6 +74,15 @@ versions follow [Semantic Versioning](https://semver.org/).
   width, as Poppler and MuPDF do (a value defined at both widths takes
   its later definition). It was refused as unsupported, failing the
   page. Type 3 redaction still refuses such a CMap.
+- Text and rendering: in a `/ToUnicode` CMap whose codespace has one
+  width, a mapping's source wider than it, of an even number of digits,
+  is read by its value (`<0041>` in a one-byte CMap maps code 0x41),
+  and one whose value is beyond the codespace maps nothing when the
+  font's codes are no wider (a simple font, a composite font of two-byte
+  codes), as Poppler, MuPDF and pdf.js read them. Such a CMap was
+  refused as unsupported, failing the page. A bfrange running from the
+  codespace beyond it, a wider source of an odd number of digits, and a
+  wider source in a mixed codespace, are still refused.
 
 ### Changed
 - An indirect object read from the file again within one operation (a
