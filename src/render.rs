@@ -4105,12 +4105,19 @@ impl<'a> Renderer<'a> {
                         }
                     }
                 }
+                // Black generation and undercolour removal (§10.3.4)
+                // apply only where DeviceRGB is converted to DeviceCMYK
+                // for the device: an RGB rasteriser never does. Poppler,
+                // MuPDF and pdf.js ignore them, a DeviceCMYK group's
+                // blending included, and so does kasane-pdf (its
+                // conversion there keeps them the identity).
+                b"BG" | b"BG2" | b"UCR" | b"UCR2" => {}
                 // Transfer functions TR/TR2 — accepted as the names
                 // `/Default` (TR2: the device default) and `/Identity`
                 // (Table 58: the identity function), both no
                 // adjustment. A real function (dict / array of
                 // functions) changes tone → refuse.
-                b"TR" | b"TR2" | b"BG" | b"BG2" | b"UCR" | b"UCR2" => {
+                b"TR" | b"TR2" => {
                     if !matches!(v.as_name(), Some(b"Default") | Some(b"Identity")) {
                         return Err(Error::Unsupported {
                             feature: "transfer/black-generation function",

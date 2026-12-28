@@ -91,9 +91,10 @@ are on the [roadmap](architecture.md#roadmap).
 - **Colour**: no colour management beyond exact matrix/TRC ICC
   profiles; LUT, CMYK and Lab-PCS ICC profiles fall back to the
   `/Alternate` space and are reported in `color_approximations`.
-  Non-`/Default` transfer functions, black generation and undercolour
-  removal are refused; halftones and smoothness are accepted and
-  ignored (no effect on this rasteriser). DeviceCMYK uses the
+  Non-`/Default` transfer functions are refused; black generation,
+  undercolour removal, halftones and smoothness are accepted and
+  ignored (no effect on this rasteriser, as in Poppler, MuPDF and
+  pdf.js). DeviceCMYK uses the
   §10.3.5 conversion (no colour management: Poppler (16-corner
   interpolation) and Quartz (colour-managed) differ from it by
   ΔE00 ≈ 5–25 on saturated colours, MuPDF (ICC) similarly; the compat
