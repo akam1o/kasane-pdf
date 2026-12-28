@@ -268,6 +268,21 @@ fn gs_black_generation_and_undercolour_removal_are_ignored() {
         let r = render_gs(stream, &gs).unwrap();
         assert_eq!(r.pixmap().data(), plain.pixmap().data(), "{gs}");
     }
+    // A page blending in DeviceCMYK, where DeviceRGB is converted to it.
+    let cmyk = |gs: &str| {
+        let pdf = pdf_with_resources(
+            stream,
+            &format!(
+                "/Resources << /ExtGState << /GS0 {gs} >> >> \
+                 /Group << /S /Transparency /CS /DeviceCMYK >>"
+            ),
+        );
+        let doc = Document::from_bytes(&pdf).unwrap();
+        render_page(&doc, &doc.pages()[0], &RenderOptions::default()).unwrap()
+    };
+    let plain = cmyk("<< >>");
+    let r = cmyk(&format!("<< /BG {f} /UCR {f} >>"));
+    assert_eq!(r.pixmap().data(), plain.pixmap().data());
 }
 
 // -------------------------------------------------------------------
