@@ -168,26 +168,37 @@ impl OcConfig {
         if !self.declared {
             return Ok(true);
         }
-        let (reference, dict) = match raw {
+        match raw {
             Object::Ref(r) => {
                 let o = doc.resolve(*r)?;
-                let Some(d) = o.as_dict().cloned() else {
+                let Some(d) = o.as_dict() else {
                     return Err(Error::Structure(format!(
                         "/OC {r} does not refer to a dictionary"
                     )));
                 };
-                (Some(*r), d)
+                self.visible_dict(doc, Some(*r), d)
             }
-            Object::Dict(d) => (None, d.clone()),
-            Object::Null => return Ok(true),
-            _ => {
-                return Err(Error::Structure(
-                    "/OC is neither a reference nor a dictionary".into(),
-                ))
-            }
-        };
-        match dict_type(doc, &dict)?.as_deref() {
-            Some(b"OCMD") => self.ocmd_visible(doc, &dict),
+            Object::Dict(d) => self.visible_dict(doc, None, d),
+            Object::Null => Ok(true),
+            _ => Err(Error::Structure(
+                "/OC is neither a reference nor a dictionary".into(),
+            )),
+        }
+    }
+
+    /// [`Self::visible`] of the dictionary `dict`, read from `reference`
+    /// (the entry as stored) when it is indirect.
+    pub(crate) fn visible_dict(
+        &self,
+        doc: &Document,
+        reference: Option<IndirectRef>,
+        dict: &Dict,
+    ) -> Result<bool, Error> {
+        if !self.declared {
+            return Ok(true);
+        }
+        match dict_type(doc, dict)?.as_deref() {
+            Some(b"OCMD") => self.ocmd_visible(doc, dict),
             // An OCG (or an untyped dictionary — treated as a group).
             _ => Ok(reference.map(|r| self.group_visible(r)).unwrap_or(true)),
         }

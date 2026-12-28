@@ -61,6 +61,10 @@ pub struct Document {
     objstm_cached_bytes: std::cell::Cell<u64>,
     /// Nesting depth of [`Document::decoded_budget_scope`] guards.
     budget_scope_depth: std::cell::Cell<u32>,
+    /// The indirect objects the current top-level operation has read
+    /// from the file: one read again is charged, estimated, to its
+    /// decoded-bytes budget ([`Document::decoded_budget_scope`]).
+    objects_read: std::cell::RefCell<HashSet<IndirectRef>>,
     /// Re-entrancy guard for resolving an indirect stream `/Length`
     /// while parsing a stream (a `/Length` that points at another
     /// stream whose `/Length` points back must not recurse).
@@ -433,6 +437,7 @@ impl Document {
             decoded_budget: std::cell::Cell::new(limits.max_total_decoded_bytes),
             objstm_cached_bytes: std::cell::Cell::new(0),
             budget_scope_depth: std::cell::Cell::new(0),
+            objects_read: std::cell::RefCell::new(HashSet::new()),
             length_resolve_depth: std::cell::Cell::new(0),
             objstm_cache: std::cell::RefCell::new(HashMap::new()),
             warnings: std::cell::RefCell::new(Default::default()),
@@ -509,6 +514,7 @@ impl Document {
             decoded_budget: std::cell::Cell::new(limits.max_total_decoded_bytes),
             objstm_cached_bytes: std::cell::Cell::new(0),
             budget_scope_depth: std::cell::Cell::new(0),
+            objects_read: std::cell::RefCell::new(HashSet::new()),
             length_resolve_depth: std::cell::Cell::new(0),
             objstm_cache: std::cell::RefCell::new(HashMap::new()),
             warnings: std::cell::RefCell::new(Default::default()),
@@ -588,6 +594,16 @@ impl Document {
         out
     }
 
+    /// Run `f` (a scan ahead of an operation's own reads) and forget the
+    /// objects it read: the operation's first read of each is still free
+    /// ([`Document::charge_reread`]). Its reads again are charged.
+    pub(crate) fn reads_untracked<T>(&self, f: impl FnOnce() -> T) -> T {
+        let read = self.objects_read.borrow().clone();
+        let out = f();
+        *self.objects_read.borrow_mut() = read;
+        out
+    }
+
     /// Run `f` and put back every counter it moved — the reference
     /// budget, the decoded budget (without opening a scope of its own:
     /// the caller's stays as it was), the object streams it decoded into
@@ -605,7 +621,9 @@ impl Document {
         let cached: std::collections::HashSet<u32> =
             self.objstm_cache.borrow().keys().copied().collect();
         let cached_bytes = self.objstm_cached_bytes.get();
+        let read = self.objects_read.borrow().clone();
         let out = f();
+        *self.objects_read.borrow_mut() = read;
         self.ref_budget.set(budget);
         self.decoded_budget.set(decoded);
         self.raw_cr_object_strings.set(raw_cr);
@@ -896,7 +914,9 @@ impl Document {
                 // Type-2 entry: resolve via the object stream; a member
                 // that is itself a reference is followed like any other
                 // link of the chain.
-                match self.resolve_compressed(current, objstm_num, index)? {
+                let object = self.resolve_compressed(current, objstm_num, index)?;
+                self.charge_reread(current, &object)?;
+                match object {
                     Object::Ref(next) if follow_chain => {
                         current = next;
                         continue;
@@ -952,11 +972,31 @@ impl Document {
                 None => obj.object,
             };
             self.note_undefined_refs(&object);
+            self.charge_reread(current, &object)?;
             match object {
                 Object::Ref(next) if follow_chain => current = next,
                 other => return Ok(other),
             }
         }
+    }
+
+    /// Within an operation, an object read again from the file costs its
+    /// size, estimated, against the decoded-bytes budget, as a decode
+    /// repeated does: reading is as much work as decoding, and a small
+    /// content stream may name a large object at every operator. The
+    /// first read is free, and so is an object under
+    /// [`REREAD_FREE_BYTES`] (the reads of which `max_reference_depth`
+    /// bounds); the readers that use an object again and again keep it
+    /// (the renderer's `ObjectCache`).
+    fn charge_reread(&self, r: IndirectRef, object: &Object) -> Result<(), Error> {
+        if self.budget_scope_depth.get() == 0 || self.objects_read.borrow_mut().insert(r) {
+            return Ok(());
+        }
+        let bytes = crate::object::approx_bytes(object);
+        if bytes < REREAD_FREE_BYTES {
+            return Ok(());
+        }
+        self.charge_decoded(bytes as u64)
     }
 
     /// An indirect stream `/Length` as a byte count, for the parser's
@@ -988,6 +1028,7 @@ impl Document {
         self.budget_scope_depth.set(depth + 1);
         if depth == 0 {
             self.decoded_budget.set(self.fresh_decoded_budget());
+            self.objects_read.borrow_mut().clear();
         }
         DecodedBudgetScope {
             doc: self,
@@ -1930,6 +1971,11 @@ pub(crate) struct WorkMark {
     fonts: (std::collections::HashSet<(IndirectRef, crate::Limits)>, u64),
 }
 
+/// An object smaller than this, estimated, is read again uncharged
+/// ([`Document::decoded_budget_scope`]): dictionaries such as a page's are
+/// read several times by every operation.
+const REREAD_FREE_BYTES: usize = 4096;
+
 /// Guard returned by [`Document::decoded_budget_scope`].
 pub(crate) struct DecodedBudgetScope<'a> {
     doc: &'a Document,
@@ -1942,6 +1988,7 @@ impl Drop for DecodedBudgetScope<'_> {
         self.doc.budget_scope_depth.set(depth.saturating_sub(1));
         if self.outer {
             self.doc.decoded_budget.set(self.doc.fresh_decoded_budget());
+            self.doc.objects_read.borrow_mut().clear();
         }
     }
 }

@@ -561,7 +561,9 @@ pub fn render_page(
     // so pages that cannot blend otherwise keep the direct white
     // backdrop (no rounding change); a page whose resources name another
     // blend mode starts transparent.
-    let transparent_page = page_may_blend(doc, page, limits);
+    // A scan ahead of the painting: what it reads is not the painting's
+    // first read of it.
+    let transparent_page = doc.reads_untracked(|| page_may_blend(doc, page, limits));
     if !transparent_page {
         pixmap.fill(ts_color(Color::WHITE));
     }
@@ -618,6 +620,7 @@ pub fn render_page(
             knockout_shape: 0,
             dct_target: std::cell::Cell::new(None),
             default_spaces: None,
+            named_spaces: HashMap::new(),
             layer_bytes: live_bytes,
             paint_target: target,
             cmyk_regions: u32::from(target != PaintTarget::Rgb),
@@ -2044,6 +2047,10 @@ impl std::ops::Deref for Held<'_> {
 /// only a later read, charged to `max_total_decoded_bytes`.
 const OBJECT_CACHE_BYTES: usize = 64 << 20;
 
+/// Colour spaces [`Renderer::select_colorspace`] keeps per resources
+/// dictionary before starting again (a parse again re-reads, charged).
+const MAX_NAMED_SPACES: usize = 256;
+
 /// Indirect objects read once each — one page's annotations and the live
 /// states of each appearance state dictionary, or the XObjects one
 /// painting or redaction walk draws. Keyed by the object
@@ -2066,12 +2073,6 @@ pub(crate) struct ObjectCache {
     /// object used again and again is read once; large objects used in
     /// turn are read again, charged.
     big: Option<(IndirectRef, Rc<Object>)>,
-    /// Every chain end resolved, kept when the cache is emptied: one read
-    /// again (after the cache was emptied, or of an object too large to
-    /// keep) is charged to `max_total_decoded_bytes`, as a decode
-    /// repeated is, so objects that together exceed the bound, used in
-    /// turn, cost no more than that budget.
-    read: std::collections::HashSet<IndirectRef>,
     /// Whether a reference's chain ends at null, for every link of every
     /// chain tested by [`null_cached`]; kept when the cache is emptied (it
     /// holds no objects), so each object is read once to tell.
@@ -2088,6 +2089,16 @@ impl ObjectCache {
                 .map(|(_, v)| v.clone())
         })
     }
+    /// Keep `v`, the object the chain end `end` holds. A read again
+    /// (after the cache was emptied, or of an object too large to keep)
+    /// is charged by the document.
+    fn keep(&mut self, end: IndirectRef, v: Rc<Object>) {
+        if self.admit(crate::object::approx_bytes(&v)) {
+            self.objects.insert(end, v);
+        } else {
+            self.big = Some((end, v));
+        }
+    }
     /// Account for `bytes` more; `false` (and nothing kept) when that
     /// alone exceeds the bound. Past the bound the cache is emptied first.
     fn admit(&mut self, bytes: usize) -> bool {
@@ -2103,34 +2114,6 @@ impl ObjectCache {
         self.held += bytes;
         true
     }
-}
-
-/// An estimate of the memory an object holds, nested objects included.
-fn approx_bytes(o: &Object) -> usize {
-    let mut n = 0usize;
-    let mut stack = vec![o];
-    while let Some(o) = stack.pop() {
-        n = n.saturating_add(32);
-        match o {
-            Object::Dict(d) => {
-                for (k, v) in d.iter() {
-                    n = n.saturating_add(k.len() + 32);
-                    stack.push(v);
-                }
-            }
-            Object::Stream { dict, data } => {
-                n = n.saturating_add(data.len());
-                for (k, v) in dict.iter() {
-                    n = n.saturating_add(k.len() + 32);
-                    stack.push(v);
-                }
-            }
-            Object::Array(a) => stack.extend(a.iter()),
-            Object::Name(s) | Object::String(s) => n = n.saturating_add(s.len()),
-            _ => {}
-        }
-    }
-    n
 }
 
 /// `doc.deref(o)` through `cache`: a direct object borrowed, an indirect
@@ -2169,15 +2152,7 @@ pub(crate) fn deref_cached<'a>(
             }
             v => {
                 let v = Rc::new(v);
-                let bytes = approx_bytes(&v);
-                if !cache.read.insert(cur) {
-                    doc.charge_decoded(bytes as u64)?;
-                }
-                if cache.admit(bytes) {
-                    cache.objects.insert(cur, v.clone());
-                } else {
-                    cache.big = Some((cur, v.clone()));
-                }
+                cache.keep(cur, v.clone());
                 for c in chain {
                     cache.ends.insert(c, cur);
                 }
@@ -2189,7 +2164,8 @@ pub(crate) fn deref_cached<'a>(
 
 /// Whether `o` is null (§7.3.10: a reference to an undefined object is),
 /// as `doc.deref(o)` tells, reading each chain end once for the page: the
-/// answer is recorded for every link and never forgotten.
+/// answer is recorded for every link and never forgotten, and the object
+/// read is kept for [`deref_cached`].
 fn null_cached(doc: &Document, cache: &mut ObjectCache, o: &Object) -> Result<bool, Error> {
     let Object::Ref(r) = o else {
         return Ok(matches!(o, Object::Null));
@@ -2210,10 +2186,22 @@ fn null_cached(doc: &Document, cache: &mut ObjectCache, o: &Object) -> Result<bo
                 context: "indirect reference chain",
             });
         }
-        chain.push(cur);
         match doc.resolve_one_hop(cur)? {
-            Object::Ref(next) => cur = next,
-            v => break matches!(v, Object::Null),
+            Object::Ref(next) => {
+                chain.push(cur);
+                cur = next;
+            }
+            v => {
+                // Kept, so the caller that goes on to use it does not
+                // read it again.
+                let null = matches!(v, Object::Null);
+                cache.keep(cur, Rc::new(v));
+                for c in &chain {
+                    cache.ends.insert(*c, cur);
+                }
+                chain.push(cur);
+                break null;
+            }
         }
     };
     for c in chain {
@@ -2428,6 +2416,9 @@ pub(crate) struct Renderer<'a> {
     /// resources (§8.6.5.6), resolved lazily and dropped whenever
     /// `resources` changes — see [`Self::device_space`].
     default_spaces: Option<[Rc<ColorSpace>; 3]>,
+    /// The colour spaces `cs`/`CS` selected by name from the current
+    /// resources, parsed once each and dropped with `default_spaces`.
+    named_spaces: HashMap<Vec<u8>, Rc<ColorSpace>>,
     /// Bytes of offscreen group layers currently alive — bounded by
     /// `max_render_buffer_bytes` together with the page pixmap.
     layer_bytes: u64,
@@ -2868,6 +2859,7 @@ impl<'a> Renderer<'a> {
             knockout_shape: 0,
             dct_target: std::cell::Cell::new(None),
             default_spaces: None,
+            named_spaces: HashMap::new(),
             layer_bytes: 0,
             paint_target: PaintTarget::Rgb,
             cmyk_regions: 0,
@@ -2890,11 +2882,46 @@ impl<'a> Renderer<'a> {
         })
     }
 
+    /// The entry `name` of the resource category `category` as stored
+    /// (a reference, or a direct object), the resources and category
+    /// dictionaries read through the painting's [`ObjectCache`]; `None`
+    /// when absent. The errors of [`Document::resolve_resource`].
+    fn resource_entry(&mut self, category: &str, name: &[u8]) -> Result<Option<Object>, Error> {
+        let doc = self.doc;
+        let res = deref_cached(doc, &mut self.xobjects, &self.resources)?;
+        let res = res
+            .as_dict()
+            .ok_or_else(|| Error::Structure("/Resources is not a dictionary".into()))?;
+        let Some(cat) = res.get(category.as_bytes()) else {
+            return Ok(None);
+        };
+        let cat = deref_cached(doc, &mut self.xobjects, cat)?;
+        let cat = cat.as_dict().ok_or_else(|| {
+            Error::Structure(format!("/Resources /{category} is not a dictionary"))
+        })?;
+        Ok(cat.get(name).cloned())
+    }
+
+    /// [`Document::resolve_resource`] through the painting's
+    /// [`ObjectCache`]: a resource used at every operator is read once.
+    fn resource(&mut self, category: &str, name: &[u8]) -> Result<Option<Rc<Object>>, Error> {
+        let Some(entry) = self.resource_entry(category, name)? else {
+            return Ok(None);
+        };
+        Ok(Some(
+            match deref_cached(self.doc, &mut self.xobjects, &entry)? {
+                Held::Shared(_, o) => o,
+                Held::Borrowed(o) => Rc::new(o.clone()),
+            },
+        ))
+    }
+
     /// Replace the effective `/Resources`, returning the previous one.
     /// Every switch goes through here so the `/Default*` colour-space
     /// cache never outlives the dictionary it was read from.
     fn swap_resources(&mut self, resources: Object) -> Object {
         self.default_spaces = None;
+        self.named_spaces.clear();
         std::mem::replace(&mut self.resources, resources)
     }
 
@@ -3453,10 +3480,7 @@ impl<'a> Renderer<'a> {
     fn begin_marked(&mut self, tag: &[u8], properties: &Object) -> Result<(), Error> {
         let raw = match properties {
             Object::Name(n) => {
-                match self
-                    .doc
-                    .resolve_resource_raw(&self.resources, "Properties", n)?
-                {
+                match self.resource_entry("Properties", n)? {
                     Some(o) => o,
                     None if self.doc.recovery_mode() => {
                         // Recovery rule: no properties, hence no
@@ -3484,7 +3508,10 @@ impl<'a> Renderer<'a> {
                 })
             }
         };
-        let dict_obj = self.doc.deref(&raw)?;
+        let dict_obj = match deref_cached(self.doc, &mut self.xobjects, &raw)? {
+            Held::Shared(_, o) => o,
+            Held::Borrowed(o) => Rc::new(o.clone()),
+        };
         let dict = dict_obj.as_dict().ok_or_else(|| {
             Error::Structure("marked-content properties is not a dictionary".into())
         })?;
@@ -3493,7 +3520,11 @@ impl<'a> Renderer<'a> {
             actual: None,
         };
         if tag == b"OC" {
-            let visible = self.oc.visible(self.doc, &raw)?;
+            let reference = match raw {
+                Object::Ref(r) => Some(r),
+                _ => None,
+            };
+            let visible = self.oc.visible_dict(self.doc, reference, dict)?;
             frame.hidden = !visible && !self.oc_include_hidden;
         }
         if let Some(at) = dict.get(b"ActualText".as_slice()) {
@@ -3755,14 +3786,23 @@ impl<'a> Renderer<'a> {
     /// `CS`/`cs`: select a colour space by name and reset the colour
     /// to the space's initial value (§8.6.8).
     fn select_colorspace(&mut self, name: &Name, stroke: bool) -> Result<(), Error> {
-        let cs = ColorSpace::parse(
-            self.doc,
-            &Object::Name(name.clone()),
-            &self.resources,
-            self.limits,
-        )?;
+        let cs = match self.named_spaces.get(name.as_slice()) {
+            Some(cs) => cs.clone(),
+            None => {
+                let cs = Rc::new(ColorSpace::parse(
+                    self.doc,
+                    &Object::Name(name.clone()),
+                    &self.resources,
+                    self.limits,
+                )?);
+                if self.named_spaces.len() >= MAX_NAMED_SPACES {
+                    self.named_spaces.clear();
+                }
+                self.named_spaces.insert(name.to_vec(), cs.clone());
+                cs
+            }
+        };
         self.note_approximation(&cs);
-        let cs = Rc::new(cs);
         let comps = cs.initial_components();
         let color = self.paint_color(&cs, &comps)?;
         if stroke {
@@ -3867,15 +3907,12 @@ impl<'a> Renderer<'a> {
     ///
     /// The `/Type` entry (`/ExtGState`) is metadata, not a parameter.
     fn apply_extgstate(&mut self, name: &Name) -> Result<(), Error> {
-        let obj = self
-            .doc
-            .resolve_resource(&self.resources, "ExtGState", name)?
-            .ok_or_else(|| {
-                Error::Structure(format!(
-                    "/ExtGState /{} not in the resource dictionary",
-                    show_name(name)
-                ))
-            })?;
+        let obj = self.resource("ExtGState", name)?.ok_or_else(|| {
+            Error::Structure(format!(
+                "/ExtGState /{} not in the resource dictionary",
+                show_name(name)
+            ))
+        })?;
         let dict = obj.as_dict().ok_or_else(|| {
             Error::Structure(format!(
                 "/ExtGState /{} is not a dictionary",
@@ -7552,15 +7589,12 @@ impl<'a> Renderer<'a> {
         if self.extraction_only || self.hidden > 0 {
             return Ok(());
         }
-        let obj = self
-            .doc
-            .resolve_resource(&self.resources, "Shading", name)?
-            .ok_or_else(|| {
-                Error::Structure(format!(
-                    "/Shading /{} is not defined in the current resources",
-                    show_name(name)
-                ))
-            })?;
+        let obj = self.resource("Shading", name)?.ok_or_else(|| {
+            Error::Structure(format!(
+                "/Shading /{} is not defined in the current resources",
+                show_name(name)
+            ))
+        })?;
         let sh = parse_shading(
             self.doc,
             &obj,
